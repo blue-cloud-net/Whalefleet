@@ -1,3 +1,5 @@
+using Whalefleet.Application.Abstractions.Agents;
+
 using System.Globalization;
 using System.Net.WebSockets;
 using System.Text;
@@ -179,15 +181,19 @@ internal static class ContainerTerminalEndpoint
         };
 
         ContainerTerminalSessionHandle handle;
+        HostWorkScope? hostWork = null;
 
         try
         {
+            hostWork = await HostWorkScope.BeginAsync(context.RequestServices, hostId, context.RequestAborted)
+                .ConfigureAwait(false);
             handle = await terminals
                 .OpenAsync(hostId, grant.UserId, request, context.RequestAborted)
                 .ConfigureAwait(false);
         }
         catch (BusinessException exception)
         {
+            hostWork?.Dispose();
             logger.LogWarning(
                 "终端连接被拒（用户={UserId}，主机={HostId}，容器={ContainerId}，Code={Code}）：{Reason}",
                 grant.UserId,
@@ -201,6 +207,7 @@ internal static class ContainerTerminalEndpoint
             return;
         }
 
+        using var hostOperation = hostWork;
         var sessionId = Guid.NewGuid().ToString("N");
         var startedAt = clock.GetUtcNow();
         var reason = "unknown";

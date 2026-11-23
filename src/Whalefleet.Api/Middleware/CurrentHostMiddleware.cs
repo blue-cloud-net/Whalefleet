@@ -1,6 +1,8 @@
 using Whalefleet.Api.Security;
 using Whalefleet.Api.Terminal;
 using Whalefleet.Application.Abstractions;
+using Whalefleet.Application.Abstractions.Agents;
+using Microsoft.Extensions.DependencyInjection;
 using Whalefleet.Application.Common;
 using Whalefleet.Core.Permissions;
 
@@ -138,6 +140,10 @@ internal sealed class CurrentHostMiddleware
             }
 
             currentHost.Set(host.Name);
+            using var operation = context.RequestServices.GetService<HostOperations>()?.Begin(host.Id);
+            using var lease = context.RequestServices.GetService<IAgentHostAccess>()?.Retain(host.Id);
+            await _next(context).ConfigureAwait(false);
+            return;
         }
 
         await _next(context).ConfigureAwait(false);
