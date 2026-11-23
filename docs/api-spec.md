@@ -790,14 +790,23 @@ flowchart LR
 {
   "id": "3f1e...",            // 主键：仅用于权限外键与审计，不进 URL
   "name": "local",             // 对外标识，也是路径里的 hostId
-  "type": "socket",           // 枚举一律以小驼峰字符串出现：socket | tcp
+  "type": "socket",           // 枚举一律以小驼峰字符串出现：socket | tcp | agent（0.17.0 起）
   "endpoint": "/var/run/docker.sock",
   "enabled": true,
   "reachable": true,          // true 可连 / false 连不上 / null **未探测**
   "authKind": "none",         // none | tls | basic；只有方式，**不含任何凭据内容**
-  "groupId": "…0000a3"        // 所属分组主键；null = 未分组
+  "groupId": "…0000a3",        // 所属分组主键；null = 未分组
+  "agentMode": null,          // 0.17.0 起：direct | edge | null（非 Agent 主机恒为 null）
+  "agentState": null,         // 0.17.0 起：Agent 连接状态；非 Agent 主机恒为 null
+  "agentVersion": null,       // 0.17.0 起：Agent 上报的版本
+  "agentLastSeenAt": null     // 0.17.0 起：Agent 最后签到时间
 }
 ```
+
+> **Agent 主机也是一台主机**：`type: "agent"` 的主机照样出现在列表里，
+> 容器 / 镜像 / 卷 / 网络接口对它完全一致——区别只在**连接怎么建立**
+> （由 Agent 出站反向建链，而不是平台直连 Docker 守护进程）。
+> `agent*` 四个字段对非 Agent 主机恒为 `null`。
 
 > `reachable` 之所以是可空布尔：`create` / `update` 不探活（写操作不该被网络超时拖住），
 > 用 `false` 表示「未探测」会让界面把它显示成「离线」，把没测当成故障。
@@ -825,6 +834,80 @@ flowchart LR
 >
 > **TLS 必须用 `https://` 端点**（默认端口 2376）：在 `tcp://` 上配置 TLS 凭据会被拒绝
 > （`1301`）——放行会导致「看起来启用了 TLS、实际是明文未认证连接」。
+
+### Agent 代理管理（0.17.0）
+
+> 连接流程、协议与验收矩阵见 [Agent 设计稿](./v0.17.0-agent-design.md#http-和-hub)。
+> Agent 主机也是一台主机：它在主机列表里只是多了一个 `type: "agent"` 与一组
+> `agent*` 字段，**其余主机接口对它完全一致**（容器 / 镜像 / 卷 / 网络照常操作）。
+
+**管理入口**（`hosts.manage` 权限，路径前缀 `POST /api/v1/admin/hosts`）：
+
+| 操作 | 路径 | 说明 |
+|------|------|------|
+| 创建 Agent 主机 | `POST /api/v1/admin/hosts/agent/create` | Body: `{ name, connection }`，返回 `{ name }` |
+| 设置直连配置 | `POST /api/v1/admin/hosts/{hostId}/agent/configure` | Body: `{ mode, endpoint?, credential?, authorityPem? }`——**仅直连**且必须先撤销旧凭据 |
+| 准备切换 | `POST /api/v1/admin/hosts/{hostId}/agent/migration/prepare` | Body 同 `connection`；为原 Socket／TCP 主机建候选连接 |
+| 查询状态 | `POST /api/v1/admin/hosts/{hostId}/agent/migration/status` | 无 Body；返回 Agent 或候选连接状态 |
+| 确认切换 | `POST /api/v1/admin/hosts/{hostId}/agent/migration/confirm` | 无 Body；比对 Docker Engine ID 后原地切换主机类型 |
+| 取消切换 | `POST /api/v1/admin/hosts/{hostId}/agent/migration/cancel` | 无 Body；删除候选连接，保留原主机配置 |
+| 签发配对码 | `POST /api/v1/admin/hosts/{hostId}/agent/pairing/create` | 无 Body；返回 `{ code, expiresAt }`，**明文只出现这一次** |
+| 撤销配对 | `POST /api/v1/admin/hosts/{hostId}/agent/pairing/revoke` | 无 Body；直连撤销在 Agent 确认后生效 |
+
+**唤醒入口**（`host.read` 权限）：`POST /api/v1/hosts/{hostId}/agent/connect`——显式唤醒
+Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限校验。
+
+**机器入口**（不走用户鉴权，凭专用凭据）：
+
+| 入口 | 鉴权 | 说明 |
+|------|------|------|
+| `POST /api/v1/agent/enroll` | 匿名 + **必须 HTTPS** | Body: `{ identity: { installationId, version, protocolVersion }, code, credential }`；一次性消费配对码，成功 `204` |
+| `POST /api/v1/agent/check-in` | `Authorization: Bearer {installationId:N}.{credential}` | 签到；存在唤醒请求时返回 `{ ticket, sessionId }` |
+| `/hubs/agent` | 同上 | Edge 对接平台的 Hub；直连时 Agent 自己提供 Hub，两端互换角色 |
+
+**`connection` 结构**（创建 / 配置 / 准备切换共用）：
+
+```jsonc
+{
+  "mode": "direct",                 // direct | edge
+  "endpoint": "https://agent.example.com",  // 直连必填：HTTPS **根地址**，不带路径与查询串
+  "credential": "…64 位十六进制…",   // 直连必填
+  "authorityPem": "-----BEGIN CERTIFICATE-----\n…" // 可选：自定义 CA（≤8192 字节）
+}
+```
+
+`mode: "edge"` 时 `endpoint` / `credential` / `authorityPem` 均不需要。
+
+**Agent 连接状态**（`status` / `connect` / `configure` / `revoke` / `confirm` 的 `data`）：
+
+```jsonc
+{
+  "mode": "direct",                 // direct | edge | null（未绑定）
+  "state": "connected",             // 见下表
+  "version": "0.17.0",              // Agent 版本；未上报时 null
+  "lastSeenAt": "2026-01-01T00:00:00Z", // 最后签到时间；未上报时 null
+  "dockerReachable": true           // Agent 侧 Docker 探活结果；未探测时 null
+}
+```
+
+| `state` | 含义 |
+|---------|------|
+| `offline` | 未建链（Edge 超过心跳窗口未签到） |
+| `disabled` | 主机已停用 |
+| `unpaired` | 尚未配对（Edge 未安装 / 直连未配凭据） |
+| `standby` | Edge 已配对、等待唤醒 |
+| `connecting` | 正在建链 |
+| `connected` | 已建链，可下发 Docker 请求 |
+| `connectionError` | 建链失败或传输中断 |
+| `revocationPending` | 直连撤销已下发，等待 Agent 确认 |
+
+**切换语义**（`migration/confirm`）：先按当前配置取旧连接的 Docker Engine ID
+（旧连接不可达时回落历史观测记录），再与候选连接的 Engine ID 比对——
+**不一致就拒绝切换并保留原连接**。比对一致后按「主机 ID + 原类型 + 原端点 + 候选版本」
+做条件更新，把主机原地改成 `type: "agent"`。切换期间按主机 ID 暂停新操作，
+最多等待 20 秒让在途操作结束；超时返回 `1302`。
+
+> ⚠️ `hostId` **只出现在路径中**：`connection` 里没有主机名，主机名由路径决定。
 ### 主机分组（0.0.13）
 
 | 操作 | 路径 | 角色 | 说明 |

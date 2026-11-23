@@ -27,6 +27,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 0.17.0 — Agent host management (internal draft)
+
+#### Added
+
+- Manage remote Docker hosts through a persistent Direct Agent connection or an on-demand Edge
+  connection. Both modes use SignalR with WebSocket, SSE, and long-polling support.
+- Create and pair Agent hosts, view connection and Docker status, revoke credentials, and migrate
+  an existing host in place after verifying its Docker Engine identity.
+- Build and deploy the standalone Agent with the [Agent deployment guide](docs/v0.17.0-agent-design.md#部署与验收).
+
 ### 0.14.0 — Resource import / export and file browsing (internal draft)
 
 #### Added
