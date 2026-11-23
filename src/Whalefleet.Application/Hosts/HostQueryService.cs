@@ -7,6 +7,7 @@ using Docker.DotNet.Models;
 using Microsoft.Extensions.Logging;
 
 using Whalefleet.Application.Abstractions;
+using Whalefleet.Application.Abstractions.Agents;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.Containers;
 using Whalefleet.Application.Docker;
@@ -38,6 +39,7 @@ public sealed class HostQueryService
     private readonly ICurrentUser _currentUser;
     private readonly ContainerAuthorizationService _authorization;
     private readonly ILogger<HostQueryService> _logger;
+    private readonly IAgentHostAccess? _agents;
 
     /// <summary>
     /// 初始化主机查询用例。
@@ -55,7 +57,7 @@ public sealed class HostQueryService
         IDockerHostAccessor accessor,
         IPermissionChecker permissions,
         ICurrentUser currentUser,
-        ILogger<HostQueryService> logger, ContainerAuthorizationService authorization)
+        ILogger<HostQueryService> logger, ContainerAuthorizationService authorization, IAgentHostAccess? agents = null)
     {
         ArgumentNullException.ThrowIfNull(hosts);
         ArgumentNullException.ThrowIfNull(tags);
@@ -71,6 +73,7 @@ public sealed class HostQueryService
         _currentUser = currentUser;
         _authorization = authorization;
         _logger = logger;
+        _agents = agents;
     }
 
     /// <summary>
@@ -185,6 +188,11 @@ public sealed class HostQueryService
                 () => client.System.GetSystemInfoAsync(cancellationToken),
                 $"主机 {host.Name} 的运行信息",
                 cancellationToken).ConfigureAwait(false);
+
+            if (_agents is not null && info.ID is { Length: > 0 } engineId)
+            {
+                await _agents.RecordEngineAsync(host, engineId, cancellationToken).ConfigureAwait(false);
+            }
 
             // 健康检查状态既不在 /info 也不在 /containers/{id}/json 之外的任何批量接口里，
             // 想要「一次拿到全部容器的健康状态」只能列一遍容器（Status 文本里带 (healthy)）。
@@ -364,6 +372,14 @@ public sealed class HostQueryService
         DockerHost host,
         CancellationToken cancellationToken)
     {
+        if (host.Type == DockerHostType.Agent)
+        {
+            var agent = _agents?.GetStatus(host);
+            return agent?.DockerReachable == true ? HostConnectivityStatus.Online
+                : agent?.State is "offline" or "disabled" || agent?.DockerReachable == false
+                    ? HostConnectivityStatus.Offline : HostConnectivityStatus.Unknown;
+        }
+
         try
         {
             var client = await _accessor.GetClientAsync(host.Name, cancellationToken).ConfigureAwait(false);
@@ -400,24 +416,33 @@ public sealed class HostQueryService
     /// <param name="daemon">守护进程静态信息。</param>
     /// <param name="tags">挂在该主机上的标签。</param>
     /// <returns>主机概览。</returns>
-    private static HostOverviewSummary Map(
+    private HostOverviewSummary Map(
         DockerHost host,
         HostConnectivityStatus status,
         HostResourceCounts? counts,
         HostVersionDetail? version,
         HostDaemonDetail? daemon,
-        IReadOnlyList<HostTagRef> tags) => new(
+        IReadOnlyList<HostTagRef> tags)
+    {
+        var agent = host.Type == DockerHostType.Agent ? _agents?.GetStatus(host) : null;
+        return new(
             Id: host.Name,
             Name: host.Name,
             Type: host.Type,
-            Endpoint: host.Endpoint.Value,
+            Endpoint: host.Endpoint.Value == "agent:edge" ? String.Empty : host.Endpoint.Value,
             Enabled: host.Enabled,
             Status: status,
             Counts: counts,
             Version: version,
             Daemon: daemon,
             Tags: tags,
-            GroupId: host.GroupId);
+            GroupId: host.GroupId,
+            AgentMode: agent?.Mode,
+            AgentState: agent?.State,
+            AgentVersion: agent?.Version,
+            AgentLastSeenAt: agent?.LastSeenAt,
+            Reachable: agent?.DockerReachable);
+    }
 
     /// <summary>
     /// 投影版本信息。
