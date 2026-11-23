@@ -22,4 +22,7 @@ public enum DockerHostType
     /// 远程 TCP（明文，缺省端口 2375）。TLS / Basic 认证于 0.0.8 落地。
     /// </summary>
     Tcp = 1,
+
+    /// <summary>直连或 Edge Agent。</summary>
+    Agent = 2,
 }
