@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.FileProviders;
@@ -5,6 +6,8 @@ using Microsoft.Extensions.FileProviders;
 using Serilog;
 using Serilog.Events;
 
+using Whalefleet.Agent.Transport;
+using Whalefleet.Api.Agents;
 using Whalefleet.Api.Configuration;
 using Whalefleet.Api.DependencyInjection;
 using Whalefleet.Api.Development;
@@ -13,10 +16,12 @@ using Whalefleet.Api.Middleware;
 using Whalefleet.Api.Realtime;
 using Whalefleet.Api.Serialization;
 using Whalefleet.Api.Terminal;
+using Whalefleet.Application.Abstractions.Agents;
 using Whalefleet.Application.Abstractions.Persistence;
 using Whalefleet.Application.Abstractions.Terminal;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.DependencyInjection;
+using Whalefleet.Infrastructure.Agents;
 using Whalefleet.Infrastructure.DependencyInjection;
 using Whalefleet.Infrastructure.Persistence;
 
@@ -36,6 +41,13 @@ builder.Services.AddInfrastructure(builder.Configuration);
 // JWT 鉴权中间件 + 当前用户解析。
 // 必须在 AddInfrastructure 之后：它会用 Api 层实现替换 ICurrentUser 的占位注册。
 builder.Services.AddApiAuthentication(builder.Configuration);
+builder.Services.AddAuthentication()
+    .AddScheme<AuthenticationSchemeOptions, AgentAuthentication>(AgentAuthentication.SchemeName, _ => { });
+builder.Services.AddSingleton<AgentConnectionStore>();
+builder.Services.AddSingleton<AgentSessions>();
+builder.Services.AddSingleton<HostOperations>();
+builder.Services.AddSingleton<IAgentHostAccess>(services => services.GetRequiredService<AgentSessions>());
+builder.Services.AddHostedService<AgentConnectionWorker>();
 
 // 当前主机上下文（Scoped）：由 CurrentHostMiddleware 从路由值 hostId 填充。
 builder.Services.AddApiCurrentHost();
@@ -228,6 +240,7 @@ app.MapHealthChecks("/healthz");
 app.MapHub<ContainerLogHub>(RealtimeHubRoutes.ContainerLog);
 app.MapHub<ContainerStatsHub>(RealtimeHubRoutes.ContainerStats);
 app.MapHub<NotificationHub>(RealtimeHubRoutes.Notification);
+app.MapHub<EdgeAgentHub>(AgentProtocol.HubPath);
 #endregion
 
 #region 交互式终端（0.8.0）
