@@ -1,0 +1,19 @@
+# syntax=docker/dockerfile:1
+# The framework-dependent assembly runs on either target runtime.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY Directory.Build.props Directory.Build.targets Directory.Packages.props ./
+COPY src/Whalefleet.Agent/Whalefleet.Agent.csproj src/Whalefleet.Agent/
+COPY src/Whalefleet.Agent.Transport/Whalefleet.Agent.Transport.csproj src/Whalefleet.Agent.Transport/
+RUN dotnet restore src/Whalefleet.Agent/Whalefleet.Agent.csproj
+COPY src/Whalefleet.Agent/ src/Whalefleet.Agent/
+COPY src/Whalefleet.Agent.Transport/ src/Whalefleet.Agent.Transport/
+RUN dotnet publish src/Whalefleet.Agent/Whalefleet.Agent.csproj -c Release --no-restore -o /publish /p:UseAppHost=false
+RUN mkdir -p /agent-layout/data
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /publish/ .
+COPY --from=build --chown=app:app /agent-layout/ .
+USER app
+ENTRYPOINT ["dotnet", "Whalefleet.Agent.dll"]

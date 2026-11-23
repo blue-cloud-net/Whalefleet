@@ -62,6 +62,7 @@ WORKDIR /src
 # 先只拷贝还原所需的文件，让 NuGet 还原单独成层——
 # 改一个 .cs 不会触发重新还原。
 COPY Directory.Build.props Directory.Build.targets Directory.Packages.props ./
+COPY src/Whalefleet.Agent.Transport/Whalefleet.Agent.Transport.csproj src/Whalefleet.Agent.Transport/
 COPY src/Whalefleet.Core/Whalefleet.Core.csproj src/Whalefleet.Core/
 COPY src/Whalefleet.Application/Whalefleet.Application.csproj src/Whalefleet.Application/
 COPY src/Whalefleet.Infrastructure/Whalefleet.Infrastructure.csproj src/Whalefleet.Infrastructure/
