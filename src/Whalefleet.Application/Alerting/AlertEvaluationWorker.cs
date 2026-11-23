@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Whalefleet.Application.Abstractions;
+using Whalefleet.Application.Abstractions.Agents;
 using Whalefleet.Application.Abstractions.Notify;
 using Whalefleet.Application.Abstractions.Realtime;
 using Whalefleet.Core.Alerting;
@@ -202,8 +203,15 @@ public sealed class AlertEvaluationWorker : BackgroundService
 
         var accessor = services.GetRequiredService<IDockerHostAccessor>();
 
+        using var connectedOnly = AgentAccessContext.UseConnectedOnly();
+        var agents = services.GetService<IAgentHostAccess>();
         foreach (var host in hosts.Where(host => host.Enabled))
         {
+            if (host.Type == DockerHostType.Agent && agents?.GetStatus(host).State != "connected")
+            {
+                continue;
+            }
+
             var rule = rules.FirstOrDefault(rule => rule.HostId is null || rule.HostId == host.Id);
 
             if (rule is null)
@@ -218,9 +226,10 @@ public sealed class AlertEvaluationWorker : BackgroundService
 
             try
             {
-                online = await accessor
-                    .TestConnectionAsync(DockerHostConnection.From(host), cancellationToken)
-                    .ConfigureAwait(false);
+                online = host.Type == DockerHostType.Agent
+                    ? agents?.GetStatus(host).DockerReachable != false
+                    : await accessor.TestConnectionAsync(DockerHostConnection.From(host), cancellationToken)
+                        .ConfigureAwait(false);
             }
             catch (Exception exception)
             {
@@ -354,11 +363,18 @@ public sealed class AlertEvaluationWorker : BackgroundService
         }
 
         var accessor = scope.ServiceProvider.GetRequiredService<IDockerHostAccessor>();
+        using var connectedOnly = AgentAccessContext.UseConnectedOnly();
+        var agents = scope.ServiceProvider.GetService<IAgentHostAccess>();
         var maxPerHost = _options.Value.MaxMonitoredContainersPerHost;
         var desired = new Dictionary<string, MonitorEntry>(StringComparer.Ordinal);
 
         foreach (var host in hosts.Where(host => host.Enabled))
         {
+            if (host.Type == DockerHostType.Agent && agents?.GetStatus(host).State != "connected")
+            {
+                continue;
+            }
+
             var hostRules = rules.Where(rule => rule.HostId is null || rule.HostId == host.Id).ToArray();
 
             if (hostRules.Length == 0)

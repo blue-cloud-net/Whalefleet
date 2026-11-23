@@ -1,3 +1,5 @@
+using Whalefleet.Application.Abstractions.Agents;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -115,6 +117,8 @@ public sealed class ResourceOperationWorker : BackgroundService
 
         try
         {
+            using var hostWork = await HostWorkScope.BeginAsync(scope.ServiceProvider, request.HostName, CancellationToken.None)
+                .ConfigureAwait(false);
             var executor = scope.ServiceProvider.GetRequiredService<ComposeOperationExecutor>();
             var result = await executor.ExecuteAsync(request, CancellationToken.None).ConfigureAwait(false);
 
@@ -198,6 +202,8 @@ public sealed class ResourceOperationWorker : BackgroundService
 
         try
         {
+            using var hostWork = await HostWorkScope.BeginAsync(scope.ServiceProvider, request.HostName, CancellationToken.None)
+                .ConfigureAwait(false);
             var executor = scope.ServiceProvider.GetRequiredService<ContainerRebuildExecutor>();
             var result = await executor.ExecuteAsync(request, CancellationToken.None).ConfigureAwait(false);
 

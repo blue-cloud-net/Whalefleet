@@ -258,7 +258,7 @@ public sealed class ContainerFileService
 
                 var name = ArchivePathGuard.GetName(normalized);
 
-                return (new ArchiveEntryStream(reader, entry.DataStream), name, entry.Length);
+                return (new ArchiveEntryStream(reader, entry.DataStream, entry.Length), name, entry.Length);
             }
         }
         catch
@@ -467,16 +467,19 @@ public sealed class ContainerFileService
     {
         private readonly TarReader _reader;
         private readonly Stream _entry;
+        private long _remaining;
 
         /// <summary>
         /// 初始化条目流。
         /// </summary>
         /// <param name="reader">tar 读取器（由本流负责释放）。</param>
         /// <param name="entry">条目数据流。</param>
-        public ArchiveEntryStream(TarReader reader, Stream entry)
+        /// <param name="length">条目数据长度。</param>
+        public ArchiveEntryStream(TarReader reader, Stream entry, long length)
         {
             _reader = reader;
             _entry = entry;
+            _remaining = length;
         }
 
         /// <inheritdoc />
@@ -504,15 +507,37 @@ public sealed class ContainerFileService
         }
 
         /// <inheritdoc />
-        public override int Read(byte[] buffer, int offset, int count) => _entry.Read(buffer, offset, count);
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var bytes = buffer.AsSpan(offset, count);
+            if (_remaining == 0 || bytes.IsEmpty)
+            {
+                return 0;
+            }
+
+            var read = _entry.Read(bytes[..(int)Math.Min(bytes.Length, _remaining)]);
+            _remaining -= read;
+            return read;
+        }
 
         /// <inheritdoc />
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
-            _entry.ReadAsync(buffer, cancellationToken);
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            // tar 子流在条目末尾可能向 Docker SDK 发起零字节读取，分块 HTTP 流会误报截断。
+            if (_remaining == 0 || buffer.IsEmpty)
+            {
+                return 0;
+            }
+
+            var read = await _entry.ReadAsync(buffer[..(int)Math.Min(buffer.Length, _remaining)], cancellationToken)
+                .ConfigureAwait(false);
+            _remaining -= read;
+            return read;
+        }
 
         /// <inheritdoc />
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
-            _entry.ReadAsync(buffer, offset, count, cancellationToken);
+            this.ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
         /// <inheritdoc />
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
