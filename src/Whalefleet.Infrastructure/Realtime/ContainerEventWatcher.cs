@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Whalefleet.Application.Abstractions;
+using Whalefleet.Application.Abstractions.Agents;
 using Whalefleet.Application.Abstractions.Realtime;
 using Whalefleet.Core.Hosts;
 
@@ -71,6 +72,7 @@ internal sealed class ContainerEventWatcher : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = TimeSpan.FromSeconds(_options.Value.HostEnumerationIntervalSeconds);
+        using var connectedOnly = AgentAccessContext.UseConnectedOnly();
         var backoff = TimeSpan.FromSeconds(_options.Value.EventReconnectBackoffSeconds);
 
         while (!stoppingToken.IsCancellationRequested)
@@ -116,7 +118,10 @@ internal sealed class ContainerEventWatcher : BackgroundService
         using (var scope = _scopeFactory.CreateScope())
         {
             var repository = scope.ServiceProvider.GetRequiredService<IHostRepository>();
-            hosts = [.. await repository.QueryAllListAsync(cancellationToken).ConfigureAwait(false)];
+            var agents = scope.ServiceProvider.GetService<IAgentHostAccess>();
+            var configured = await repository.QueryAllListAsync(cancellationToken).ConfigureAwait(false);
+            hosts = [.. configured.Where(host => host.Type != DockerHostType.Agent
+                || agents?.GetStatus(host).State == "connected")];
         }
 
         var names = hosts.Select(host => host.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
