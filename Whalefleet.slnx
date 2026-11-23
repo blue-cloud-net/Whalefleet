@@ -11,6 +11,8 @@
   </Folder>
 
   <Folder Name="/src/">
+    <Project Path="src/Whalefleet.Agent/Whalefleet.Agent.csproj" />
+    <Project Path="src/Whalefleet.Agent.Transport/Whalefleet.Agent.Transport.csproj" />
     <Project Path="src/Whalefleet.Core/Whalefleet.Core.csproj" />
     <Project Path="src/Whalefleet.Application/Whalefleet.Application.csproj" />
     <Project Path="src/Whalefleet.Infrastructure/Whalefleet.Infrastructure.csproj" />
