@@ -13,6 +13,7 @@
   -->
 
   <ItemGroup>
+    <ProjectReference Include="../Whalefleet.Agent.Transport/Whalefleet.Agent.Transport.csproj" />
     <ProjectReference Include="..\Whalefleet.Core\Whalefleet.Core.csproj" />
     <ProjectReference Include="..\Whalefleet.Application\Whalefleet.Application.csproj" />
   </ItemGroup>

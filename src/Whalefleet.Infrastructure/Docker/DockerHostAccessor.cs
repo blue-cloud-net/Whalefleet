@@ -3,6 +3,7 @@ using Docker.DotNet;
 using Microsoft.Extensions.Logging;
 
 using Whalefleet.Application.Abstractions;
+using Whalefleet.Application.Abstractions.Agents;
 using Whalefleet.Application.Common;
 using Whalefleet.Core.Hosts;
 
@@ -23,6 +24,7 @@ public sealed class DockerHostAccessor : IDockerHostAccessor
     private readonly IDockerClientPool _pool;
     private readonly IDockerClientFactory _factory;
     private readonly ILogger<DockerHostAccessor> _logger;
+    private readonly IAgentHostAccess? _agents;
 
     /// <summary>
     /// 初始化 <see cref="DockerHostAccessor"/>。
@@ -36,7 +38,8 @@ public sealed class DockerHostAccessor : IDockerHostAccessor
         IHostRepository hosts,
         IDockerClientPool pool,
         IDockerClientFactory factory,
-        ILogger<DockerHostAccessor> logger)
+        ILogger<DockerHostAccessor> logger,
+        IAgentHostAccess? agents = null)
     {
         ArgumentNullException.ThrowIfNull(hosts);
         ArgumentNullException.ThrowIfNull(pool);
@@ -47,6 +50,7 @@ public sealed class DockerHostAccessor : IDockerHostAccessor
         _pool = pool;
         _factory = factory;
         _logger = logger;
+        _agents = agents;
     }
 
     /// <inheritdoc />
@@ -73,6 +77,13 @@ public sealed class DockerHostAccessor : IDockerHostAccessor
             throw new BusinessException(
                 ErrorCodes.HostDisabled,
                 $"Docker 主机已停用：{host.Name}");
+        }
+
+        if (host.Type == DockerHostType.Agent)
+        {
+            return _agents is null
+                ? throw BusinessException.HostUnreachable("Agent 管理会话不可用")
+                : await _agents.GetClientAsync(host, cancellationToken).ConfigureAwait(false);
         }
 
         return _pool.GetOrCreate(DockerHostConnection.From(host));
