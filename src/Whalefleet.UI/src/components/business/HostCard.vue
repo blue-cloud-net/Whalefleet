@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AGENT_STATE_LABELS } from '@/utils/agent-status'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -194,11 +195,14 @@ function onKeydown(e: KeyboardEvent) {
         </h3>
         <span class="app-chip shrink-0 bg-surface-sunken text-content-muted ring-line-subtle">
           <span class="text-xs" :class="typeIcon" />
-          {{ host.type === 'socket' ? t('host.type.socket') : t('host.type.tcp') }}
+          {{ host.type === 'agent' ? 'Agent' : host.type === 'socket' ? t('host.type.socket') : t('host.type.tcp') }}
         </span>
       </div>
 
-      <p class="mt-1 text-xs text-content-muted app-truncate font-mono" :title="host.endpoint">
+      <p v-if="host.agentState" class="mt-1 text-xs text-content-muted">
+        {{ t(AGENT_STATE_LABELS[host.agentState]) }}<span v-if="host.agentVersion"> · {{ host.agentVersion }}</span>
+      </p>
+      <p v-if="host.endpoint" class="mt-1 text-xs text-content-muted app-truncate font-mono" :title="host.endpoint">
         {{ host.endpoint }}
       </p>
 

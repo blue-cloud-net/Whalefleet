@@ -6,6 +6,8 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import IconActionButton from '@/components/common/IconActionButton.vue'
+import AgentHostDialog from '@/components/business/AgentHostDialog.vue'
+import { AGENT_STATE_LABELS } from '@/utils/agent-status'
 import HostFormDialog from '@/components/business/HostFormDialog.vue'
 import GroupFormDialog from '@/components/business/GroupFormDialog.vue'
 import TagManagerDialog from '@/components/business/TagManagerDialog.vue'
@@ -162,6 +164,10 @@ function markBusy(name: string, busy: boolean): void {
 }
 
 /** 连通状态的三态文案与色调。 */
+function agentStateLabel(host: AdminHostSummary): string {
+  return host.agentState ? t(AGENT_STATE_LABELS[host.agentState]) : ''
+}
+
 function reachableLabel(host: AdminHostSummary): string {
   if (host.reachable === null) return t('host.reachable.unknown')
   return host.reachable ? t('host.reachable.online') : t('host.reachable.offline')
@@ -191,12 +197,24 @@ function authLabel(host: AdminHostSummary): string {
   return key ? t(key) : String(host.authKind ?? '—')
 }
 
+const agentDialogVisible = ref(false)
+const agentTarget = ref<AdminHostSummary | null>(null)
+
+function openAgent(host: AdminHostSummary | null): void {
+  agentTarget.value = host
+  agentDialogVisible.value = true
+}
+
 function openCreate(): void {
   editingHost.value = null
   hostDialogVisible.value = true
 }
 
 function openEdit(host: AdminHostSummary): void {
+  if (host.type === 'agent') {
+    openAgent(host)
+    return
+  }
   editingHost.value = host
   hostDialogVisible.value = true
 }
@@ -347,6 +365,7 @@ watch(() => t, load, { immediate: true })
           <span class="i-carbon-tag text-base" />
           {{ t('host.tag.manage') }}
         </el-button>
+        <el-button @click="openAgent(null)">{{ t('host.agent.add') }}</el-button>
         <el-button type="primary" @click="openCreate">{{ t('host.action.create') }}</el-button>
       </template>
     </PageHeader>
@@ -417,7 +436,7 @@ watch(() => t, load, { immediate: true })
               <div class="min-w-0">
                 <div class="font-medium text-content-strong app-truncate">{{ row.name }}</div>
                 <div class="text-xs text-content-faint">
-                  {{ row.type === 'socket' ? t('host.type.socket') : t('host.type.tcp') }}
+                  {{ row.type === 'agent' ? 'Agent' : row.type === 'socket' ? t('host.type.socket') : t('host.type.tcp') }}
                 </div>
               </div>
             </template>
@@ -474,6 +493,7 @@ watch(() => t, load, { immediate: true })
           <!-- 三态：未探测（null）与离线（false）必须能区分，否则会让人去查网络而病因在别处 -->
           <el-table-column :label="t('host.col.reachable')" width="110">
             <template #default="{ row }">
+              <span v-if="row.agentState" class="mr-2 text-xs">{{ agentStateLabel(row) }}</span>
               <span class="text-xs" :class="reachableClass(row)">{{ reachableLabel(row) }}</span>
             </template>
           </el-table-column>
@@ -492,10 +512,16 @@ watch(() => t, load, { immediate: true })
             与容器 / 镜像 / 用户页共用 IconActionButton：图标 + tooltip 文字标签。
             列宽 64 = 两个 24px 圆形按钮；省略 `align` 即左对齐，表头与图标同侧才不看着错位。
           -->
-          <el-table-column :label="t('container.col.actions')" width="64">
+          <el-table-column :label="t('container.col.actions')" width="96">
             <template #default="{ row }">
               <div class="flex items-center">
                 <IconActionButton icon="i-carbon-edit" :label="t('common.edit')" @click="openEdit(row)" />
+                <IconActionButton
+                  v-if="row.type !== 'agent'"
+                  icon="i-carbon-connection-signal"
+                  :label="t('host.agent.migrate')"
+                  @click="openAgent(row)"
+                />
                 <IconActionButton
                   icon="i-carbon-trash-can"
                   :label="t('common.delete')"
@@ -563,6 +589,7 @@ watch(() => t, load, { immediate: true })
       </div>
     </SectionCard>
 
+    <AgentHostDialog v-model="agentDialogVisible" :host="agentTarget" @changed="load" />
     <HostFormDialog
       v-model="hostDialogVisible"
       :host="editingHost"
