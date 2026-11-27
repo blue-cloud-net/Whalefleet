@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { probeContainerImageUpdates } from '@/api/image-update'
+import type { ContainerImageUpdateResult } from '@/types/api'
 import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -70,6 +72,7 @@ const router = useRouter()
 const POLL_INTERVAL = 5000
 
 const containers = ref<ContainerSummary[]>([])
+const visibleContainers = ref<ContainerSummary[]>([])
 const total = ref(0)
 const pageIndex = ref(0)
 /**
@@ -89,7 +92,18 @@ const prefs = usePreferencesStore()
  * ⚠️ **初值取自用户偏好**（持久化）：状态筛选是「我这次要看哪一类容器」的延续，
  * 不是一次性开关——用户切到「仅未运行」排查完问题后，下次进页面往往还是想看那类。
  */
-const stateFilter = ref<ContainerStateFilter>(prefs.containerStateFilter)
+function queryString(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+function queryState(value: unknown): ContainerStateFilter {
+  return value === 'all' || value === 'running' || value === 'stopped'
+    ? value
+    : prefs.containerStateFilter
+}
+
+const stateFilter = ref<ContainerStateFilter>(queryState(route.query.status))
+const labelFilter = ref(queryString(route.query.tag))
 
 const loading = ref(false)
 /** 错误信息；非 null 时显示错误态 + 重试，而不是保留一份可能是陈旧的数据 */
@@ -154,6 +168,43 @@ const pageCount = computed(() =>
   pageSize.value === PAGE_SIZE_ALL ? 1 : Math.max(1, Math.ceil(total.value / pageSize.value))
 )
 
+const imageUpdateStates = ref<Record<string, ContainerImageUpdateResult['state']>>({})
+const checkingImages = ref(false)
+
+async function checkImages(row?: ContainerSummary): Promise<void> {
+  if (checkingImages.value || !hostId.value) return
+  const host = hostId.value
+  checkingImages.value = true
+  try {
+    const ids = row ? [row.id] : (await listContainers(host, {
+      ...listParams(), unpaged: true
+    })).items.map((container) => container.id)
+    for (let index = 0; index < ids.length && hostId.value === host; index += 100) {
+      const results = await probeContainerImageUpdates(host, ids.slice(index, index + 100))
+      if (hostId.value !== host) break
+      imageUpdateStates.value = {
+        ...imageUpdateStates.value,
+        ...Object.fromEntries(results.map((result) => [result.containerId, result.state]))
+      }
+    }
+  } catch {
+    ElMessage.error(t('container.imageUpdate.failed'))
+  } finally {
+    checkingImages.value = false
+  }
+}
+
+const imageUpdateKeys = {
+  available: 'container.imageUpdate.available',
+  current: 'container.imageUpdate.current',
+  failed: 'container.imageUpdate.failed'
+} as const
+
+function imageUpdateKey(id: string): string {
+  const state = imageUpdateStates.value[id]
+  return state ? imageUpdateKeys[state] : 'container.imageUpdate.unchecked'
+}
+
 /**
  * 列表查询参数（`load` 与 `poll` 共用）。
  *
@@ -164,7 +215,8 @@ function listParams() {
   return {
     // ⚠️ **搜索与筛选都在服务端**：分页也在服务端内存里做，
     // 前端过滤只能筛到当前页——页脚说 100 个、翻过去只剩 3 个。
-    search: search.value.trim(),
+    search: queryString(route.query.q),
+    label: queryString(route.query.tag),
     state: stateFilter.value,
     pageIndex: pageIndex.value,
     ...(pageSize.value === PAGE_SIZE_ALL ? { unpaged: true } : { pageSize: pageSize.value }),
@@ -184,6 +236,7 @@ function listParams() {
 async function reloadAfterFilterChange(): Promise<void> {
   pageIndex.value = 0
   clearSelection(tableRef.value)
+  tableRef.value?.scrollToTop()
   await load()
 }
 
@@ -196,7 +249,29 @@ async function reloadAfterFilterChange(): Promise<void> {
  * 而脚本里的 `search.keyword.trim()` 直接抛 `undefined (reading 'trim')`。
  */
 const { keyword: search, schedule: scheduleSearch, searchNow } = useListSearch(
-  reloadAfterFilterChange
+  applyFilters
+)
+search.value = queryString(route.query.q)
+
+async function applyFilters(): Promise<void> {
+  await router.push({
+    query: {
+      ...route.query,
+      q: search.value.trim() || undefined,
+      status: stateFilter.value,
+      tag: labelFilter.value.trim() || undefined
+    }
+  })
+}
+
+watch(
+  () => [route.query.q, route.query.status, route.query.tag],
+  () => {
+    search.value = queryString(route.query.q)
+    stateFilter.value = queryState(route.query.status)
+    labelFilter.value = queryString(route.query.tag)
+    void reloadAfterFilterChange()
+  }
 )
 
 /**
@@ -206,8 +281,8 @@ const { keyword: search, schedule: scheduleSearch, searchNow } = useListSearch(
  */
 async function onStateFilterChange(next: ContainerStateFilter): Promise<void> {
   stateFilter.value = next
+  await applyFilters()
   prefs.setContainerStateFilter(next)
-  await reloadAfterFilterChange()
 }
 
 /**
@@ -235,12 +310,16 @@ function isPaused(container: ContainerSummary): boolean {
   return container.state === 'paused'
 }
 
+let listRevision = 0
+
 async function load(): Promise<void> {
   if (!hostId.value) return
 
+  const revision = ++listRevision
   loading.value = true
   try {
     const result = await listContainers(hostId.value, listParams())
+    if (revision !== listRevision) return
 
     containers.value = result.items
     total.value = result.total
@@ -256,18 +335,20 @@ async function load(): Promise<void> {
     void refreshHealth()
     void syncBoard()
   } catch (e) {
-    error.value = e instanceof ApiRequestError ? e.message : String(e)
+    if (revision === listRevision) error.value = e instanceof ApiRequestError ? e.message : String(e)
   } finally {
-    loading.value = false
+    if (revision === listRevision) loading.value = false
   }
 }
 
 /** 轮询一轮；失败时保留已有数据（单次抖动不该把整页换成错误态）。 */
 async function poll(): Promise<void> {
-  if (error.value !== null || !hostId.value) return
+  if (loading.value || error.value !== null || !hostId.value) return
+  const revision = ++listRevision
 
   try {
     const result = await listContainers(hostId.value, listParams())
+    if (revision !== listRevision) return
 
     containers.value = result.items
     total.value = result.total
@@ -315,6 +396,7 @@ const healthMap = ref<Record<string, ContainerHealthSummary>>({})
 const HEALTH_REFRESH_INTERVAL = 10_000
 
 let healthTimer: ReturnType<typeof setInterval> | null = null
+let visibleHealthTimer: ReturnType<typeof setTimeout> | undefined
 
 const columns = computed(() => prefs.containerColumns)
 const metricsEnabled = computed(
@@ -349,7 +431,7 @@ async function refreshHealth(): Promise<void> {
   if (!hostId.value) return
 
   const host = hostId.value
-  const rows = containers.value
+  const rows = pageSize.value === PAGE_SIZE_ALL ? visibleContainers.value : containers.value
   const ids = rows.map((container) => container.id)
   if (ids.length === 0) return
 
@@ -357,7 +439,7 @@ async function refreshHealth(): Promise<void> {
     const next: Record<string, ContainerHealthSummary> = {}
     for (let offset = 0; offset < ids.length; offset += 100) {
       const result = await getContainerHealth(host, ids.slice(offset, offset + 100))
-      if (hostId.value !== host || containers.value !== rows) return
+      if (hostId.value !== host || (pageSize.value === PAGE_SIZE_ALL ? visibleContainers.value : containers.value) !== rows) return
       for (const item of result.items) next[item.containerId] = item
     }
 
@@ -377,6 +459,7 @@ function startHealthPolling(): void {
 }
 
 function stopHealthPolling(): void {
+  clearTimeout(visibleHealthTimer)
   if (healthTimer !== null) {
     clearInterval(healthTimer)
     healthTimer = null
@@ -395,9 +478,21 @@ const board = useContainerStatsBoard({
 
 const series = board.series
 
+function onVisibleRows(rows: ContainerSummary[]): void {
+  const changed = rows.length !== visibleContainers.value.length ||
+    rows.some((row, index) => row.id !== visibleContainers.value[index]?.id)
+  visibleContainers.value = rows
+  if (changed && pageSize.value === PAGE_SIZE_ALL) {
+    void syncBoard()
+    clearTimeout(visibleHealthTimer)
+    visibleHealthTimer = setTimeout(() => void refreshHealth(), 200)
+  }
+}
+
 async function syncBoard(): Promise<void> {
   const ids = metricsEnabled.value
-    ? containers.value.filter((container) => container.state === 'running').map((c) => c.id)
+    ? (pageSize.value === PAGE_SIZE_ALL ? visibleContainers.value : containers.value)
+        .filter((container) => container.state === 'running').map((c) => c.id)
     : []
 
   await board.sync(ids)
@@ -424,7 +519,7 @@ const emptyDescription = computed(() =>
 
 /** 当前是否带着「搜索关键字」或「状态筛选」。 */
 const hasFilter = computed(
-  () => search.value.trim().length > 0 || stateFilter.value !== 'all'
+  () => search.value.trim().length > 0 || labelFilter.value.trim().length > 0 || stateFilter.value !== 'all'
 )
 
 /**
@@ -554,6 +649,7 @@ async function onSortChange({ prop, order }: { prop: string | null; order: strin
   const field = prop ? SORT_PROPS[prop] : undefined
 
   sortField.value = order && field ? field : null
+  tableRef.value?.scrollToTop()
   sortOrder.value = order === 'ascending' ? 'asc' : 'desc'
   pageIndex.value = 0
   await load()
@@ -1021,6 +1117,7 @@ watch(
     selected.value = []
     // 健康信息与指标缓存同样属于「上一台主机」，一并清掉
     healthMap.value = {}
+    imageUpdateStates.value = {}
     void board.stop()
     void load().then(() => {
       startPolling()
@@ -1177,6 +1274,14 @@ onBeforeUnmount(() => {
               <el-option value="running" :label="t('container.filter.running')" />
               <el-option value="stopped" :label="t('container.filter.stopped')" />
             </el-select>
+            <el-input
+              v-model="labelFilter"
+              class="!w-40"
+              clearable
+              :aria-label="t('container.filter.label')"
+              :placeholder="t('container.filter.label')"
+              @change="applyFilters"
+            />
           </template>
 
           <template #batch="{ count, busy }">
@@ -1318,6 +1423,10 @@ onBeforeUnmount(() => {
         <ContainerListTable
           ref="tableRef"
           :containers="containers"
+          :virtual="pageSize === PAGE_SIZE_ALL"
+          show-image-update
+          :selected-rows="selected"
+          @visible-rows="onVisibleRows"
           :health-map="healthMap"
           :series="series"
           :columns="columns"
@@ -1326,6 +1435,18 @@ onBeforeUnmount(() => {
           @selection-change="onSelectionChange"
           @sort-change="onSortChange"
         >
+          <template #image-update-header>
+            <span>{{ t('container.imageUpdate.title') }}</span>
+            <el-button link size="small" :loading="checkingImages" @click="checkImages()">
+              {{ t('container.imageUpdate.checkAll') }}
+            </el-button>
+          </template>
+          <template #image-update="{ row }">
+            <span>{{ t(imageUpdateKey(row.id)) }}</span>
+            <el-button link size="small" :disabled="checkingImages" @click="checkImages(row)">
+              {{ t('container.imageUpdate.check') }}
+            </el-button>
+          </template>
           <template #row-actions="{ row }">
             <IconActionButton
               v-for="action in rowActions(row)"

@@ -12,6 +12,7 @@ import ListPagination from '@/components/common/ListPagination.vue'
 import ImageSize from '@/components/business/ImageSize.vue'
 import ListToolbar from '@/components/common/ListToolbar.vue'
 import PruneDialog from '@/components/business/PruneDialog.vue'
+import type { SortDirection } from '@/api/container'
 import { useListSearch } from '@/composables/useListSearch'
 import {
   batchRemoveVolumes,
@@ -48,6 +49,15 @@ const route = useRoute()
 const volumes = ref<VolumeSummary[]>([])
 const total = ref(0)
 const pageIndex = ref(0)
+const sortBy = ref<string>()
+const sortDir = ref<SortDirection>()
+
+function onSortChange({ prop, order }: { prop: string; order: string | null }): void {
+  sortBy.value = order ? prop : undefined
+  sortDir.value = order ? (order === 'ascending' ? 'asc' : 'desc') : undefined
+  pageIndex.value = 0
+  void load()
+}
 /**
  * 每页条数来自用户偏好（设置页可改），`PAGE_SIZE_ALL`（0）表示「全部」。
  *
@@ -102,6 +112,8 @@ function listParams() {
   return {
     // ⚠️ 搜索在**服务端**过滤：分页也在服务端做，前端过滤只能筛到当前页。
     search: search.value.trim(),
+    sortBy: sortBy.value,
+    sortDir: sortDir.value,
     pageIndex: pageIndex.value,
     ...(pageSize.value === PAGE_SIZE_ALL ? { unpaged: true } : { pageSize: pageSize.value })
   }
@@ -517,13 +529,14 @@ watch(
           ref="tableRef"
           v-loading="loading"
           :data="volumes"
+          @sort-change="onSortChange"
           :row-key="(row: VolumeSummary) => row.name"
           empty-text=""
           @selection-change="onSelectionChange"
         >
           <el-table-column type="selection" width="44" reserve-selection />
 
-          <el-table-column :label="t('volume.col.name')" min-width="220">
+          <el-table-column prop="name" sortable="custom" :label="t('volume.col.name')" min-width="220">
             <template #default="{ row }">
               <!--
                 名称即详情入口，用 `<button>` 才可 Tab / 可读屏。
@@ -553,7 +566,7 @@ watch(
             </template>
           </el-table-column>
 
-          <el-table-column :label="t('volume.col.driver')" width="120">
+          <el-table-column prop="driver" sortable="custom" :label="t('volume.col.driver')" width="120">
             <template #default="{ row }">
               <span class="text-xs">{{ row.driver }}</span>
             </template>

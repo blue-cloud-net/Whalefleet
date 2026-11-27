@@ -41,6 +41,8 @@ const BOTTOM_TOLERANCE = 4
 const props = defineProps<{
   /** 全部日志行。 */
   lines: ContainerLogLine[]
+  keyword?: string
+  matchingOnly?: boolean
   /** 行集合变更描述（驱动虚拟列表的追加 / 前插）。 */
   mutation: LogMutation
   /** 是否跟随最新日志。 */
@@ -87,10 +89,32 @@ let lastMeasureKey = ''
 /** 连续测量的轮数（防止极端情况下的来回抖动）。 */
 let measureRounds = 0
 
+const keyword = computed(() => props.keyword?.trim() ?? '')
+const literal = computed(() => keyword.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+const filterKey = computed(() => props.matchingOnly ? literal.value : '')
+const matchingLines = computed(() => {
+  if (!filterKey.value) return props.lines
+  const pattern = new RegExp(filterKey.value, 'iu')
+  return props.lines.filter((line) => pattern.test(line.line))
+})
+
+function highlight(line: string): { text: string; match: boolean }[] {
+  if (!literal.value) return [{ text: line, match: false }]
+  const pieces: { text: string; match: boolean }[] = []
+  let cursor = 0
+  for (const match of line.matchAll(new RegExp(literal.value, 'giu'))) {
+    pieces.push({ text: line.slice(cursor, match.index), match: false })
+    pieces.push({ text: match[0], match: true })
+    cursor = match.index + match[0].length
+  }
+  pieces.push({ text: line.slice(cursor), match: false })
+  return pieces
+}
+
 /** 当前渲染窗口内的行。 */
 const visibleRows = computed(() => {
   const { startIndex, endIndex } = rows.view.value
-  return props.lines.slice(startIndex, endIndex).map((line, offset) => ({
+  return matchingLines.value.slice(startIndex, endIndex).map((line, offset) => ({
     line,
     index: startIndex + offset
   }))
@@ -160,14 +184,22 @@ function onScroll(): void {
   }
 }
 
+let previousCount = 0
+
 /** 行集合变更 → 虚拟列表同步。 */
 watch(
-  () => props.mutation.version,
-  () => {
+  [() => props.mutation.version, filterKey],
+  ([, filter], previous) => {
     const mutation = props.mutation
+    const count = matchingLines.value.length
+    const added = Math.max(0, count - previousCount)
+    previousCount = count
+    measureRounds = 0
 
-    if (mutation.kind === 'reset') {
-      rows.reset(props.lines.length)
+    if (mutation.kind === 'reset' || filter !== previous?.[1]) {
+      rows.reset(count)
+      lastMeasureKey = ''
+      if (viewport.value && !props.follow) viewport.value.scrollTop = 0
       lastScrollHeight = viewport.value?.scrollHeight ?? 0
       if (props.follow) {
         void nextTick(() => scrollToBottom())
@@ -178,12 +210,12 @@ watch(
     if (mutation.kind === 'prepend') {
       // 先记下插入前的高度，渲染后据此把滚动位置补回去。
       lastScrollHeight = viewport.value?.scrollHeight ?? 0
-      rows.prepend(mutation.count)
+      rows.prepend(filter ? added : mutation.count)
       anchorPending = true
       return
     }
 
-    rows.append(mutation.count)
+    rows.append(filter ? added : mutation.count)
     if (props.follow) {
       void nextTick(() => scrollToBottom())
     }
@@ -195,7 +227,7 @@ watch(
 watch(
   () => props.wrap,
   () => {
-    rows.reset(props.lines.length)
+    rows.reset(matchingLines.value.length)
     measureRounds = 0
     lastMeasureKey = ''
     void nextTick(() => scrollToBottom())
@@ -254,6 +286,12 @@ onUpdated(() => {
       </div>
     </div>
 
+    <div v-if="filterKey" class="flex items-center gap-2 px-3 py-1 text-sm text-content-muted">
+      <span v-if="!matchingLines.length">{{ t('container.logs.noMatches') }}</span>
+      <el-button v-if="hasMore" link :loading="loadingOlder" @click="emit('load-older')">
+        {{ t('container.logs.loadOlder') }}
+      </el-button>
+    </div>
     <div
       ref="viewport"
       class="app-log-viewport"
@@ -280,7 +318,10 @@ onUpdated(() => {
             <span v-if="props.showTimestamp" class="app-log-time">
               {{ formatLogTime(row.line.timestamp) }}
             </span>
-            <span class="app-log-text" :title="row.line.line">{{ row.line.line }}</span>
+            <span class="app-log-text" :title="row.line.line"><template
+              v-for="(part, index) in highlight(row.line.line)"
+              :key="index"
+            ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
           </div>
         </div>
       </div>

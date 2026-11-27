@@ -9,6 +9,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import IconActionButton from '@/components/common/IconActionButton.vue'
 import ListPagination from '@/components/common/ListPagination.vue'
 import ListToolbar from '@/components/common/ListToolbar.vue'
+import type { SortDirection } from '@/api/container'
 import { useListSearch } from '@/composables/useListSearch'
 import { connectNetwork, createNetwork, disconnectNetwork, inspectNetwork, listNetworks, removeNetwork } from '@/api/network'
 import { listContainers } from '@/api/container'
@@ -44,6 +45,15 @@ const route = useRoute()
 const networks = ref<NetworkSummary[]>([])
 const total = ref(0)
 const pageIndex = ref(0)
+const sortBy = ref<string>()
+const sortDir = ref<SortDirection>()
+
+function onSortChange({ prop, order }: { prop: string; order: string | null }): void {
+  sortBy.value = order ? prop : undefined
+  sortDir.value = order ? (order === 'ascending' ? 'asc' : 'desc') : undefined
+  pageIndex.value = 0
+  void load()
+}
 /**
  * 每页条数来自用户偏好（设置页可改），`PAGE_SIZE_ALL`（0）表示「全部」。
  *
@@ -108,6 +118,8 @@ function listParams() {
   return {
     // ⚠️ 搜索在**服务端**过滤：分页也在服务端做，前端过滤只能筛到当前页。
     search: search.value.trim(),
+    sortBy: sortBy.value,
+    sortDir: sortDir.value,
     pageIndex: pageIndex.value,
     ...(pageSize.value === PAGE_SIZE_ALL ? { unpaged: true } : { pageSize: pageSize.value })
   }
@@ -491,9 +503,10 @@ watch(
         <el-table
           v-loading="loading"
           :data="networks"
+          @sort-change="onSortChange"
           :row-key="(row: NetworkSummary) => row.id"
         >
-        <el-table-column :label="t('network.col.name')" min-width="220">
+        <el-table-column prop="name" sortable="custom" :label="t('network.col.name')" min-width="220">
           <template #default="{ row }">
             <!--
               名称即详情入口，用 `<button>` 才可 Tab / 可读屏。
@@ -518,7 +531,7 @@ watch(
           </template>
         </el-table-column>
 
-        <el-table-column :label="t('network.col.driver')" width="120">
+        <el-table-column prop="driver" sortable="custom" :label="t('network.col.driver')" width="120">
           <template #default="{ row }">
             <span class="text-xs">{{ row.driver }}</span>
           </template>

@@ -35,6 +35,8 @@ public class ImageUpdatePolicyEndpointsTests : IAsyncLifetime
     private const string _localHost = "local";
     private const string _reference = "ghcr.io/example/app:1.0";
 
+    private static readonly string[] _probeContainerIds = ["test-container"];
+
     private static readonly string _digestA =
         "sha256:" + new string('a', 64);
 
@@ -74,6 +76,70 @@ public class ImageUpdatePolicyEndpointsTests : IAsyncLifetime
 
     /// <inheritdoc />
     public async Task DisposeAsync() => await _factory.DisposeAsync();
+
+    [DockerImageFact]
+    public async Task 容器镜像检测_重查反映远端摘要变化且不重建容器()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync();
+        var reference = DockerAvailability.ImageReference!;
+        var (repository, _) = Whalefleet.Application.Images.ImageReference.Split(reference);
+        using var imageResponse = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/images/inspect", new { imageId = reference });
+        imageResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var image = await ReadDataAsync(imageResponse);
+        var digest = image.GetProperty("repoDigests").EnumerateArray().First().GetString()!.Split('@', 2)[1];
+        _probe.WithDigest(repository, digest);
+
+        var endpoint = $"/api/v1/hosts/{_localHost}/containers";
+        using var created = await client.PostAsJsonAsync(
+            $"{endpoint}/create", new { image = reference, name = $"update-probe-{Guid.NewGuid():N}" });
+        created.StatusCode.Should().Be(HttpStatusCode.OK);
+        var containerId = (await ReadDataAsync(created)).GetProperty("containerId").GetString();
+        try
+        {
+            var request = new { containerIds = new[] { containerId } };
+            var initial = await PostAsync(client, "probe-containers", request);
+            initial.EnumerateArray().Should().ContainSingle().Which.GetProperty("state").GetString().Should().Be("current");
+
+            _probe.WithDigest(repository, _digestB);
+            var changed = await PostAsync(client, "probe-containers", request);
+            var reported = changed.EnumerateArray().Should().ContainSingle().Which;
+            reported.GetProperty("containerId").GetString().Should().Be(containerId);
+            reported.GetProperty("state").GetString().Should().Be("available");
+
+            using var unchanged = await client.PostAsJsonAsync($"{endpoint}/inspect", new { containerId });
+            unchanged.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+        finally
+        {
+            using var removed = await client.PostAsJsonAsync($"{endpoint}/remove", new { containerId, force = true });
+            removed.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
+    public async Task 容器镜像检测_拒绝空批次()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync();
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/images/update-policies/probe-containers",
+            new { containerIds = Array.Empty<string>() });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task 容器镜像检测_需要登录()
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/images/update-policies/probe-containers",
+            new { containerIds = _probeContainerIds });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
 
     [Fact]
     public async Task 新增策略_能列出来且初始状态为未知()

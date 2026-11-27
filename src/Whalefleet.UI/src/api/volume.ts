@@ -1,3 +1,4 @@
+import type { SortDirection } from '@/api/container'
 import { request } from '@/api'
 import type {
   BatchOperationResult,
@@ -30,7 +31,7 @@ import type {
  */
 export function listVolumes(
   hostId: string,
-  params: { search?: string; pageIndex?: number; pageSize?: number; unpaged?: boolean } = {}
+  params: { search?: string; pageIndex?: number; pageSize?: number; unpaged?: boolean; sortBy?: string; sortDir?: SortDirection } = {}
 ): Promise<VolumeListResult> {
   return request<VolumeListResult>({
     url: `/api/v1/hosts/${encodeURIComponent(hostId)}/volumes/list`,

@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 using Whalefleet.Application.Abstractions;
 using Whalefleet.Core.Permissions;
 using Whalefleet.Core.Users;
@@ -12,6 +14,9 @@ internal sealed class ContainerPermissionChecker(
     IAuthorizationSettingsStore settings,
     ITeamPermissionResolver teamCeiling) : IContainerPermissionChecker
 {
+    private static readonly FrozenSet<string> _administratorPermissions =
+        new[] { Permission.ContainerRead, Permission.ContainerWrite }.ToFrozenSet(StringComparer.Ordinal);
+
     private readonly Dictionary<Guid, IReadOnlyList<UserRoleAssignment>> _assignments = [];
     private readonly Dictionary<Guid, IReadOnlySet<string>> _roles = [];
     private readonly Dictionary<(Guid User, Guid Host, string Container), IReadOnlySet<string>> _permissions = [];
@@ -29,26 +34,22 @@ internal sealed class ContainerPermissionChecker(
         ArgumentException.ThrowIfNullOrWhiteSpace(containerId);
         var key = (userId, hostId, containerId);
         if (_permissions.TryGetValue(key, out var cached)) return cached;
-        var upper = await hostPermissions.GetEffectivePermissionsAsync(userId, hostId, cancellationToken).ConfigureAwait(false);
-        var result = new HashSet<string>(upper.Where(p => p is Permission.ContainerRead or Permission.ContainerWrite), StringComparer.Ordinal);
         var rows = await this.GetAssignmentsAsync(userId, cancellationToken).ConfigureAwait(false);
         if (await this.IsAdminAsync(rows, cancellationToken).ConfigureAwait(false))
+            return _administratorPermissions;
+
+        var upper = await hostPermissions.GetEffectivePermissionsAsync(userId, hostId, cancellationToken).ConfigureAwait(false);
+        var result = new HashSet<string>(upper.Where(p => p is Permission.ContainerRead or Permission.ContainerWrite), StringComparer.Ordinal);
+        var matching = rows.Where(a => a.HostId == hostId && a.ContainerId == containerId).ToArray();
+        if (matching.Length == 0)
         {
-            result.UnionWith([Permission.ContainerRead, Permission.ContainerWrite]);
+            if (await this.GetModeAsync(cancellationToken).ConfigureAwait(false) == "requireAssignment") result.Clear();
         }
         else
         {
-            var matching = rows.Where(a => a.HostId == hostId && a.ContainerId == containerId).ToArray();
-            if (matching.Length == 0)
-            {
-                if (await this.GetModeAsync(cancellationToken).ConfigureAwait(false) == "requireAssignment") result.Clear();
-            }
-            else
-            {
-                var allowed = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var row in matching) allowed.UnionWith(await this.GetRoleAsync(row.RoleId, cancellationToken).ConfigureAwait(false));
-                result.IntersectWith(allowed);
-            }
+            var allowed = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var row in matching) allowed.UnionWith(await this.GetRoleAsync(row.RoleId, cancellationToken).ConfigureAwait(false));
+            result.IntersectWith(allowed);
         }
 
         // 0.13.0：团队权限上限同样作用在容器级。

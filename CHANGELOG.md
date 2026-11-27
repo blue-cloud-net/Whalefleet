@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 0.16.0 — Lists and queries (internal draft)
+
+- Added Docker label filters and shareable search and status on the container list.
+- Added server-side volume and network sorting, windowed rendering for all containers, and container log highlighting and filtering.
+- Added read-only image update checks for one container or all matching containers.
+
 ### 0.14.0 — Resource import / export and file browsing (internal draft)
 
 #### Added

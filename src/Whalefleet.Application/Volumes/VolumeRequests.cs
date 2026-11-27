@@ -30,6 +30,12 @@ public sealed record ListVolumesRequest
 
     /// <summary>返回全部匹配结果，忽略分页参数。</summary>
     public bool Unpaged { get; init; }
+
+    /// <summary>可排序字段：name、driver。省略时保留守护进程返回顺序。</summary>
+    public string? SortBy { get; init; }
+
+    /// <summary>asc 为升序，其余为降序。</summary>
+    public string? SortDir { get; init; }
 }
 
 /// <summary>

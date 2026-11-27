@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { TableInstance } from 'element-plus'
 import ContainerStatusBadge from '@/components/business/ContainerStatusBadge.vue'
@@ -44,6 +44,9 @@ const props = withDefaults(
   defineProps<{
     /** 表格数据。 */
     containers: ContainerSummary[]
+    virtual?: boolean
+    showImageUpdate?: boolean
+    selectedRows?: ContainerSummary[]
     /** 容器 ID → 健康与退出原因；查不到的容器不出现。 */
     healthMap?: Record<string, ContainerHealthSummary>
     /** 容器 ID → 采样序列（指标列用）。 */
@@ -83,6 +86,7 @@ const emit = defineEmits<{
   openDetail: [container: ContainerSummary]
   /** 选择变化。 */
   selectionChange: [rows: ContainerSummary[]]
+  visibleRows: [rows: ContainerSummary[]]
   /** 表头排序（`prop` / `order` 与 EP 一致）。 */
   sortChange: [payload: { prop: string | null; order: string | null }]
 }>()
@@ -98,9 +102,46 @@ const { t } = useI18n()
  */
 const tableRef = ref<TableInstance | null>(null)
 
+const ROW_HEIGHT = 80
+const BODY_HEIGHT = 560
+const OVERSCAN = 3
+const WINDOW_STEP = 4
+const scrollTop = ref(0)
+const selection = computed(() => new Set(props.selectedRows?.map((row) => row.id)))
+const viewportStart = computed(() => Math.min(
+  Math.floor(scrollTop.value / (ROW_HEIGHT * WINDOW_STEP)) * WINDOW_STEP,
+  Math.max(0, props.containers.length - BODY_HEIGHT / ROW_HEIGHT)
+))
+const start = computed(() => Math.max(0, viewportStart.value - OVERSCAN))
+const end = computed(() => Math.min(
+  props.containers.length, viewportStart.value + BODY_HEIGHT / ROW_HEIGHT + OVERSCAN + WINDOW_STEP
+))
+const displayed = computed(() => props.virtual ? props.containers.slice(start.value, end.value) : props.containers)
+const windowStyle = computed(() => props.virtual ? {
+  '--container-row-height': `${ROW_HEIGHT}px`,
+  '--container-window-before': `${start.value * ROW_HEIGHT}px`,
+  '--container-window-after': `${(props.containers.length - end.value) * ROW_HEIGHT}px`
+} : undefined)
+
+watch(displayed, (rows) => emit('visibleRows', rows), { immediate: true })
+
+function onScroll({ scrollTop: top }: { scrollTop: number }): void {
+  scrollTop.value = top
+}
+
+function selectRow(row: ContainerSummary, checked: boolean): void {
+  const rest = props.selectedRows?.filter((item) => item.id !== row.id) ?? []
+  emit('selectionChange', checked ? [...rest, row] : rest)
+}
+
+
 defineExpose({
   /** 清空选择（筛选变化、批量动作执行后由调用方调用）。 */
-  clearSelection: () => tableRef.value?.clearSelection()
+  clearSelection: () => tableRef.value?.clearSelection(),
+  scrollToTop: () => {
+    scrollTop.value = 0
+    tableRef.value?.setScrollTop(0)
+  }
 })
 
 /**
@@ -113,7 +154,7 @@ defineExpose({
 const portGroups = computed<Record<string, PortDisplay[]>>(() => {
   const map: Record<string, PortDisplay[]> = {}
 
-  for (const container of props.containers) {
+  for (const container of displayed.value) {
     map[container.id] = describePorts(container.ports)
   }
 
@@ -165,7 +206,7 @@ interface MetricCells {
 const metricViews = computed<Record<string, MetricCells | undefined>>(() => {
   const map: Record<string, MetricCells | undefined> = {}
 
-  for (const container of props.containers) {
+  for (const container of displayed.value) {
     const samples = props.series[container.id]
 
     if (!samples || samples.length === 0) continue
@@ -268,13 +309,34 @@ function formatRate(bytesPerSecond: number | null): string {
   <el-table
     ref="tableRef"
     v-loading="loading"
-    :data="containers"
+    :data="displayed"
+    :height="virtual ? BODY_HEIGHT + 40 : undefined"
+    :class="{ 'container-table-windowed': virtual }"
+    :style="windowStyle"
+    @scroll="onScroll"
     :row-key="(row: ContainerSummary) => row.id"
     empty-text=""
     @selection-change="emit('selectionChange', $event)"
     @sort-change="emit('sortChange', $event)"
   >
-    <el-table-column v-if="selectable" type="selection" width="44" reserve-selection />
+    <el-table-column v-if="selectable && virtual" width="44">
+      <template #header>
+        <el-checkbox
+          :model-value="containers.length > 0 && selection.size === containers.length"
+          :indeterminate="selection.size > 0 && selection.size < containers.length"
+          :aria-label="t('container.selectAll')"
+          @change="emit('selectionChange', $event ? containers : [])"
+        />
+      </template>
+      <template #default="{ row }">
+        <el-checkbox
+          :model-value="selection.has(row.id)"
+          :aria-label="row.name"
+          @change="selectRow(row, $event === true)"
+        />
+      </template>
+    </el-table-column>
+    <el-table-column v-else-if="selectable" type="selection" width="44" reserve-selection />
 
     <el-table-column prop="name" :label="t('container.col.name')" min-width="240" sortable="custom">
       <template #default="{ row }">
@@ -510,6 +572,11 @@ function formatRate(bytesPerSecond: number | null): string {
       </template>
     </el-table-column>
 
+    <el-table-column v-if="showImageUpdate" width="160">
+      <template #header><slot name="image-update-header" /></template>
+      <template #default="{ row }"><slot name="image-update" :row="row" /></template>
+    </el-table-column>
+
     <!--
       行动作列：内容由调用方给（`row-actions` 插槽）。
       宽度固定 180px：六个 28px 圆形按钮（`IconActionButton` 的 `medium` 尺寸）
@@ -524,3 +591,20 @@ function formatRate(bytesPerSecond: number | null): string {
     </el-table-column>
   </el-table>
 </template>
+
+
+<style scoped>
+.container-table-windowed :deep(.el-table__body-wrapper .el-scrollbar__view) {
+  padding-block: var(--container-window-before) var(--container-window-after);
+}
+
+.container-table-windowed :deep(.el-table__body td.el-table__cell) {
+  height: var(--container-row-height);
+  padding-block: 0;
+}
+
+.container-table-windowed :deep(.el-table__body td.el-table__cell > .cell) {
+  max-height: calc(var(--container-row-height) - 8px);
+  overflow: auto;
+}
+</style>

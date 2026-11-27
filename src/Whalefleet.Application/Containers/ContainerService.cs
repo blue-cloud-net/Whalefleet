@@ -149,20 +149,24 @@ public sealed partial class ContainerService
 
         // 过滤 → 排序 → 分页，顺序不能换：
         // 先分页再过滤会让 total 与实际命中数不一致（页脚说 100 个、翻过去只有 3 个）。
+        var filtered = Filter(containers, request.Search, filter, project, request.Label);
+        var host = await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false);
         var visible = new List<ContainerListResponse>();
         var effectivePermissions = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
-        foreach (var container in containers)
+        foreach (var container in filtered)
         {
-            var effective = await _authorization.GetPermissionsAsync(hostId, container.ID, cancellationToken).ConfigureAwait(false);
-            effectivePermissions[container.ID] = effective;
-            if (effective.Contains(Permission.ContainerRead)) visible.Add(container);
+            var effective = await _authorization.GetPermissionsAsync(host.Id, container.ID, cancellationToken).ConfigureAwait(false);
+            if (effective.Contains(Permission.ContainerRead))
+            {
+                effectivePermissions[container.ID] = effective;
+                visible.Add(container);
+            }
         }
-        var filtered = Filter(visible, request.Search, filter, project);
 
         // 客户端**显式**指定排序字段时才重排：那时顺序是用户要的；没指定就保持守护进程
         // 返回的顺序（创建时间降序），它本来就是稳定的，额外重排只会让「翻页时看到的东西变了」
         // 更难解释。排序必须在分页之前，否则 total 不变而每页内容错位。
-        var ordered = Sort(filtered, request.SortBy, request.SortDir);
+        var ordered = Sort(visible, request.SortBy, request.SortDir);
 
         var pageIndex = request.Unpaged ? 0 : Math.Max(request.PageIndex ?? 0, 0);
         var pageSize = request.Unpaged ? ordered.Count : Math.Clamp(request.PageSize ?? _defaultPageSize, 1, _maxPageSize);
@@ -352,13 +356,23 @@ public sealed partial class ContainerService
     /// <b>必须在分页之前</b>：分页也在服务端内存里做，先分页再过滤会让
     /// <c>total</c> 与实际命中数对不上（页脚说 100 个，翻过去却只有 3 个）。
     /// </remarks>
+    /// <param name="label">Docker 标签。</param>
     private static IReadOnlyList<ContainerListResponse> Filter(
         IList<ContainerListResponse> containers,
         string? search,
         StateFilter filter,
-        string? project)
+        string? project,
+        string? label)
     {
         var query = containers.Where(c => filter.Matches(c.State));
+        if (!String.IsNullOrWhiteSpace(label))
+        {
+            var parts = label.Trim().Split('=', 2);
+            query = query.Where(container =>
+                container.Labels is not null
+                && container.Labels.TryGetValue(parts[0], out var value)
+                && (parts.Length == 1 || String.Equals(value, parts[1], StringComparison.Ordinal)));
+        }
 
         if (!String.IsNullOrWhiteSpace(search))
         {

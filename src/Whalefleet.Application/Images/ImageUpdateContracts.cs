@@ -115,3 +115,10 @@ public sealed record ImageUpdateScanSummary(
     int Updated,
     int Applied,
     int Failed);
+
+
+/// <summary>要检查的容器 ID，每批最多 100 个。</summary>
+public sealed record ProbeContainerImageUpdatesRequest(IReadOnlyList<string>? ContainerIds);
+
+/// <summary>容器实际使用的镜像与远端标签的比较结果。</summary>
+public sealed record ContainerImageUpdateResult(string ContainerId, string State);

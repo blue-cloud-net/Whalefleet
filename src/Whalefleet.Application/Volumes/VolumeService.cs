@@ -119,6 +119,16 @@ public sealed class VolumeService
 
         // 过滤必须在分页之前：先分页再过滤会让 total 与实际命中数对不上。
         var filtered = Filter(volumes, request.Search);
+        var sortBy = request.SortBy?.Trim();
+        if (sortBy is "name" or "driver")
+        {
+            var descending = !String.Equals(request.SortDir?.Trim(), "asc", StringComparison.OrdinalIgnoreCase);
+            var direction = descending ? -1 : 1;
+            filtered = [.. filtered
+                .OrderBy(resource => sortBy == "driver" ? resource.Driver : resource.Name,
+                    Comparer<string?>.Create((left, right) => direction * StringComparer.OrdinalIgnoreCase.Compare(left, right)))
+                .ThenBy(resource => resource.Name, StringComparer.Ordinal)];
+        }
 
         var pageIndex = request.Unpaged ? 0 : Math.Max(request.PageIndex ?? 0, 0);
         var pageSize = request.Unpaged ? filtered.Count : Math.Clamp(request.PageSize ?? _defaultPageSize, 1, _maxPageSize);

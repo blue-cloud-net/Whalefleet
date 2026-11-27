@@ -1,5 +1,6 @@
 import { request } from '@/api'
 import type {
+  ContainerImageUpdateResult,
   ImageUpdateCheckResult,
   ImageUpdateMode,
   ImageUpdatePolicy
@@ -81,5 +82,17 @@ export function checkImageUpdatePolicy(
     url: `/api/v1/hosts/${hostId}/images/update-policies/check`,
     method: 'post',
     data: { id }
+  })
+}
+
+
+export function probeContainerImageUpdates(
+  hostId: string,
+  containerIds: string[]
+): Promise<ContainerImageUpdateResult[]> {
+  return request<ContainerImageUpdateResult[]>({
+    method: 'POST',
+    url: `/api/v1/hosts/${encodeURIComponent(hostId)}/images/update-policies/probe-containers`,
+    data: { containerIds }
   })
 }

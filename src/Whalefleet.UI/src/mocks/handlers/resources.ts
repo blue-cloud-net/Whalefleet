@@ -83,6 +83,21 @@ export function resourceHandlers(scenario: () => MockScenario) {
     }
   }
 
+  function sortResources<T extends { name: string; driver: string; id?: string }>(
+    items: T[],
+    body: Record<string, unknown>
+  ): T[] {
+    const field = String(body.sortBy ?? '').trim()
+    if (field !== 'name' && field !== 'driver') return items
+    const direction = String(body.sortDir ?? '').trim().toLowerCase() === 'asc' ? 1 : -1
+    const compare = (left: string, right: string): number => left < right ? -1 : left > right ? 1 : 0
+    return items.sort((left, right) =>
+      direction * compare(left[field].toUpperCase(), right[field].toUpperCase()) ||
+      compare(left.name, right.name) ||
+      compare(left.id ?? '', right.id ?? '')
+    )
+  }
+
   /**
    * 与后端一致的分页口径（`ContainerService` / `VolumeService` / `NetworkService` 同参数）。
    *
@@ -210,7 +225,7 @@ export function resourceHandlers(scenario: () => MockScenario) {
 
       return HttpResponse.json(
         ok({
-          ...paginate(matched, body),
+          ...paginate(sortResources(matched, body), body),
           // 恒为数组：守护进程没给告警时也要有这个键，否则模板遍历 undefined 会崩
           warnings: []
         })
@@ -440,7 +455,7 @@ export function resourceHandlers(scenario: () => MockScenario) {
 
       // ⚠️ items 里**没有** containerCount：Docker 的列表接口不返回 Containers，
       // 后端不会补一个恒为 0 的字段。mock 同样不给。
-      return HttpResponse.json(ok(paginate(matched, body)))
+      return HttpResponse.json(ok(paginate(sortResources(matched, body), body)))
     }),
 
     http.post('*/api/v1/hosts/:hostId/networks/inspect', async ({ request }) => {

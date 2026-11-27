@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 
 using Docker.DotNet;
@@ -112,6 +113,70 @@ public sealed class ImageUpdateService
         var policies = await _policies.ListByHostAsync(host.Id, cancellationToken).ConfigureAwait(false);
 
         return [.. policies.Select(ToDto)];
+    }
+
+    /// <summary>按容器实际使用的镜像检查更新，不修改容器或策略。</summary>
+    public async Task<IReadOnlyList<ContainerImageUpdateResult>> ProbeContainersAsync(
+        string hostName,
+        IReadOnlyList<string> containerIds,
+        CancellationToken cancellationToken)
+    {
+        var client = await _accessor.GetClientAsync(hostName, cancellationToken).ConfigureAwait(false);
+        var probes = new ConcurrentDictionary<(string Repository, string Tag), Lazy<Task<RegistryProbeResult>>>();
+        var results = new ContainerImageUpdateResult[containerIds.Count];
+
+        await Parallel.ForEachAsync(Enumerable.Range(0, containerIds.Count),
+            new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = 4 },
+            async (index, token) =>
+            {
+                var id = containerIds[index];
+                var state = "failed";
+                try
+                {
+                    var container = await client.Containers.InspectContainerAsync(id, token).ConfigureAwait(false);
+                    var reference = container.Config?.Image;
+                    if (!String.IsNullOrWhiteSpace(reference)
+                        && !reference.Contains('@', StringComparison.Ordinal)
+                        && !reference.StartsWith("sha256:", StringComparison.Ordinal))
+                    {
+                        var target = ImageReference.Split(reference);
+                        var image = await client.Images.InspectImageAsync(container.Image, token).ConfigureAwait(false);
+                        var repository = CanonicalRepository(target.Repository);
+                        var digests = (image.RepoDigests ?? [])
+                            .Select(item => item.Split('@', 2))
+                            .Where(parts => parts.Length == 2 && CanonicalRepository(parts[0]) == repository)
+                            .Select(parts => parts[1])
+                            .ToArray();
+                        if (digests.Length > 0)
+                        {
+                            var probe = await probes.GetOrAdd(target, key => new Lazy<Task<RegistryProbeResult>>(
+                                () => _probe.ProbeAsync(key.Repository, key.Tag, cancellationToken))).Value.ConfigureAwait(false);
+                            if (probe.Succeeded)
+                                state = digests.Contains(probe.Digest, StringComparer.Ordinal) ? "current" : "available";
+                        }
+                    }
+                }
+                catch (DockerApiException error)
+                {
+                    _logger.LogDebug(error, "读取容器 {ContainerId} 的本地镜像摘要失败", id);
+                }
+
+                results[index] = new ContainerImageUpdateResult(id, state);
+            }).ConfigureAwait(false);
+        return results;
+    }
+
+    private static string CanonicalRepository(string repository)
+    {
+        var server = ImageReference.ExtractServerAddress(repository);
+        if (server is not ("docker.io" or "index.docker.io" or ImageReference.DockerHubServerAddress))
+            return repository;
+
+        var slash = repository.IndexOf('/', StringComparison.Ordinal);
+        if (slash >= 0 && repository[..slash] is "docker.io" or "index.docker.io" or ImageReference.DockerHubServerAddress)
+            repository = repository[(slash + 1)..];
+
+        return repository.Contains('/', StringComparison.Ordinal) ? repository : $"library/{repository}";
     }
 
     /// <summary>

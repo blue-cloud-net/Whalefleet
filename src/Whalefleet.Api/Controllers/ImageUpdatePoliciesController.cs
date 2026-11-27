@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.Containers;
 using Whalefleet.Application.Images;
+using Whalefleet.Core.Permissions;
 
 namespace Whalefleet.Api.Controllers;
 
@@ -66,6 +67,29 @@ public sealed class ImageUpdatePoliciesController : ControllerBase
             .ConfigureAwait(false);
 
         return this.Ok(ApiResults.Ok(await _updates.ListAsync(hostId, cancellationToken).ConfigureAwait(false)));
+    }
+
+    /// <summary>检查容器的镜像是否有更新。</summary>
+    [HttpPost("probe-containers")]
+    [ProducesResponseType(typeof(ApiResult<IReadOnlyList<ContainerImageUpdateResult>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ProbeContainersAsync(
+        string hostId,
+        [FromBody] ProbeContainerImageUpdatesRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.ContainerIds is not { Count: > 0 and <= 100 } ids || ids.Any(String.IsNullOrWhiteSpace))
+            throw new BusinessException(ErrorCodes.ValidationFailed, "containerIds 必须包含 1 至 100 个容器 ID");
+
+        var authorized = new List<string>(ids.Count);
+        foreach (var id in ids.Distinct(StringComparer.Ordinal))
+        {
+            var resolved = await _authorization.EnsureAsync(hostId, id, Permission.ContainerRead, cancellationToken)
+                .ConfigureAwait(false);
+            authorized.Add(resolved);
+        }
+
+        return this.Ok(ApiResults.Ok(await _updates.ProbeContainersAsync(hostId, authorized, cancellationToken)
+            .ConfigureAwait(false)));
     }
 
     /// <summary>
