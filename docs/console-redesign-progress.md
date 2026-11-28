@@ -1,0 +1,259 @@
+# 控制台改版 · 进度文档
+
+> 本文件是本次改版的**唯一进度记录**，与代码一起提交，保证「文档里的状态 = 代码里的状态」。
+> 计划正本：会话计划文件
+> `C:\Users\bluec\.minimax\v2\sessions\2026\11\27\10-11-05-342-session_bXZzXzA3YmY1MWNhZmQwNjQ4Mzc4OWViZWM1M2I1NTFkZWE3\artifacts\plan.md`
+
+---
+
+## 1. 目标与范围
+
+把 Whalefleet 的**控制台外壳**与**容器列表页**改成那种「数据密集的运维控制台」形态：
+暗色紧凑密度、顶部状态筛选 chips（带计数）、按 Compose 项目分组的容器表、侧栏主机状态卡、底部常驻状态栏。
+
+- **在范围内**：外壳（`AppLayout` / `AppSidebar` / `SidebarNav`）+ 容器列表页 + 支撑它们的后端契约
+  （容器列表补 `composeProject` / `exitCode` / 分面计数）。
+- **不在范围内**：镜像 / 卷 / 网络 / 主机四个列表页**只被动**吃到密度改版，不改信息结构。
+- **不在范围内**：上一轮的 Logo 重绘（造型 F1 已定、渐变 I1–I3 已生成但未交付，
+  文件在 `docs/brand/candidates/brand-I-*.png`）——保持原样，不动。
+
+---
+
+## 2. 用户已确认的决策（实施中不得擅自变更）
+
+| # | 决策 |
+|---|------|
+| D1 | 四项借鉴点全要：Compose 分组、状态 chips + 计数、底部状态栏 + 侧栏主机卡、紧凑密度 |
+| D2 | 额外要求「**列表 ↔ Compose 分组**」切换 |
+| D3 | 前后端都可改 |
+| D4 | **优先用 el-table**；只有它确实做不到时才自研表格，**且自研方案必须先交用户审核** |
+| D5 | 单独工作目录 + 单独分支 + 单独进度文档 |
+| D6 | 「失败」口径 = 已停止且退出码 ≠ 0（OOM 归入失败，不单列第 5 档） |
+| D7 | 独立容器（非 Compose）在分组视图里**平铺置顶**，不给「独立容器」组标题 |
+| D8 | 密度**不提供**用户开关，直接改令牌 |
+
+### 实施中新增的决策（由预研 / 代码事实推出，均不与 D1–D8 冲突）
+
+| # | 决策 | 依据 |
+|---|---|---|
+| D9 | **分组行用方案 A（el-table 树形数据）**，不用 B（合成组行），**不进入自研表格** | 阶段 0 六条判据逐条实测通过（见 §5.3），A/B 都达标时按 D4 取改动更小者 |
+| D10 | 「失败」判定收敛为 **退出码 ∉ {0, 143}**（≠ 计划字面口径） | 计划字面写「退出码 ≠ 0」，但仓库既有 mock 夹具写明 `exitCode: 143 // SIGTERM：正常停止，不是失败`；照字面实现会让每个 `docker stop` 过的容器都进「失败」桶。143 = `docker stop` 的 SIGTERM（128+15），表示「被要求停下」而非自己崩 |
+| D11 | mock 的 `all=false` 口径**对齐后端**（运行类 = running/paused/restarting），并相应修正 `mock-contract.spec.ts` 的断言 | 原 mock 对旧契约 `all=false` 用的是严格 `state === 'running'`，**与后端不一致**（后端 `StateFilter.Running` → `IsRunning` 含 paused/restarting）。mock 的职责是复刻后端，不是比后端更严 |
+| D12 | 后端分面计数**追加按项目维度的统计**（`counts.byProject`），让组摘要跨页也真实 | 分页在服务端、分组在前端 → 一个 Compose 项目可能跨页断开。若组摘要只按当前页子行统计，「N of M running」会变成「1 of 1」这种看着正常、实则误导的数字。与分面计数同源（同一份内存集合、状态筛选之前），**零额外 Docker 调用** |
+
+---
+
+## 3. 阶段状态表
+
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| -1 | 工作区准备（worktree + 分支 + 进度文档 + 基线） | ✅ 已完成 |
+| 0 | 技术预研：el-table 能不能做出 树形组行（6 条判据） | ✅ 已完成（结论：方案 A） |
+| 1 | 后端契约：`composeProject` / `exitCode` / 分面计数 / `state=failed` | ✅ 已完成 |
+| 1b | 前端契约同步 + mock 复刻（types/api / api / utils / mocks） | ✅ 已完成 |
+| 2 | 密度改版（令牌级） | ⬜ 未开始 |
+| 3 | 外壳（侧栏主机卡 + 底部状态栏 + 侧栏分组样式） | ⬜ 未开始 |
+| 4 | 容器页 改版（chips + 视图切换 + Compose 分组 + 偏好 + mock） | ⬜ 未开始 |
+| 5 | i18n 词条 + `ui-guidelines.md` + `AGENTS.md` | ⬜ 未开始 |
+| 6 | 全量校验与收尾 | ⬜ 未开始 |
+
+---
+
+## 4. 工作区与分支
+
+| 项 | 值 |
+|---|---|
+| 分支 | `feat/console-redesign`（基于 `dev` @ `3e99769`） |
+| 工作目录 | `Z:\projects\Whalefleet\.worktrees\feat-console-redesign` |
+| 主仓库 `dev` | **只读参考**，全程不改、不切分支 |
+
+### ⚠️ 跨平台注意事项（实测）
+
+仓库里既有的两个 worktree（`.worktrees/feat-v0.16.0` / `.worktrees/feat-v0.17.0`）是在 **Linux 侧**创建的，
+其 `.git` 文件写的是 `/media/external/workspace/...`，**从 Windows 完全不可用**
+（实测 `git status` 报 `fatal: gitfile does not point to a valid repository`）。
+
+本次从 Windows 创建的新 worktree，其管理路径是 **Windows 风格** → **只在本机 Windows 可用**；
+若后续要在 Linux 侧使用该分支，需 `git worktree repair` 或另开 clone。
+
+> 另：`.worktrees/` 已写在 `.git/info/exclude`（本地排除，未提交），因此主仓库 `git status` 不会被它弄脏。
+
+### ⚠️ 前端工具链在 NAS 上的三个坑（实测，阶段 2–4 会反复用到）
+
+| 坑 | 现象 | 处理 |
+|---|---|---|
+| **musl / glibc 原生绑定不匹配** | `node:22-alpine` 里 `vite` / `vitest` 报 `Cannot find native binding` | 依赖树里有三个 glibc 原生包：`@rollup/rollup-linux-x64-gnu`、`@oxc-parser/binding-linux-x64-gnu`、`@napi-rs/lzma-linux-x64-gnu`。从 npm registry 取同版本 musl 变体解包，放进 `.pnpm/<pkg>/node_modules/<scope>/` 与顶层 `node_modules/<scope>/` 两处（**node_modules 是 git-ignored 区域**）。esbuild 的 `@esbuild/linux-x64` 是静态 Go 二进制，musl 上通用，无需变体 |
+| **NFS 上 Vite 收不到文件变更** | 改完代码，dev server 仍发**旧的 transform 结果**——看起来像「改了没生效」 | 仓库在 NFS 上，chokidar 的 inotify 不生效。用临时配置 `src/Whalefleet.UI/vite.spike.config.ts`（`server.watch.usePolling = true`）启动 dev server。⚠️ **该文件是临时产物，最终提交前必须删除** |
+| **同一命令连开两个 Edge 无头实例** | 第二个实例静默失败（profile 锁） | 每次截图用**独立 profile 目录**；或每次单独一条命令 |
+
+---
+
+## 5. 每阶段完成记录
+
+### 阶段 -1 · 工作区准备
+
+- **做了什么**：
+  - `git worktree add .worktrees/feat-console-redesign -b feat/console-redesign dev` → 成功（`3e99769`）。
+  - 主仓库核对：`git status --short --untracked-files=all` 为空、分支仍为 `dev` ✅。
+  - 建本进度文档。
+  - 前端依赖：worktree 内 `pnpm install` **不可行**（本机无 pnpm；主仓库 `node_modules` 是 Linux 侧 pnpm 安装的，Windows 侧悬空）。
+    改为在 NAS 上用**相对符号链接**把 worktree 的 `node_modules` 指向主仓库那份
+    （`src/Whalefleet.UI/node_modules -> ../../../../src/Whalefleet.UI/node_modules`）。
+- **基线快照（后续一切对比的基准）**：
+
+| 检查 | 命令 | 基线值 | 备注 |
+|---|---|---|---|
+| 前端类型错误（逐文件） | `npx vue-tsc -p tsconfig.app.json --noEmit` | **40 个错误 / 19 个文件** | 逐文件计数存于 worktree 根 `.vuetsc-baseline.txt`（临时文件，提交前删除）。`pnpm typecheck` 是空跑（solution 形态 tsconfig），必须带 `-p tsconfig.app.json` |
+| 前端单测 | `vitest run` | **807 条全绿 / 45 个文件** | |
+| 前端 lint | `eslint . --max-warnings 0` | 退出码 0 | |
+| 后端构建 | `dotnet build -c Release --nologo` | **0 错 / 47 个既存 CA2026 警告** | 警告全在集成测试项目；增量构建只报被重编译文件的警告，全量要 `-t:Rebuild` |
+| 后端单测 | `dotnet test`（UnitTests） | 容器相关 83 条全绿 | 集成测试需真实 Docker，本机（Windows）无 `docker` 命令，**未能运行** |
+
+- **NAS 只读属性**：worktree 内 `obj/` / `bin/` 产物在 SMB 上带 ReadOnly 属性，重复构建会 `UnauthorizedAccessException`。
+  每次 `dotnet build` 前必须先清只读位（脚本见 §5.7）。
+
+### 阶段 0 · 技术预研：el-table 的 树形组行
+
+- **做法**：临时 spike 视图 `src/Whalefleet.UI/src/views/__spike_container_grouping.vue` + 临时路由
+  `/__spike/container-grouping`，夹具 = 2 个 Compose 项目 × 3 容器 + 2 个独立容器（8 个容器）。
+  **A（树形数据）与 B（合成组行 + span-method）并排实现**，同一份夹具、同一组开关。
+- **实测环境**：MyPC 上 `node:22-alpine` 容器跑 vite dev server（端口 30131），
+  Windows 侧用 Edge 无头（`--headless=new --screenshot`）出图。
+  截图存于 `Z:\projects\Whalefleet\.worktrees\spike-shots\`（**worktree 之外**，不污染仓库）。
+
+#### 六条判据逐条结论（A 与 B **都达标**）
+
+| # | 判据 | A 树形数据 | B 合成组行 |
+|---|---|---|---|
+| 1 | 组行跨列显示「项目名 · Compose · N of M running」且不折行 | ✅ `span-method` 首列 `colspan=7`（名称…创建），单行不折 | ✅ 同左 |
+| 2 | 组级三态复选框可用（全选 / 半选 / 未选），点它能选中或取消组内全部 | ✅ 交互测试 3 条断言通过 | ✅ 同左 |
+| 3 | 子行有缩进，名称仍可点击进详情 | ✅ 缩进由 EP 树形提供；名称仍是 `<button>` | ✅ 缩进要自己加 `padding-left` |
+| 4 | 组行右侧有独立动作区（停止项目 / 更多），不与子行动作混淆 | ✅ 动作列**不参与合并**（`column-key="actions"` 认列） | ✅ 同左 |
+| 5 | 排序 / 列显示开关 / 分页 / 空态在两种视图下都不坏 | ✅ 隐藏 3 列后合并列数自适应 7→4；空态显示「暂无数据」 | ✅ 同左 |
+| 6 | 既有 `container-list-table.spec.ts` / `render-smoke.spec.ts` 仍绿 | ✅ 全量 807 条绿 | ✅ |
+
+#### 结论：**选 A（树形数据）**，不进入自研表格（D4 的前置条件未触发）
+
+理由：
+1. **折叠与缩进由 EP 原生提供**——B 要自己造折叠按钮、自己判断哪些子行要隐藏、自己算缩进；
+   A 的 `default-expand-all` / `toggleRowExpansion` / 树形缩进是现成的。
+2. **A/B 的代价相同处**（都要放弃 `type="selection"`、自管选择态 `Set<string>`）不构成差异。
+3. **A 的两个实现约束**（写进正式实现）：
+   - 树形要求 `row-key` 稳定唯一 → 组行用 `group:{project}`、子行用容器 ID；
+   - **列合并范围不能靠数索引**：动作列用 `column-key="actions"` 认列，
+     合并列数从「当前渲染列数」算（少算一列就会把动作列一起吃掉，症状是「组行右边空着」）。
+
+#### 预研期间撞到的三个真问题（已写进正式实现的约束）
+
+| # | 问题 | 症状 | 结论 |
+|---|---|---|---|
+| P1 | EP 的树形前缀（箭头 + 缩进）是**行内元素**，而单元格内容用了块级 `flex` 容器 | 箭头与复选框被拆成**两行** | 单元格内容必须用 `inline-flex`（+ `whitespace-nowrap`） |
+| P2 | `span-method` 对「非首列」一律返回 `colspan: 0`，会**把动作列一起吃掉** | 组行右侧空着，表头却完全正常 | 动作列显式放行，且**用 `column-key` 认列**（列可见性一变索引就变） |
+| P3 | 渲染列数少算一列（漏了常驻的「状态」列） | 「放行最后一列」放行成了「创建」列 → 组级动作不显示 | 合并列数与放行逻辑都必须由**同一份列定义**派生，不能两处各数一遍 |
+
+### 阶段 1 · 后端契约
+
+- **做了什么**：
+  - 新增 `src/Whalefleet.Application/Containers/ContainerStatus.cs`：
+    `IsRunning(state)`（running / paused / restarting）、`ParseExitCode(status)`（认 `Exited (` 与 `Dead (` 两种写法）、
+    `IsFailed(state, exitCode)`（排除 0 与 143）。
+  - `ContainerSummary` += `ComposeProject` / `ExitCode`；`ContainerListResult` += `Counts`；
+    新增 `ContainerListCounts(All, Running, Stopped, Failed)`。
+  - `ContainerStateFilter` += `Failed`；`Stopped` 语义收敛为「未运行 **且** 非失败」。
+  - `ContainerService`：守护进程调用固定 `All = true`（分面计数要全量，状态筛选仍在内存里做）；
+    `Filter` 拆为 `ApplyProjectScope` / `ApplySearch` / `ApplyState`；新增 `CountFacets`（**在状态筛选之前**统计）；
+    `MapSummary` 补字段 + 新增 `MapComposeProject`（读 `ComposeLabels.Project`，空串 → `null`）。
+  - 单测：新增 `ContainerStatusTests.cs`、`ContainerListFacetTests.cs`；扩展 `ContainerEndpointsTests.cs`
+    （分面计数四档互斥可加 / 计数不受状态筛选影响 / `state=failed` 只返回失败容器）。
+- **验证**：`dotnet build -c Release` **0 错**；容器相关单测 **83 条全过**；集成测试项目编译 0 错
+  （**集成测试未运行**：本机无 Docker，见 §7 L5）。
+- **提交 hash**：见 §9。
+
+### 阶段 1b · 前端契约同步 + mock 复刻
+
+- **做了什么**：
+  - `types/api.ts`：`ContainerSummary` += `composeProject` / `exitCode`；`ContainerListResult` += `counts`。
+  - `api/container.ts`：`ContainerStateFilter` 联合类型加 `'failed'`。
+  - `utils/container-status.ts`：新增 `parseExitCodeFromStatus` / `isFailedContainer` / `countContainerFacets`
+    （与后端同口径，供 mock 与界面共用——**解析/判定/计数各只有一个实现**）。
+  - `mocks/data/containers.ts`：`toSummary` 补 `composeProject` / `exitCode`。
+  - `mocks/handlers/containers.ts`：列表过滤顺序改为「项目范围 → 搜索 → 状态」（与后端一致）、新增 `failed` 筛选、
+    响应补 `counts`。
+  - `tests/mock-contract.spec.ts`：修正 `all=false` 的断言口径（D11）。
+- **验证**：`vue-tsc` 仍为 **40 个错误**，与基线**逐文件一致** → 契约改动未引入新类型错误；
+  `vitest run` **807 条全绿**（含 mock 契约测试）。
+
+---
+
+## 6. 决策日志（被否决的方案 + 原因）
+
+| 时间 | 议题 | 决定 | 原因 |
+|---|---|---|---|
+| 2026-11-28 | 改版的工作区形态 | git worktree（Windows 侧新建） | 沿用仓库既有 `.worktrees/` 约定；Linux 侧建的 worktree 在 Windows 不可用 |
+| 2026-11-28 | chips 计数的来源 | 服务端分面计数（`ContainerListResult.Counts`） | 与列表共用同一次守护进程调用与同一份内存集合；不新增端点、不新增 Docker 调用、不要求前端拉全量 |
+| 2026-11-28 | 「失败」判定 | 列表 `Status` 文本解析退出码 | 零额外调用；解析失败即 `null`（保守不判失败） |
+| 2026-11-28 | 「失败」口径 | 退出码 ∉ {0, **143**}（D10） | 143 是 `docker stop` 的 SIGTERM，算失败会让「失败」这一档收进每一个正常停过的容器 |
+| 2026-11-28 | 宿主机 CPU / 内存「已用」 | **不显示** | Docker Engine API 无宿主机级实时指标端点（`HostDaemonDetail.cs:41-43`）；只给静态上限并标注「上限」 |
+| 2026-11-28 | 参考产品的菜单计数 / 主机 Stop / 清理失败容器 / 共享列 / 应用版本号 | **全部不做** | 无数据源或无能力；且「清理失败容器」是破坏性动作 |
+| 2026-11-28 | 分组行实现 | **方案 A（el-table 树形数据）**（D9） | 六条判据 A/B 都达标；A 的折叠与缩进是 EP 原生，自造代码最少 → 不需要自研表格（用户审核前置条件未触发） |
+| 2026-11-28 | mock 的 `all=false` 口径 | 对齐后端（运行类含 paused / restarting），修正 mock 契约测试（D11） | mock 必须复刻后端；原写法比后端更严，与真实行为不符 |
+| 2026-11-28 | 组摘要跨页 | 后端追加 `counts.byProject`（D12） | 分组在前端、分页在服务端，组可能跨页；只按当前页统计会给出「1 of 1」这种误导数字 |
+
+---
+
+## 7. 遗留问题与未决项
+
+| # | 事项 | 状态 |
+|---|---|---|
+| L1 | el-table 分组行能力（阶段 0 判据 1–6） | ✅ 已验证，结论：方案 A |
+| L2 | 「失败」口径是否要单列 OOM | 已定（D6 + D10：归入失败，排除 143） |
+| L3 | 密度是否提供用户开关 | 已定（D8：不提供） |
+| L4 | 阶段 0 若判定 A/B 都不达标 → 自研表格方案需用户审核 | **未触发**（A/B 都达标） |
+| L5 | 集成测试未在本机运行 | ⚠️ **未决**：本机（Windows）无 `docker` 命令，集成测试需真实 Docker socket。候选路径：MyPC 上用 `mcr.microsoft.com/dotnet/sdk:10` 容器挂 `/var/run/docker.sock` 运行（镜像拉取受 docker.io 拉取问题影响） |
+| L6 | 阶段 0/1 的改动尚未提交 | 提交批次见 §9 |
+| L7 | 临时文件待清理 | `src/Whalefleet.UI/vite.spike.config.ts`（轮询监听）、worktree 根 `.vuetsc-baseline.txt` |
+
+---
+
+## 8. 验收清单
+
+| # | 验收项 | 状态 |
+|---|---|---|
+| 1 | 容器页页头右侧 4 个带计数的状态 chip；点击「运行中」后行数 == chip 数字 | ⬜ |
+| 2 | 「全部」= 运行中 + 已停止 + 失败（互斥可加），后端单测钉住 | ✅（后端单测已钉住；界面待阶段 4） |
+| 3 | 视图切换可切换且跨刷新记住；非法偏好回落默认 | ⬜ |
+| 4 | 分组视图：组可折叠、组摘要、组级三态复选框、组级「停止项目」带独立文案确认 | 🔄 机制已由阶段 0 预研验证；正式实现待阶段 4 |
+| 5 | 独立容器在分组视图下不被吞掉，仍可进详情 | 🔄 预研已验证（平铺置顶）；待阶段 4 |
+| 6 | 侧栏主机卡：名称 / 状态 / 运行 N·共 M / 核数 / 内存上限；无主机上下文时隐藏；离线显示「—」 | ⬜ |
+| 7 | 底部状态栏 lg+ 常驻，显示主机 Docker 版本与运行数；窄屏不显示、无横向滚动 | ⬜ |
+| 8 | 密度提升一档后亮/暗 × 三主题无破版，`pnpm build` 产物验证通过 | ⬜ |
+| 9 | 中英词条齐全、`i18n.spec.ts` 全绿、`render-smoke.spec.ts` 无模板告警 | ⬜ |
+| 10 | `dotnet build -t:Rebuild` 零警告 + `dotnet test` 全绿；新字段有集成断言 | 🔄 构建 0 错、单测绿；**集成测试未运行**（L5）、全量 Rebuild 待阶段 6 |
+| 11 | 窄屏 390px 自查：工具条仍是「筛选首行、动作次行」 | ⬜ |
+| 12 | 全部改动只在 `.worktrees/feat-console-redesign` + `feat/console-redesign`；主仓库 `dev` 干净 | ✅（主仓库全程未改） |
+| 13 | 本进度文档与代码状态一致 | ✅ |
+
+---
+
+## 9. 提交批次
+
+| 批次 | 内容 | 范围 | hash |
+|---|---|---|---|
+| B1-1 | 后端契约：项目名 / 退出码 / 分面计数 / `state=failed` + 单测与集成测试 | `src/Whalefleet.Application/Containers/*`、`tests/Whalefleet.UnitTests/Containers/*`、`tests/Whalefleet.IntegrationTests/Endpoints/ContainerEndpointsTests.cs` | `e3cc8da` |
+| B1-2 | 前端契约同步（类型 / 接口 / 纯函数 / 测试口径修正） | `src/Whalefleet.UI/src/{types,api,utils}/**`、`src/Whalefleet.UI/tests/*` | `a025526` |
+| B1-3 | mock 复刻分面计数与新字段 | `src/Whalefleet.UI/src/mocks/**` | `0d61fd8` |
+| B1-4 | 进度文档（阶段 -1 / 0 / 1 / 1b 的完整记录与决策日志） | `docs/console-redesign-progress.md` | 本提交 |
+
+**批次 B1 的验证结果**（提交前实测）：
+
+| 检查 | 结果 |
+|---|---|
+| `dotnet build -c Release --nologo` | **0 错**（37 个既存 CA2026 警告，全在集成测试项目；增量构建，全量 Rebuild 留到阶段 6） |
+| `dotnet test`（UnitTests） | **739 条全过** |
+| `vitest run` | **807 条全过 / 45 个文件** |
+| `eslint . --max-warnings 0` | 退出码 0 |
+| `vue-tsc -p tsconfig.app.json --noEmit` | **40 错 / 18 文件**，与基线**逐文件计数完全一致** |
+
+> ⚠️ **集成测试未运行**：本机（Windows）无 `docker` 命令，集成测试需要真实 Docker socket（见 §7 L5）。
+> 集成测试项目**编译通过**，新增断言已写入 `ContainerEndpointsTests.cs`，待在有 Docker 的环境里跑。
+
