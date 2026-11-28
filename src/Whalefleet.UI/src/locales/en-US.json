@@ -449,13 +449,22 @@
       "label": "Docker label (key or key=value)",
       "all": "All",
       "failed": "Failed",
-      "placeholder": "Filter by status",
       "running": "Running",
       "stopped": "Stopped"
     },
     "group": {
+      "action": {
+        "detail": "Open compose details",
+        "stop": "Stop project"
+      },
       "composeTag": "Compose",
-      "runningOf": "{running} of {total} running"
+      "runningOf": "{running} of {total} running",
+      "stop": {
+        "keep": "Containers are kept and can be started again.",
+        "message": "This stops every container in project \"{name}\".",
+        "submit": "Stop project",
+        "title": "Stop the whole project?"
+      }
     },
     "health": {
       "healthy": "Healthy",

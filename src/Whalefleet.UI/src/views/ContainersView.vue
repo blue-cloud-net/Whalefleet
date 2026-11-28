@@ -8,8 +8,11 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import ListPagination from '@/components/common/ListPagination.vue'
 import ListToolbar from '@/components/common/ListToolbar.vue'
+import StatusFilterChips from '@/components/common/StatusFilterChips.vue'
+import ViewModeSwitch from '@/components/common/ViewModeSwitch.vue'
 import CreateContainerDialog from '@/components/business/CreateContainerDialog.vue'
 import ContainerBatchActions from '@/components/business/ContainerBatchActions.vue'
 import ContainerListTable from '@/components/business/ContainerListTable.vue'
@@ -18,6 +21,7 @@ import ContainerRowActions from '@/components/business/ContainerRowActions.vue'
 import TransferExportDialog from '@/components/business/TransferExportDialog.vue'
 import { onActionRequest } from '@/composables/useActionBus'
 import { useListSearch } from '@/composables/useListSearch'
+import { useComposeTask } from '@/composables/useComposeTask'
 import {
   getContainerHealth,
   killContainer,
@@ -32,6 +36,8 @@ import {
   type ContainerStateFilter
 } from '@/api/container'
 import { ApiRequestError } from '@/api'
+import { stopComposeProject } from '@/api/compose'
+import { groupContainers, type ContainerViewMode } from '@/utils/container-grouping'
 import { isActive, type ContainerAction } from '@/utils/container-actions'
 import type { ContainerRowActionKey } from '@/utils/container-row-actions'
 import { TIP_DELAY_MS } from '@/utils/tooltip'
@@ -46,6 +52,7 @@ import {
 } from '@/stores/preferences'
 import type {
   ContainerHealthSummary,
+  ContainerListCounts,
   ContainerSummary
 } from '@/types/api'
 
@@ -98,13 +105,39 @@ function queryString(value: unknown): string {
 }
 
 function queryState(value: unknown): ContainerStateFilter {
-  return value === 'all' || value === 'running' || value === 'stopped'
+  return value === 'all' || value === 'running' || value === 'stopped' || value === 'failed'
     ? value
     : prefs.containerStateFilter
 }
 
 const stateFilter = ref<ContainerStateFilter>(queryState(route.query.status))
 const labelFilter = ref(queryString(route.query.tag))
+
+/**
+ * 服务端的**分面计数**（页头那四个 chips 上的数字 + 按项目计数）。
+ *
+ * ⚠️ **口径是「搜索命中集合」**：服务端在状态筛选**之前**统计，
+ * 因此选中「运行中」之后其余三档的数字仍然在——否则 chips 就失去了对照意义。
+ *
+ * ⚠️ **零值也要显示**：查不到时给 0 而不是「—」——
+ * 「—」是「不知道」，而这里服务端确实知道（它统计了每一档）。
+ */
+const counts = ref<ContainerListCounts>({
+  all: 0,
+  running: 0,
+  stopped: 0,
+  failed: 0,
+  byProject: {}
+})
+
+/**
+ * 视图模式（列表 / 按 Compose 项目分组）。
+ *
+ * ⚠️ **初值取自用户偏好**（持久化）：视图模式是「我习惯怎么看这张表」，
+ * 每天都要重新切一遍是纯负担。
+ */
+const viewMode = ref<ContainerViewMode>(prefs.containerViewMode)
+const virtualRowsEnabled = computed(() => viewMode.value === 'list' && pageSize.value === PAGE_SIZE_ALL)
 
 const loading = ref(false)
 /** 错误信息；非 null 时显示错误态 + 重试，而不是保留一份可能是陈旧的数据 */
@@ -287,6 +320,90 @@ async function onStateFilterChange(next: ContainerStateFilter): Promise<void> {
 }
 
 /**
+ * 四个合法档位。
+ *
+ * ⚠️ chips 组件的 model 是 `string`（它不知道「失败」是什么意思，
+ * 也不该知道——它只负责「点哪个把哪个写回」）。
+ * 这里做**收窄**：非法值一律忽略，而不是塞进 `stateFilter`。
+ */
+const STATE_FILTER_KEYS: readonly string[] = ['all', 'running', 'stopped', 'failed']
+
+/** 把 chips 回传的字符串收窄成合法档位。 */
+function isStateFilter(value: string): value is ContainerStateFilter {
+  return STATE_FILTER_KEYS.includes(value)
+}
+
+/**
+ * 状态 chips 的数据源。
+ *
+ * ⚠️ **`active` 与 `v-model` 必须同源**：两者若由不同来源派生，
+ * 就会出现「高亮的那一档和实际筛选的那一档不是同一个」——
+ * 而那种错看起来完全正常（药丸高亮是对的、列表也是对的，只有两者对不上），
+ * 几乎不可能靠点几下发现。
+ */
+const stateFilterItems = computed(() => [
+  {
+    key: 'all',
+    label: t('container.filter.all'),
+    count: counts.value.all,
+    active: stateFilter.value === 'all'
+  },
+  {
+    key: 'running',
+    label: t('container.filter.running'),
+    count: counts.value.running,
+    active: stateFilter.value === 'running'
+  },
+  {
+    key: 'stopped',
+    label: t('container.filter.stopped'),
+    count: counts.value.stopped,
+    active: stateFilter.value === 'stopped'
+  },
+  {
+    key: 'failed',
+    label: t('container.filter.failed'),
+    count: counts.value.failed,
+    active: stateFilter.value === 'failed'
+  }
+])
+
+/** chips 回传档位（值是 `string`，先收窄再走正常流程）。 */
+function onStateFilterChipChange(next: string): void {
+  if (!isStateFilter(next)) return
+
+  void onStateFilterChange(next)
+}
+
+/**
+ * 分组结果。
+ *
+ * ⚠️ **列表模式下 `standalone` 是全部容器、`groups` 为空**——
+ * 表格只认这两个来源，页面不必到处写 `if (grouped)`。
+ */
+const grouping = computed(() =>
+  groupContainers(containers.value, viewMode.value, counts.value.byProject)
+)
+
+/**
+ * 切换视图模式（列表 ↔ 按项目分组）。
+ *
+ * ⚠️ **必须清空选择**：两种视图的行集合不同——组行的身份是「项目」，
+ * 容器行的身份是容器 id。留下的选择会指向**看不见的行**，
+ * 而批量动作是对着那些行发请求的。
+ *
+ * ⚠️ **不重新拉数据**：两种视图看的是同一批容器，重分组是纯前端的事。
+ */
+function onViewModeChange(next: ContainerViewMode): void {
+  viewMode.value = next
+  prefs.setContainerViewMode(next)
+  clearSelection(tableRef.value)
+  tableRef.value?.scrollToTop()
+  void syncBoard()
+  void refreshHealth()
+}
+
+/**
  * 容器是否处于「活动」一侧（可被停止 / 重启）。
  *
  * ⚠️ 判据不能只是 `state === 'running'`：**已暂停的容器在 Docker 语义里仍是运行中**，
@@ -324,6 +441,9 @@ async function load(): Promise<void> {
 
     containers.value = result.items
     total.value = result.total
+    // ⚠️ **计数也要跟着换**：它们是「同一批命中集合」的分面，
+    // 换了一批容器还留着旧数字，chips 上就会写着不存在的数量。
+    counts.value = result.counts
     // ⚠️ 以**服务端回显**的页码 / 页数为准：请求写 pageSize=5000 时后端会夹到 100，
     // 拿请求里的值去算「还有没有下一页」会得出错误结论。
     pageIndex.value = result.pageIndex
@@ -353,6 +473,9 @@ async function poll(): Promise<void> {
 
     containers.value = result.items
     total.value = result.total
+    // 轮询也换计数：容器的状态变了（起了一个 / 挂了一个），
+    // chips 上的数字不跟着变就成了假数字。
+    counts.value = result.counts
 
     void syncBoard()
   } catch {
@@ -432,7 +555,7 @@ async function refreshHealth(): Promise<void> {
   if (!hostId.value) return
 
   const host = hostId.value
-  const rows = pageSize.value === PAGE_SIZE_ALL ? visibleContainers.value : containers.value
+  const rows = virtualRowsEnabled.value ? visibleContainers.value : containers.value
   const ids = rows.map((container) => container.id)
   if (ids.length === 0) return
 
@@ -440,7 +563,7 @@ async function refreshHealth(): Promise<void> {
     const next: Record<string, ContainerHealthSummary> = {}
     for (let offset = 0; offset < ids.length; offset += 100) {
       const result = await getContainerHealth(host, ids.slice(offset, offset + 100))
-      if (hostId.value !== host || (pageSize.value === PAGE_SIZE_ALL ? visibleContainers.value : containers.value) !== rows) return
+      if (hostId.value !== host || (virtualRowsEnabled.value ? visibleContainers.value : containers.value) !== rows) return
       for (const item of result.items) next[item.containerId] = item
     }
 
@@ -483,7 +606,7 @@ function onVisibleRows(rows: ContainerSummary[]): void {
   const changed = rows.length !== visibleContainers.value.length ||
     rows.some((row, index) => row.id !== visibleContainers.value[index]?.id)
   visibleContainers.value = rows
-  if (changed && pageSize.value === PAGE_SIZE_ALL) {
+  if (changed && virtualRowsEnabled.value) {
     void syncBoard()
     clearTimeout(visibleHealthTimer)
     visibleHealthTimer = setTimeout(() => void refreshHealth(), 200)
@@ -492,7 +615,7 @@ function onVisibleRows(rows: ContainerSummary[]): void {
 
 async function syncBoard(): Promise<void> {
   const ids = metricsEnabled.value
-    ? (pageSize.value === PAGE_SIZE_ALL ? visibleContainers.value : containers.value)
+    ? (virtualRowsEnabled.value ? visibleContainers.value : containers.value)
         .filter((container) => container.state === 'running').map((c) => c.id)
     : []
 
@@ -863,6 +986,87 @@ async function onCreated(): Promise<void> {
   await load()
 }
 
+/* ==================================================================
+ * 控制台改版：按 Compose 项目分组的**组级动作**
+ * ================================================================== */
+
+/**
+ * 编排任务的进度跟踪。
+ *
+ * ⚠️ 停止项目是**异步任务**（后端返回 202 + 任务标识），
+ * 必须轮询到终态才知道成没成功——发完请求就提示「已停止」是撒谎。
+ */
+const composeTask = useComposeTask()
+
+/** 正在停止的项目名集合：让组行的按钮各自转圈，而不是整页转圈。 */
+const busyProjects = ref<Set<string>>(new Set())
+
+/**
+ * 停止整个 Compose 项目。
+ *
+ * ⚠️ **确认框文案必须独立于单容器版**：两者后果不同——
+ * 单容器停的是「这一个」，停项目停的是「这一整个项目的全部容器」。
+ * 复用同一句文案，用户会以为只停了一个。
+ *
+ * ⚠️ **容器会保留**（`docker compose stop` 的语义，可以再次启动）——
+ * 这句必须写进确认框，否则用户会以为项目被删了。
+ *
+ * ⚠️ **停的是整个项目，不止当前页**：后端按项目名操作，与分页无关。
+ */
+async function stopComposeGroup(project: string): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      h('div', { class: 'flex flex-col gap-1' }, [
+        h('span', t('container.group.stop.message', { name: project })),
+        h('span', { class: 'text-status-warn text-xs' }, t('container.group.stop.keep'))
+      ]),
+      t('container.group.stop.title'),
+      {
+        confirmButtonText: t('container.group.stop.submit'),
+        cancelButtonText: t('common.cancel'),
+        type: 'warning'
+      }
+    )
+  } catch {
+    // 用户取消：不是错误，安静退出。
+    return
+  }
+
+  busyProjects.value = new Set([...busyProjects.value, project])
+
+  const snapshot = await composeTask.run(
+    hostId.value,
+    (taskId) => stopComposeProject(hostId.value, { name: project, taskId }),
+    load
+  )
+
+  busyProjects.value = new Set(
+    [...busyProjects.value].filter((name) => name !== project)
+  )
+
+  if (snapshot?.status === 'failed') {
+    ElMessage.error(snapshot.errorMessage || t('compose.task.failed'))
+    return
+  }
+
+  if (snapshot) {
+    ElMessage.success(t('compose.task.succeeded'))
+  }
+}
+
+/**
+ * 进入编排详情。
+ *
+ * ⚠️ **传原始项目名**（不自己 encodeURIComponent）：vue-router 会再编码一次，
+ * 详情页拿到的名字永远对不上（AGENTS.md 陷阱 12）。
+ */
+function openComposeDetail(project: string): void {
+  void router.push({
+    name: 'host-compose-detail',
+    params: { hostId: hostId.value, name: project }
+  })
+}
+
 function openLogs(container: ContainerSummary): void {
   void router.push({
     name: 'host-container-logs',
@@ -1097,8 +1301,28 @@ onBeforeUnmount(() => {
     >
       <template #actions>
         <!--
+          **视图切换 + 状态 chips**（控制台改版）。
+
+          ⚠️ **两者都放页头，不放工具条**：它们回答的是「我在看什么」，
+          而不是「这一页有哪些控件」。工具条是**行的**操作区
+          （搜索、批量、刷新、列设置），把状态档位塞进去会让筛选离表格更远。
+
+          ⚠️ **状态筛选从工具条移到了这里**：早先是工具条上的一个下拉，
+          而下拉把「有哪几档、各有多少个」藏在一层折叠里——
+          想看「失败有几个」得先点开才知道那个选项存在。
+          而这一页最重要的判断恰恰是「有多少个不正常的」。
+        -->
+        <ViewModeSwitch :model-value="viewMode" @update:model-value="onViewModeChange" />
+
+        <StatusFilterChips
+          :model-value="stateFilter"
+          :items="stateFilterItems"
+          @update:model-value="onStateFilterChipChange"
+        />
+
+        <!--
           页头只留「新建容器」：
-          刷新、搜索、筛选、批量动作都收进下方卡片头部的工具条——
+          刷新、搜索、批量动作都收进下方卡片头部的工具条——
           它们都是**列表的**控件，与表格挨在一起才用得顺手；
           放在页头会让它们离表格太远（中间隔着一整块卡片标题区）。
         -->
@@ -1111,7 +1335,11 @@ onBeforeUnmount(() => {
     <SectionCard density="flush">
       <template #actions>
         <!--
-          列表工具条（搜索 + 状态筛选 + 批量动作 + 刷新 + 显示列）。
+          列表工具条（搜索 + 批量动作 + 刷新 + 显示列）。
+
+          ⚠️ **状态筛选不在这里**：它搬到了页头（状态 chips）。
+          工具条是**行的**操作区，状态档位是「我在看哪一类」——
+          两者混在一排里时，工具条会被读成「筛选栏 + 操作栏」的一锅端。
 
           ⚠️ 批量按钮**常驻**：早先是「选中才出现」，
           那种模型的入口不可发现——页面上没有任何东西提示「勾选行之后能批量操作」。
@@ -1135,21 +1363,9 @@ onBeforeUnmount(() => {
             >
               <template #prefix><span class="i-carbon-search" /></template>
             </el-input>
-
-            <!-- 状态筛选：三档（全部 / 仅运行中 / 仅未运行）。 -->
-            <el-select
-              :model-value="stateFilter"
-              class="!w-32"
-              :placeholder="t('container.filter.placeholder')"
-              @change="onStateFilterChange"
-            >
-              <el-option value="all" :label="t('container.filter.all')" />
-              <el-option value="running" :label="t('container.filter.running')" />
-              <el-option value="stopped" :label="t('container.filter.stopped')" />
-            </el-select>
             <el-input
               v-model="labelFilter"
-              class="!w-40"
+              class="!w-full max-sm:!flex-none sm:!w-40"
               clearable
               :aria-label="t('container.filter.label')"
               :placeholder="t('container.filter.label')"
@@ -1295,8 +1511,10 @@ onBeforeUnmount(() => {
         -->
         <ContainerListTable
           ref="tableRef"
-          :containers="containers"
-          :virtual="pageSize === PAGE_SIZE_ALL"
+          :containers="grouping.standalone"
+          :groups="grouping.groups"
+          :grouped="viewMode === 'group'"
+          :virtual="virtualRowsEnabled"
           show-image-update
           :selected-rows="selected"
           @visible-rows="onVisibleRows"
@@ -1308,6 +1526,32 @@ onBeforeUnmount(() => {
           @selection-change="onSelectionChange"
           @sort-change="onSortChange"
         >
+          <!--
+            **组级动作**（控制台改版）：停止整个项目 + 进入编排详情。
+
+            ⚠️ **与子行动作分开插槽**：两者作用对象不同（项目 vs 容器），
+            混在一排图标里会让人点错——而点错的后果是停掉一整个项目。
+
+            ⚠️ **不用下拉**：组级只有两个动作，且「停止项目」是高频且需要看得见的——
+            藏进「更多」等于把它藏起来。
+          -->
+          <template #group-actions="{ group }">
+            <IconActionButton
+              icon="i-carbon-pause"
+              :label="t('container.group.action.stop')"
+              placement="bottom"
+              :loading="busyProjects.has(group.project)"
+              :disabled="group.running === 0"
+              @click="stopComposeGroup(group.project)"
+            />
+            <IconActionButton
+              icon="i-carbon-launch"
+              :label="t('container.group.action.detail')"
+              placement="bottom"
+              @click="openComposeDetail(group.project)"
+            />
+          </template>
+
           <template #image-update-header>
             <span>{{ t('container.imageUpdate.title') }}</span>
             <el-button link size="small" :loading="checkingImages" @click="checkImages()">

@@ -449,13 +449,22 @@
       "label": "Docker 标签（键或键=值）",
       "all": "全部",
       "failed": "失败",
-      "placeholder": "筛选状态",
       "running": "运行中",
       "stopped": "已停止"
     },
     "group": {
+      "action": {
+        "detail": "进入编排详情",
+        "stop": "停止项目"
+      },
       "composeTag": "Compose",
-      "runningOf": "{running} / {total} 在运行"
+      "runningOf": "{running} / {total} 在运行",
+      "stop": {
+        "keep": "容器会保留，可以再次启动。",
+        "message": "将停止项目「{name}」下的全部容器。",
+        "submit": "停止项目",
+        "title": "停止整个项目？"
+      }
     },
     "health": {
       "healthy": "健康",
