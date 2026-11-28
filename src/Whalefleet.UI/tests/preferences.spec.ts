@@ -195,3 +195,61 @@ describe('容器列表列开关', () => {
     expect(prefs.containerColumns.memory).toBe(true)
   })
 })
+
+/**
+ * 容器列表的**状态筛选**与**视图模式**（控制台改版）。
+ *
+ * 两者的共同点是「记住上次选择」——它们都是「我这次要看什么」的延续，
+ * 不是一次性开关。
+ *
+ * 守的是**非法值回落**：持久化数据可能被手改、也可能残留着旧版本的取值。
+ * 非法值若被原样放进状态里，后端会按「全部」处理而界面显示一个不存在的选项
+ * （用户以为筛选坏了）；视图模式若被塞进一个不存在的值，分组渲染会整块消失。
+ */
+describe('容器列表的状态筛选与视图模式', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('状态筛选默认「全部」', () => {
+    expect(usePreferencesStore().containerStateFilter).toBe('all')
+  })
+
+  it('四档都放行（含 failed）', () => {
+    const prefs = usePreferencesStore()
+
+    for (const filter of ['all', 'running', 'stopped', 'failed'] as const) {
+      prefs.setContainerStateFilter(filter)
+      expect(prefs.containerStateFilter).toBe(filter)
+    }
+  })
+
+  it('非法状态档位回落到「全部」', () => {
+    const prefs = usePreferencesStore()
+
+    prefs.setContainerStateFilter('bogus' as never)
+    expect(prefs.containerStateFilter).toBe('all')
+  })
+
+  it('视图模式默认「列表」（不是分组）', () => {
+    // 分组是新增能力，不是新默认：用户第一眼看到的东西不该因为他没做过选择而改变
+    expect(usePreferencesStore().containerViewMode).toBe('list')
+  })
+
+  it('视图模式可在两种之间切换', () => {
+    const prefs = usePreferencesStore()
+
+    prefs.setContainerViewMode('group')
+    expect(prefs.containerViewMode).toBe('group')
+
+    prefs.setContainerViewMode('list')
+    expect(prefs.containerViewMode).toBe('list')
+  })
+
+  it('非法视图模式回落到「列表」', () => {
+    const prefs = usePreferencesStore()
+
+    prefs.setContainerViewMode('bogus' as never)
+    expect(prefs.containerViewMode).toBe('list')
+  })
+})

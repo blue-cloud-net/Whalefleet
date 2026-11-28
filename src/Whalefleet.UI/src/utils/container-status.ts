@@ -188,6 +188,23 @@ export function isFailedContainer(state?: string | null, exitCode?: number | nul
 }
 
 /**
+ * 容器是否属于「**运行类**」（运行中 / 已暂停 / 重启中）。
+ *
+ * 与后端 `ContainerStatus.IsRunning` **同口径**：已暂停与重启中仍占着资源、
+ * 还连着端口，对「这个服务还活着吗」而言答案是「活着」。
+ *
+ * ⚠️ **判定只此一处**：分面计数、按项目计数、组摘要三处都要用同一个口径，
+ * 各写一份早晚会漏掉一个状态（漏掉 `paused` 时「运行中」的计数会少算）。
+ *
+ * @param state Docker 原始状态文本（如 `running` / `paused`）
+ */
+export function isRunningClass(state?: string | null): boolean {
+  const normalized = String(state ?? '').toLowerCase()
+
+  return normalized === 'running' || normalized === 'paused' || normalized === 'restarting'
+}
+
+/**
  * 容器列表的**分面计数**（界面状态筛选条上那四个数字）。
  *
  * 与后端 `CountFacets` **同口径**：四档互斥，`all === running + stopped + failed`。
@@ -205,9 +222,7 @@ export function countContainerFacets(items: {
   let failed = 0
 
   for (const item of items) {
-    const normalized = String(item.state ?? '').toLowerCase()
-
-    if (normalized === 'running' || normalized === 'paused' || normalized === 'restarting') {
+    if (isRunningClass(item.state)) {
       running++
       continue
     }
@@ -247,9 +262,7 @@ export function countContainerProjects(
 
   for (const item of items) {
     const key = (item.composeProject ?? '').trim()
-    const normalized = String(item.state ?? '').toLowerCase()
-    const running =
-      normalized === 'running' || normalized === 'paused' || normalized === 'restarting'
+    const running = isRunningClass(item.state)
 
     const bucket = buckets[key] ?? { total: 0, running: 0 }
 

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import type { ContainerStateFilter } from '@/api/container'
+import type { ContainerViewMode } from '@/utils/container-grouping'
 
 /** 列表每页条数可选值（与 ui-guidelines 的分页约定一致） */
 export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const
@@ -160,16 +161,27 @@ export const usePreferencesStore = defineStore('preferences', {
     realtimeNotifications: true,
 
     /**
-     * 容器列表的状态筛选（0.7.0）。
+     * 容器列表的状态筛选（0.7.0；控制台改版起增加 `failed` 档）。
      *
      * ⚠️ **刻意记住上次选择**：状态筛选是「我这次要看哪一类容器」的延续，
      * 不是一次性的临时开关——用户切到「仅未运行」排查完问题后，
      * 下次进页面往往还是想看那类。不记住的话每次都要重新点一遍。
      *
-     * `stopped` 的口径是「未运行」（已退出 / 已死亡 / 从未启动），
-     * 与后端 `ContainerStateFilter` 一致。
+     * `stopped` 的口径是「未运行且**不是失败**」（已退出 / 已死亡 / 从未启动），
+     * 与后端 `ContainerStateFilter` 一致；`failed` 是单独的一档（已停止且退出码 ∉ {0, 143}）。
      */
-    containerStateFilter: 'all' as ContainerStateFilter
+    containerStateFilter: 'all' as ContainerStateFilter,
+
+    /**
+     * 容器列表的**视图模式**（控制台改版）。
+     *
+     * - `list`：平铺列表（默认，改版前的行为）；
+     * - `group`：按 Compose 项目分组，独立容器平铺在组之前。
+     *
+     * ⚠️ **默认仍是 `list`**：分组视图是新增能力，不是新默认——
+     * 用户进页面第一眼看到的东西不该因为他没做过选择而改变。
+     */
+    containerViewMode: 'list' as ContainerViewMode
   }),
   actions: {
     setPageSize(size: number) {
@@ -210,9 +222,25 @@ export const usePreferencesStore = defineStore('preferences', {
      * ⚠️ **防御非法值**：外部（持久化数据被手改、旧版本残留）传入时回落到「全部」。
      * 非法值会让后端按「全部」处理，而界面显示的是一个下拉里根本不存在的选项——
      * 用户会以为筛选坏了。
+     *
+     * ⚠️ **必须逐档列出**：用 `['all', 'running', 'stopped', 'failed'].includes(filter)`
+     * 这种写法虽然短，但漏掉一档时是**静默**的——新加的 `failed` 档会被打回「全部」，
+     * 而症状是「失败那一档点不动」（看起来像 bug，不像配置写错）。
      */
     setContainerStateFilter(filter: ContainerStateFilter) {
-      this.containerStateFilter = filter === 'running' || filter === 'stopped' ? filter : 'all'
+      this.containerStateFilter =
+        filter === 'running' || filter === 'stopped' || filter === 'failed' ? filter : 'all'
+    },
+
+    /**
+     * 设置容器列表的视图模式。
+     *
+     * ⚠️ **防御非法值**：与 `setContainerStateFilter` 同一策略——
+     * 持久化数据被手改（或者旧版本残留）时回落到「列表」视图，
+     * 而不是把一个不存在的模式塞进去（那会让分组渲染整块消失，且没有任何报错）。
+     */
+    setContainerViewMode(mode: ContainerViewMode) {
+      this.containerViewMode = mode === 'group' ? 'group' : 'list'
     }
   },
   persist: {
