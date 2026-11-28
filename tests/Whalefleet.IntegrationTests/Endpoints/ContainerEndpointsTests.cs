@@ -298,8 +298,109 @@ public class ContainerEndpointsTests : IAsyncLifetime
     }
 
     [DockerFact]
-    public async Task 列表_搜索_不可能命中的关键字总数为零()
+    public async Task 列表_分面计数_四档互斥且可加()
     {
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/containers/list",
+            new { all = true, pageSize = 100 });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var list = await ReadDataAsync<ListWithCountsPayload>(response);
+
+        // 计数是「全量口径」：在「全部」档下它与 total（命中数）相等
+        list.Counts.All.Should().Be(list.Total);
+
+        // 四档必须互斥可加——界面上它们是并排的四个筛选项，
+        // 加不到一起会被读成「界面算错了」。
+        (list.Counts.Running + list.Counts.Stopped + list.Counts.Failed).Should().Be(list.Counts.All);
+    }
+
+    [DockerFact]
+    public async Task 列表_分面计数_不受状态筛选影响()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/containers/list",
+            new { all = true, state = "running", pageSize = 100 });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var list = await ReadDataAsync<ListWithCountsPayload>(response);
+
+        // 当前选中的是「运行中」这一档，但计数仍是全量口径：
+        // 否则用户点一下「运行中」，另外三个数字全变成 0，筛选条失去对照意义。
+        list.Counts.All.Should().BeGreaterThanOrEqualTo(list.Total);
+        (list.Counts.Running + list.Counts.Stopped + list.Counts.Failed).Should().Be(list.Counts.All);
+    }
+
+    [DockerImageFact]
+    public async Task 列表_状态筛选_失败只返回非零退出的容器()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+
+        // 造一个「非零退出」的容器：命令立刻以退出码 3 结束
+        var name = $"wf-failed-{Guid.NewGuid():N}";
+
+        using var create = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/containers/create",
+            new { image = "alpine:3.20", name, cmd = new[] { "sh", "-c", "exit 3" } });
+
+        create.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var created = await ReadDataAsync<CreatedPayload>(create);
+
+        try
+        {
+            // 退出之前它是「运行中」，不进「失败」这一档——先等它真的退出
+            var exited = false;
+
+            for (var attempt = 0; attempt < 30 && !exited; attempt++)
+            {
+                using var probe = await client.PostAsJsonAsync(
+                    $"/api/v1/hosts/{_localHost}/containers/list",
+                    new { all = true, pageSize = 100 });
+
+                var current = await ReadDataAsync<ListWithCountsPayload>(probe);
+                var item = current.Items.FirstOrDefault(i => i.Id == created.ContainerId);
+
+                if (item is not null && item.State is not ("running" or "paused" or "restarting"))
+                {
+                    exited = true;
+                    break;
+                }
+
+                await Task.Delay(200);
+            }
+
+            exited.Should().BeTrue("容器应当在这段时间内退出");
+
+            using var response = await client.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/containers/list",
+                new { all = true, state = "failed", pageSize = 100 });
+
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+            var list = await ReadDataAsync<ListWithCountsPayload>(response);
+
+            var failed = list.Items.FirstOrDefault(i => i.Id == created.ContainerId);
+
+            failed.Should().NotBeNull("退出码非 0 的容器应落在「失败」这一档");
+            failed!.ExitCode.Should().Be(3);
+        }
+        finally
+        {
+            using var cleanup = await client.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/containers/remove",
+                new { containerId = created.ContainerId, force = true });
+        }
+    }
+
+    [DockerFact]
+    public async Task 列表_搜索_不可能命中的关键字总数为零()    {
         using var client = await this.CreateAuthenticatedClientAsync(_adminName);
 
         using var response = await client.PostAsJsonAsync(
@@ -736,6 +837,34 @@ public class ContainerEndpointsTests : IAsyncLifetime
     /// </summary>
     /// <remarks>属性名是 PascalCase 而线上是 camelCase，靠 <see cref="_jsonOptions"/> 的大小写不敏感兜住。</remarks>
     private sealed record ListPayload(List<ContainerPayload> Items, int Total, int PageIndex, int PageSize);
+
+    /// <summary>
+    /// 带分面计数的容器列表投影（用于断言界面上的四个状态筛选项）。
+    /// </summary>
+    private sealed record ListWithCountsPayload(
+        List<ContainerWithFacetsPayload> Items,
+        int Total,
+        int PageIndex,
+        int PageSize,
+        CountsPayload Counts);
+
+    /// <summary>
+    /// 带退出码与 Compose 归属的容器列表项。
+    /// </summary>
+    private sealed record ContainerWithFacetsPayload(
+        string Id,
+        string Name,
+        string Image,
+        string State,
+        string Status,
+        int? ExitCode,
+        string? ComposeProject,
+        string? ComposeService);
+
+    /// <summary>
+    /// 四个状态桶的计数。
+    /// </summary>
+    private sealed record CountsPayload(int All, int Running, int Stopped, int Failed);
 
     /// <summary>
     /// 带端口的容器列表投影（用于断言端口顺序）。

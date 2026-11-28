@@ -13,6 +13,8 @@ namespace Whalefleet.Application.Containers;
 /// <param name="Status">人类可读状态（如 <c>Up 3 hours</c>）。</param>
 /// <param name="Ports">端口映射，<b>已按确定性顺序排列</b>（见下）。</param>
 /// <param name="ComposeService">所属的 Compose 服务名；不属于任何 Compose 项目时为 <see langword="null"/>。</param>
+/// <param name="ComposeProject">所属的 Compose <b>项目名</b>；不属于任何 Compose 项目时为 <see langword="null"/>。</param>
+/// <param name="ExitCode">退出码；仍在运行或从未启动时为 <see langword="null"/>。</param>
 /// <remarks>
 /// <para><b>为什么逐字段挑选而不是直接序列化 SDK 的 <c>ContainerListResponse</c></b>：
 /// 一是那个对象带着 <c>HostConfig</c> / <c>NetworkSettings</c> 等一大坨列表页用不到的东西，
@@ -27,6 +29,13 @@ namespace Whalefleet.Application.Containers;
 /// <para><b><see cref="ComposeService"/> 是编排视图的必需字段</b>：
 /// 编排详情页要展示「这个项目里的服务」，而容器名（<c>shop-api-1</c>）与
 /// 服务名（<c>api</c>）不是一回事——用户在 Compose 文件里写的是服务名。</para>
+/// <para><b><see cref="ComposeProject"/> 是「按项目分组」的必需字段</b>：
+/// 只给服务名的话，界面知道「这个容器属于 <c>api</c> 服务」，却不知道它属于哪个项目——
+/// 而分组恰恰是按项目分的。两个字段都取自守护进程写在容器上的
+/// <c>com.docker.compose.*</c> 标签，来源一致。</para>
+/// <para><b><see cref="ExitCode"/> 来自状态文本解析</b>（见 <see cref="ContainerStatus"/>）：
+/// 列表接口没有结构化的退出码，而「这个容器是不是失败退出」这个问题
+/// 在列表上就必须能回答（分面计数要按它分桶）。</para>
 /// </remarks>
 public sealed record ContainerSummary(
     string Id,
@@ -38,7 +47,9 @@ public sealed record ContainerSummary(
     string State,
     string Status,
     IReadOnlyList<ContainerPort> Ports,
-    string? ComposeService)
+    string? ComposeService,
+    string? ComposeProject,
+    int? ExitCode)
 {
     /// <summary>当前用户在该容器上的有效权限。</summary>
     public IReadOnlyList<string> EffectivePermissions { get; init; } = [];
@@ -60,6 +71,7 @@ public sealed record ContainerPort(int PrivatePort, int? PublicPort, string Type
 /// <param name="Total">总条数（分页前）。</param>
 /// <param name="PageIndex">当前页码（从 0 开始）。</param>
 /// <param name="PageSize">每页条数（夹紧后的实际值）。</param>
+/// <param name="Counts">分面计数：四个状态桶各自的数量。</param>
 /// <remarks>
 /// 分页在服务端内存里做：Docker API 不提供容器列表的分页参数。单台守护进程上容器数通常是几十到几百，
 /// 一次拉全量再切片完全够用；真到了上万容器的规模，要考虑的是换聚合方案而不是把切片挪到别处。
@@ -69,7 +81,28 @@ public sealed record ContainerListResult(
     IReadOnlyList<ContainerSummary> Items,
     int Total,
     int PageIndex,
-    int PageSize);
+    int PageSize,
+    ContainerListCounts Counts);
+
+/// <summary>
+/// 容器列表的<b>分面计数</b>：界面上的状态筛选条上那四个数字。
+/// </summary>
+/// <param name="All">命中的全部容器数。</param>
+/// <param name="Running">运行类容器数（运行中 / 已暂停 / 重启中）。</param>
+/// <param name="Stopped">已停止且<b>不是</b>失败的容器数。</param>
+/// <param name="Failed">失败容器数（已停止且退出码非零）。</param>
+/// <remarks>
+/// <para><b>四档必须互斥且可加</b>：<c>All == Running + Stopped + Failed</c>。
+/// 界面把四个数字并排显示成筛选条，用户会默认它们是同一批容器的四种切法；
+/// 只要有一对不互斥，两个数字加起来就对不上「全部」，用户会以为界面算错了。</para>
+/// <para><b>计数口径是「搜索命中集合」，不是「当前筛选结果」</b>：
+/// 它在<b>状态筛选之前</b>统计，因此无论当前选中哪一档，其余三档的数字都还在。
+/// 否则「点一下『运行中』，另外三个数字全变成 0」——筛选条就失去了对照的意义。</para>
+/// <para><b>与 <see cref="ContainerListResult.Total"/> 的区别</b>：
+/// <c>Total</c> 是<b>当前状态筛选之后</b>的命中数（分页要用它），
+/// <c>Counts.All</c> 是状态筛选<b>之前</b>的总数。两者在「全部」档下相等，在其它档下不同。</para>
+/// </remarks>
+public sealed record ContainerListCounts(int All, int Running, int Stopped, int Failed);
 
 /// <summary>
 /// 容器详情（inspect 的<b>精选</b>投影）。

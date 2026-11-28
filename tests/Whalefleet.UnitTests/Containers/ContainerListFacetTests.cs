@@ -1,0 +1,159 @@
+using FluentAssertions;
+
+using Microsoft.Extensions.Logging.Abstractions;
+
+using Whalefleet.Application.Containers;
+
+using Xunit;
+
+namespace Whalefleet.UnitTests.Containers;
+
+/// <summary>
+/// 容器列表的<b>分面计数</b>与四档状态筛选。
+/// </summary>
+/// <remarks>
+/// <para><b>这组语义对应一个真实缺陷</b>：界面上的四个状态筛选项是并排显示的，
+/// 用户默认它们是同一批容器的四种切法。只要有一对不互斥，
+/// 「全部」的数字就加不到一起，界面会被读成「算错了」。</para>
+///
+/// <para><b>为什么用假守护进程</b>：理由同 <see cref="ContainerListQueryTests"/>——
+/// HTTP 往返 + JSON 反序列化才是最接近真实使用的一段，
+/// 而退出码恰恰是在反序列化之后才从状态文本里解析出来的。</para>
+/// </remarks>
+public class ContainerListFacetTests
+{
+    /// <summary>
+    /// 造一个指向假守护进程的服务。
+    /// </summary>
+    /// <param name="daemon">假守护进程。</param>
+    /// <returns>容器查询用例。</returns>
+    private static ContainerService ServiceFor(FakeDockerDaemon daemon) =>
+        new(
+            new StubDockerHostAccessor(daemon.Endpoint),
+            new NoopAuditLogger(),
+            NullLogger<ContainerService>.Instance,
+            TestContainerAuthorization.Create(new StubDockerHostAccessor(daemon.Endpoint)),
+            new ContainerAssignmentCoordinator(), new TestContainerAuthorization());
+
+    /// <summary>
+    /// 四个容器：两个运行中、一个正常退出、一个异常退出（137）。
+    /// </summary>
+    /// <returns>列表响应 JSON。</returns>
+    private const string MixedContainers = """
+        [{"Id":"a1","Names":["/run"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
+          "Created":1735689600,"State":"running","Status":"Up 3 hours","Ports":[]},
+         {"Id":"a2","Names":["/paused"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
+          "Created":1735689600,"State":"paused","Status":"Up (Paused)","Ports":[]},
+         {"Id":"a3","Names":["/clean"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
+          "Created":1735689600,"State":"exited","Status":"Exited (0) 3 minutes ago","Ports":[]},
+         {"Id":"a4","Names":["/crashed"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
+          "Created":1735689600,"State":"exited","Status":"Exited (137) 2 hours ago","Ports":[]}]
+        """;
+
+    [Fact]
+    public async Task 分面计数_四档互斥且加起来等于全部()
+    {
+        await using var daemon = new FakeDockerDaemon(MixedContainers);
+        var service = ServiceFor(daemon);
+
+        var result = await service.ListAsync("h", new ListContainersRequest { All = true });
+
+        result.Counts.All.Should().Be(4);
+        result.Counts.Running.Should().Be(2);
+        result.Counts.Stopped.Should().Be(1);
+        result.Counts.Failed.Should().Be(1);
+
+        // 四档必须互斥可加，否则界面上的数字互相矛盾
+        (result.Counts.Running + result.Counts.Stopped + result.Counts.Failed)
+            .Should().Be(result.Counts.All);
+    }
+
+    [Fact]
+    public async Task 分面计数_不受当前状态筛选影响()
+    {
+        // 计数是「搜索命中集合」的分面，不是「当前这一档」的数量：
+        // 否则用户点一下「运行中」，另外三个数字全变成 0，筛选条失去对照意义。
+        await using var daemon = new FakeDockerDaemon(MixedContainers);
+        var service = ServiceFor(daemon);
+
+        var running = await service.ListAsync(
+            "h", new ListContainersRequest { State = ContainerStateFilter.Running });
+
+        running.Items.Should().HaveCount(2);
+        running.Total.Should().Be(2);
+        running.Counts.All.Should().Be(4);
+        running.Counts.Running.Should().Be(2);
+        running.Counts.Stopped.Should().Be(1);
+        running.Counts.Failed.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task 分面计数_按搜索关键字收敛()
+    {
+        await using var daemon = new FakeDockerDaemon(MixedContainers);
+        var service = ServiceFor(daemon);
+
+        var result = await service.ListAsync(
+            "h", new ListContainersRequest { All = true, Search = "crash" });
+
+        result.Counts.All.Should().Be(1);
+        result.Counts.Failed.Should().Be(1);
+        result.Counts.Running.Should().Be(0);
+        result.Counts.Stopped.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task 失败筛选_只返回未运行且退出码非零的容器()
+    {
+        await using var daemon = new FakeDockerDaemon(MixedContainers);
+        var service = ServiceFor(daemon);
+
+        var result = await service.ListAsync(
+            "h", new ListContainersRequest { State = ContainerStateFilter.Failed });
+
+        result.Items.Select(c => c.Id).Should().Equal("a4");
+        result.Total.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task 已停止筛选_不含失败容器()
+    {
+        // 「已停止」与「失败」必须互斥：正常退出的算已停止，异常退出的算失败。
+        await using var daemon = new FakeDockerDaemon(MixedContainers);
+        var service = ServiceFor(daemon);
+
+        var result = await service.ListAsync(
+            "h", new ListContainersRequest { State = ContainerStateFilter.Stopped });
+
+        result.Items.Select(c => c.Id).Should().Equal("a3");
+        result.Total.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task 列表项_带出compose项目名与退出码()
+    {
+        var body = """
+            [{"Id":"c1","Names":["/shop-api-1"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
+              "Created":1735689600,"State":"exited","Status":"Exited (137) 2 hours ago","Ports":[],
+              "Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"api"}},
+             {"Id":"c2","Names":["/standalone"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
+              "Created":1735689600,"State":"running","Status":"Up 3 hours","Ports":[],
+              "Labels":{"com.docker.compose.project":"  "}}]
+            """;
+
+        await using var daemon = new FakeDockerDaemon(body);
+        var service = ServiceFor(daemon);
+
+        var result = await service.ListAsync("h", new ListContainersRequest { All = true });
+
+        var composed = result.Items.Single(c => c.Id == "c1");
+        composed.ComposeProject.Should().Be("shop");
+        composed.ComposeService.Should().Be("api");
+        composed.ExitCode.Should().Be(137);
+
+        // 标签值为空白 → 退化成 null，界面上显示「—」而不是一段空白
+        var standalone = result.Items.Single(c => c.Id == "c2");
+        standalone.ComposeProject.Should().BeNull();
+        standalone.ExitCode.Should().BeNull();
+    }
+}

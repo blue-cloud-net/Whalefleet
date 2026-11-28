@@ -141,15 +141,10 @@ public sealed partial class ContainerService
         var filter = ResolveStateFilter(request);
         var project = ResolveProject(request.Project);
 
-        // 守护进程的全量列表是这条链路上最贵的一步（实测 514 个容器要 0.53~1.05 秒），
-        // 而它只取决于「主机 + 是否含已停止容器 + 项目」——与筛选、搜索、排序、分页都无关。
-        // 因此这里改成取快照：短窗口内复用同一份列表，筛选仍在内存里做，口径不变。
-        //
-        // ⚠️ 客户端仍然要先取：主机不存在（1300）与主机已停用（1302）都由它判定，
-        // 命中快照时也不能绕过。
+        // 计数覆盖所有状态，切换状态时可复用同一份 Docker 快照。
         var containers = await _snapshots.GetOrFetchAsync(
             hostId,
-            filter.IncludeStopped,
+            true,
             project,
             async token =>
             {
@@ -157,7 +152,7 @@ public sealed partial class ContainerService
                     () => client.Containers.ListContainersAsync(
                         new ContainersListParameters
                         {
-                            All = filter.IncludeStopped,
+                            All = true,
                             Filters = BuildFilters(project),
                         },
                         token),
@@ -169,13 +164,13 @@ public sealed partial class ContainerService
             },
             cancellationToken).ConfigureAwait(false);
 
-        // 过滤 → 排序 → 分页，顺序不能换：
-        // 先分页再过滤会让 total 与实际命中数不一致（页脚说 100 个、翻过去只有 3 个）。
-        var filtered = Filter(containers, request.Search, filter, project, request.Label);
+        // 分面计数包含项目、标签、搜索及权限过滤，当前状态仅影响分页结果。
+        var scoped = ApplyProjectScope(containers, project);
+        var matching = ApplySearch(scoped, request.Search, request.Label);
         var host = await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false);
         var visible = new List<ContainerListResponse>();
         var effectivePermissions = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
-        foreach (var container in filtered)
+        foreach (var container in matching)
         {
             var effective = await _authorization.GetPermissionsAsync(host.Id, container.ID, cancellationToken).ConfigureAwait(false);
             if (effective.Contains(Permission.ContainerRead))
@@ -184,11 +179,13 @@ public sealed partial class ContainerService
                 visible.Add(container);
             }
         }
+        var counts = CountFacets(visible);
+        var filtered = ApplyState(visible, filter);
 
         // 客户端**显式**指定排序字段时才重排：那时顺序是用户要的；没指定就保持守护进程
         // 返回的顺序（创建时间降序），它本来就是稳定的，额外重排只会让「翻页时看到的东西变了」
         // 更难解释。排序必须在分页之前，否则 total 不变而每页内容错位。
-        var ordered = Sort(visible, request.SortBy, request.SortDir);
+        var ordered = Sort(filtered, request.SortBy, request.SortDir);
 
         var pageIndex = request.Unpaged ? 0 : Math.Max(request.PageIndex ?? 0, 0);
         var pageSize = request.Unpaged ? ordered.Count : Math.Clamp(request.PageSize ?? _defaultPageSize, 1, _maxPageSize);
@@ -209,7 +206,8 @@ public sealed partial class ContainerService
             [.. ordered.Skip(pageIndex * pageSize).Take(pageSize).Select(item => MapSummary(item) with { EffectivePermissions = [.. effectivePermissions[item.ID]] })],
             ordered.Count,
             pageIndex,
-            pageSize);
+            pageSize,
+            counts);
     }
 
     /// <summary>
@@ -275,45 +273,63 @@ public sealed partial class ContainerService
     /// 状态筛选的解析结果。
     /// </summary>
     /// <param name="Kind">筛选种类（用于日志与调试）。</param>
-    /// <param name="IncludeStopped">是否向守护进程请求「含已停止」的列表。</param>
     /// <param name="OnlyRunning">是否只保留运行类容器（<c>true</c> 时剔除未运行的）。</param>
-    /// <param name="OnlyStopped">是否只保留未运行类容器（<c>true</c> 时剔除运行类的）。</param>
+    /// <param name="OnlyStopped">是否只保留未运行且**不是失败**的容器。</param>
+    /// <param name="OnlyFailed">是否只保留失败容器（未运行且退出码非零）。</param>
+    /// <remarks>
+    /// <para><b>四档必须互斥</b>：界面上它们是并排的四个筛选项，
+    /// 「全部」的数字要等于另外三个之和（见 <see cref="ContainerListCounts"/>）。
+    /// 「已停止」因此**不含**失败容器——失败是单独的一档。</para>
+    /// <para><b>这里不再有「是否向守护进程要已停止的容器」这一项</b>：
+    /// 守护进程调用固定取全量（分面计数需要），状态筛选一律在内存里做。</para>
+    /// </remarks>
     private sealed record StateFilter(
         string Kind,
-        bool IncludeStopped,
         bool OnlyRunning,
-        bool OnlyStopped)
+        bool OnlyStopped,
+        bool OnlyFailed)
     {
         /// <summary>
         /// 全部容器。
         /// </summary>
-        public static StateFilter All { get; } = new(ContainerStateFilter.All, true, false, false);
+        public static StateFilter All { get; } = new(ContainerStateFilter.All, false, false, false);
 
         /// <summary>
         /// 仅运行中。
         /// </summary>
-        public static StateFilter Running { get; } = new(ContainerStateFilter.Running, false, true, false);
+        public static StateFilter Running { get; } = new(ContainerStateFilter.Running, true, false, false);
 
         /// <summary>
-        /// 仅未运行。
+        /// 仅未运行且不是失败。
         /// </summary>
-        public static StateFilter Stopped { get; } = new(ContainerStateFilter.Stopped, true, false, true);
+        public static StateFilter Stopped { get; } = new(ContainerStateFilter.Stopped, false, true, false);
 
         /// <summary>
-        /// 判断某个状态是否命中本筛选。
+        /// 仅失败容器（未运行且退出码非零）。
+        /// </summary>
+        public static StateFilter Failed { get; } = new(ContainerStateFilter.Failed, false, false, true);
+
+        /// <summary>
+        /// 判断某个容器是否命中本筛选。
         /// </summary>
         /// <param name="state">Docker 原始状态文本。</param>
+        /// <param name="exitCode">退出码（由 <see cref="ContainerStatus.ParseExitCode"/> 解析而来）。</param>
         /// <returns>命中返回 <see langword="true"/>。</returns>
-        public bool Matches(string? state)
+        public bool Matches(string? state, int? exitCode)
         {
             if (this.OnlyRunning)
             {
-                return IsRunningState(state);
+                return ContainerStatus.IsRunning(state);
             }
 
             if (this.OnlyStopped)
             {
-                return !IsRunningState(state);
+                return !ContainerStatus.IsRunning(state) && !ContainerStatus.IsFailed(state, exitCode);
+            }
+
+            if (this.OnlyFailed)
+            {
+                return ContainerStatus.IsFailed(state, exitCode);
             }
 
             return true;
@@ -346,51 +362,69 @@ public sealed partial class ContainerService
         {
             ContainerStateFilter.Running => StateFilter.Running,
             ContainerStateFilter.Stopped => StateFilter.Stopped,
+            ContainerStateFilter.Failed => StateFilter.Failed,
             _ => StateFilter.All
         };
     }
 
     /// <summary>
-    /// 判断状态是否属于「运行类」。
-    /// </summary>
-    /// <param name="state">Docker 原始状态文本。</param>
-    /// <returns>运行中 / 已暂停 / 重启中返回 <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <b>已暂停与重启中算「运行类」</b>：它们都还占着资源、还连着端口，
-    /// 对「这个服务还活着吗」这个问题而言答案是「活着」。
-    /// 守护进程自己判定「运行中」时用的也是同一套口径（<c>docker ps</c> 会列出它们）。
-    /// </remarks>
-    private static bool IsRunningState(string? state) => state?.Trim().ToLowerInvariant() switch
-    {
-        "running" or "paused" or "restarting" => true,
-        _ => false
-    };
-
-    /// <summary>
-    /// 按状态与关键字过滤容器。
+    /// 按 Compose 项目范围收敛容器集合（剔除一次性容器）。
     /// </summary>
     /// <param name="containers">守护进程返回的容器。</param>
+    /// <param name="project">Compose 项目名；非空时剔除一次性容器（见 <see cref="IsOneOff"/>）。</param>
+    /// <returns>收敛后的容器。</returns>
+    /// <remarks>
+    /// ⚠️ **一次性容器只在按项目过滤时剔除**。
+    ///
+    /// `docker compose run` 产生的容器带 `com.docker.compose.oneoff=True`，
+    /// 它跑完就退出、随即被删掉——但在那之前它确实存在，
+    /// 因此**普通的容器列表照常显示它**（那是用户自己起的容器）。
+    /// 而在编排详情页里，它不是「某个服务」，
+    /// 混进去会让「服务数」与实际声明的服务数对不上。
+    ///
+    /// 剔除放在内存里而不是守护进程的过滤串：
+    /// Docker 的 label 过滤器表达不了「标签值不等于某值」。
+    /// </remarks>
+    private static IReadOnlyList<ContainerListResponse> ApplyProjectScope(
+        IReadOnlyList<ContainerListResponse> containers,
+        string? project)
+    {
+        if (project is null)
+        {
+            return containers;
+        }
+
+        return [.. containers.Where(container =>
+            container.Labels is not null
+            && container.Labels.TryGetValue(ComposeLabels.Project, out var value)
+            && String.Equals(value, project, StringComparison.Ordinal)
+            && !IsOneOff(container))];
+    }
+
+    /// <summary>
+    /// 按标签和关键字过滤容器。
+    /// </summary>
+    /// <param name="containers">容器集合。</param>
     /// <param name="search">搜索关键字；为空时不做关键字过滤。</param>
-    /// <param name="filter">状态筛选。</param>
-    /// <param name="project">Compose 项目名；非空时只保留该项目下的容器，并剔除一次性容器（见 <see cref="IsOneOff"/>）。</param>
+    /// <param name="label">Docker 标签键或键值对。</param>
     /// <returns>命中的容器。</returns>
     /// <remarks>
-    /// <b>必须在分页之前</b>：分页也在服务端内存里做，先分页再过滤会让
-    /// <c>total</c> 与实际命中数对不上（页脚说 100 个，翻过去却只有 3 个）。
+    /// ⚠️ **刻意不匹配启动命令**：命令里常含密钥、路径与参数，
+    /// 把它当搜索面既容易命中无关内容，也会让用户以为「搜出来的就是相关的那个」。
+    /// <br/>
+    /// 匹配规则与镜像列表一致（见 <c>ImageService.Filter</c>）：在**服务端内存**里过滤，
+    /// 因为分页也在服务端做——前端过滤只能筛到当前页，规则会与后端漂移。
     /// </remarks>
-    /// <param name="label">Docker 标签。</param>
-    private static IReadOnlyList<ContainerListResponse> Filter(
+    private static IReadOnlyList<ContainerListResponse> ApplySearch(
         IReadOnlyList<ContainerListResponse> containers,
         string? search,
-        StateFilter filter,
-        string? project,
         string? label)
     {
-        var query = containers.Where(c => filter.Matches(c.State));
+        IEnumerable<ContainerListResponse> matching = containers;
         if (!String.IsNullOrWhiteSpace(label))
         {
             var parts = label.Trim().Split('=', 2);
-            query = query.Where(container =>
+            matching = matching.Where(container =>
                 container.Labels is not null
                 && container.Labels.TryGetValue(parts[0], out var value)
                 && (parts.Length == 1 || String.Equals(value, parts[1], StringComparison.Ordinal)));
@@ -399,38 +433,68 @@ public sealed partial class ContainerService
         if (!String.IsNullOrWhiteSpace(search))
         {
             var keyword = search.Trim();
-
-            query = query.Where(container =>
+            matching = matching.Where(container =>
                 Contains(MapName(container.Names, container.ID ?? String.Empty), keyword)
                 || Contains(container.Image, keyword)
                 || Contains(container.ID, keyword));
         }
 
-        // ⚠️ **项目过滤在内存里做**（快照取的是整机列表，守护进程侧不再按项目下推）。
-        //
-        // 口径与守护进程的 `label=com.docker.compose.project=<name>` 一致：
-        // 标签值必须**恰好**等于项目名（序数比较），只有标签名没有值不算命中。
-        if (project is not null)
-        {
-            query = query.Where(container =>
-                container.Labels is not null
-                && container.Labels.TryGetValue(ComposeLabels.Project, out var value)
-                && String.Equals(value, project, StringComparison.Ordinal));
+        return ReferenceEquals(matching, containers) ? containers : [.. matching];
+    }
 
-            // ⚠️ **一次性容器只在按项目过滤时剔除**。
-            //
-            // `docker compose run` 产生的容器带 `com.docker.compose.oneoff=True`，
-            // 它跑完就退出、随即被删掉——但在那之前它确实存在，
-            // 因此**普通的容器列表照常显示它**（那是用户自己起的容器）。
-            // 而在编排详情页里，它不是「某个服务」，
-            // 混进去会让「服务数」与实际声明的服务数对不上。
-            //
-            // 剔除放在内存里而不是守护进程的过滤串：
-            // Docker 的 label 过滤器表达不了「标签值不等于某值」。
-            query = query.Where(container => !IsOneOff(container));
+    /// <summary>
+    /// 按状态筛选容器。
+    /// </summary>
+    /// <param name="containers">容器集合。</param>
+    /// <param name="filter">状态筛选。</param>
+    /// <returns>命中的容器。</returns>
+    /// <remarks>
+    /// ⚠️ **必须在分页之前**：分页也在服务端内存里做，先分页再过滤会让
+    /// <c>total</c> 与实际命中数对不上（页脚说 100 个、翻过去却只有 3 个）。
+    /// </remarks>
+    private static IReadOnlyList<ContainerListResponse> ApplyState(
+        IReadOnlyList<ContainerListResponse> containers,
+        StateFilter filter)
+    {
+        return [.. containers.Where(container =>
+            filter.Matches(container.State, ContainerStatus.ParseExitCode(container.Status)))];
+    }
+
+    /// <summary>
+    /// 统计四个状态桶的数量（界面上那四个筛选项旁边的数字）。
+    /// </summary>
+    /// <param name="containers">**状态筛选之前**的容器集合（已按项目范围与关键字收敛）。</param>
+    /// <returns>分面计数。</returns>
+    /// <remarks>
+    /// ⚠️ **必须在状态筛选之前统计**：计数要同时给出四个桶，
+    /// 而状态筛选只保留其中一档。若在筛选之后统计，另外三档永远是 0，
+    /// 筛选条就失去了对照意义。
+    /// <br/>
+    /// 四档互斥：运行中 / 已停止（未运行且非失败）/ 失败（未运行且退出码非零），
+    /// 因此「已停止」用减法得出——它必须等于「全部 − 运行中 − 失败」。
+    /// </remarks>
+    private static ContainerListCounts CountFacets(List<ContainerListResponse> containers)
+    {
+        var running = 0;
+        var failed = 0;
+
+        foreach (var container in containers)
+        {
+            if (ContainerStatus.IsRunning(container.State))
+            {
+                running++;
+                continue;
+            }
+
+            if (ContainerStatus.IsFailed(container.State, ContainerStatus.ParseExitCode(container.Status)))
+            {
+                failed++;
+            }
         }
 
-        return [.. query];
+        var all = containers.Count;
+
+        return new ContainerListCounts(all, running, all - running - failed, failed);
     }
 
     /// <summary>
@@ -1629,7 +1693,9 @@ public sealed partial class ContainerService
             State: source.State,
             Status: source.Status,
             Ports: MapPorts(source.Ports),
-            ComposeService: MapComposeService(source));
+            ComposeService: MapComposeService(source),
+            ComposeProject: MapComposeProject(source),
+            ExitCode: ContainerStatus.ParseExitCode(source.Status));
     }
 
     /// <summary>
@@ -1651,6 +1717,32 @@ public sealed partial class ContainerService
         }
 
         var trimmed = service?.Trim();
+
+        return String.IsNullOrEmpty(trimmed) ? null : trimmed;
+    }
+
+    /// <summary>
+    /// 取容器所属的 Compose <b>项目名</b>。
+    /// </summary>
+    /// <param name="source">SDK 列表项。</param>
+    /// <returns>项目名；不属于任何 Compose 项目时返回 <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para>与 <see cref="MapComposeService"/> 取自<b>同一处</b>——守护进程写在容器上的
+    /// <c>com.docker.compose.*</c> 标签，因此两个字段永远指向同一个项目，
+    /// 不会出现「服务名有、项目名没有」的半截状态。</para>
+    /// <para>⚠️ **空串同样退化成 <see langword="null"/>**：理由与
+    /// <see cref="MapComposeService"/> 相同——界面上「没有项目」要能显示成「—」，
+    /// 而不是一段空白。</para>
+    /// </remarks>
+    private static string? MapComposeProject(ContainerListResponse source)
+    {
+        if (source.Labels is null
+            || !source.Labels.TryGetValue(ComposeLabels.Project, out var project))
+        {
+            return null;
+        }
+
+        var trimmed = project?.Trim();
 
         return String.IsNullOrEmpty(trimmed) ? null : trimmed;
     }

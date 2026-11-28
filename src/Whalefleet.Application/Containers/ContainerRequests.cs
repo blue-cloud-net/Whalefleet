@@ -144,9 +144,19 @@ public static class ContainerStateFilter
     public const string Running = "running";
 
     /// <summary>
-    /// 仅未运行（已退出 / 已死亡 / 从未启动）。
+    /// 仅未运行**且不是失败**（正常退出 / 从未启动）。
     /// </summary>
+    /// <remarks>
+    /// <b>「失败」被单列成一档</b>：界面上的四个状态筛选项必须互斥，
+    /// 否则「全部」的数字加不到一起（见 <see cref="ContainerListCounts"/>）。
+    /// 失败 = 已停止且退出码非零（见 <see cref="ContainerStatus.IsFailed"/>）。
+    /// </remarks>
     public const string Stopped = "stopped";
+
+    /// <summary>
+    /// 仅失败容器（已停止且退出码非零）。
+    /// </summary>
+    public const string Failed = "failed";
 
     /// <summary>
     /// 默认筛选：全部。
