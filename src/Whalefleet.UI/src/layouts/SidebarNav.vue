@@ -41,8 +41,14 @@ const host = useHostStore()
 const isHostScope = computed(() => route.meta.scope === 'host')
 const currentHost = computed(() => host.currentHost)
 
-/** 行内边距：抽屉是手指点击，命中区域留大一点 */
-const itemPadding = computed(() => (props.variant === 'drawer' ? 'px-3 py-2.5' : 'px-3 py-2'))
+/**
+ * 行内边距：抽屉是手指点击，命中区域留大一点。
+ *
+ * ⚠️ 桌面态的纵向内边距（`py-1.5`）是**密度档**的一部分：
+ * 侧栏菜单项多时，每项 8px 的上下留白会占掉大半个视口，
+ * 收窄到 6px 后一屏能多放两项，而命中区域仍由图标本身撑住。
+ */
+const itemPadding = computed(() => (props.variant === 'drawer' ? 'px-3 py-2.5' : 'px-2.5 py-1.5'))
 
 /**
  * 导航项：从路由表派生。
@@ -168,7 +174,7 @@ function goHostDashboard() {
     -->
     <div
       v-else
-      class="flex items-center gap-1.5 px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-content-faint"
+      class="flex items-center gap-1.5 px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-content-faint"
     >
       <span class="i-carbon-data-center text-xs" aria-hidden="true" />
       <span class="app-truncate">{{ currentHost.name }}</span>
@@ -202,10 +208,16 @@ function goHostDashboard() {
   </template>
 
   <template v-for="(item, index) in navItems" :key="item.name">
-    <!-- 全局作用域的分组标题（文案与图标按分组取，未登记的分组不显示标题） -->
+    <!--
+      全局作用域的分组标题（文案与图标按分组取，未登记的分组不显示标题）。
+
+      紧凑风格：**更小、更宽字距、更弱**——分组标题只负责「这段菜单属于哪一类」，
+      不该与菜单项抢注意力。10px + 0.14em 字距 + 半透明弱化，
+      菜单项本身则是 14px 正文色，层次一眼可分。
+    -->
     <div
       v-if="startsGroup(index) && !collapsed && groupMeta(item.group)"
-      class="flex items-center gap-1.5 px-3 pt-5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-content-faint"
+      class="flex items-center gap-1.5 px-2.5 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-content-faint/80"
     >
       <span class="text-xs shrink-0" :class="groupMeta(item.group)?.icon" aria-hidden="true" />
       {{ t(groupMeta(item.group)?.labelKey ?? '') }}

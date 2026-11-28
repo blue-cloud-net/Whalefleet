@@ -32,7 +32,7 @@ withDefaults(
 </script>
 
 <template>
-  <header class="mb-5 sm:mb-6">
+  <header class="mb-4 sm:mb-5">
     <div class="flex items-start justify-between gap-4 flex-wrap">
       <div class="min-w-0">
         <h1 class="app-page-title">

@@ -259,7 +259,9 @@ export default defineConfig({
     // ===== 布局骨架 =====
     {
       // 页面内容容器：限制最大宽度 + 统一内边距 + 纵向节奏
-      'app-page': 'p-4 sm:p-6 lg:p-8 mx-auto w-full max-w-[1600px]',
+      // ⚠️ 内边距实际由 `main.css` 的 `.app-page { padding: var(--spacing-page) }` 决定
+      // （同特异度，main.css 在 uno.css 之后 → main.css 赢），这里保持同步以免误导。
+      'app-page': 'p-3 sm:p-4 lg:p-6 mx-auto w-full max-w-[1600px]',
       'app-stack': 'flex flex-col gap-4',
       'app-section': 'mt-6 sm:mt-8',
 
@@ -287,13 +289,15 @@ export default defineConfig({
 
       // ===== 表单元素 =====
       'app-stat-tile':
-        'rounded-lg bg-surface-sunken px-3 py-3 ring-1 ring-inset ring-line-subtle',
+        'rounded-lg bg-surface-sunken px-3 py-2.5 ring-1 ring-inset ring-line-subtle',
       'app-chip':
         'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ring-1 ring-inset transition-colors duration-200',
 
       // ===== 文本 =====
+      // 标题字号随密度档收窄一档（xl/2xl → lg/xl）：数据密集的控制台里，
+      // 页面标题不是主角，表格才是。
       'app-page-title':
-        'flex items-center gap-3 text-xl sm:text-2xl font-semibold tracking-tight text-content-strong',
+        'flex items-center gap-2.5 text-lg sm:text-xl font-semibold tracking-tight text-content-strong',
       'app-page-subtitle': 'mt-1.5 text-sm leading-relaxed text-content-muted',
 
       // ===== 排版辅助 =====

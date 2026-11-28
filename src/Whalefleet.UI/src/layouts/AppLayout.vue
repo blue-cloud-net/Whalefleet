@@ -125,7 +125,13 @@ function goOverview() {
 <template>
   <div class="min-h-screen flex flex-col bg-surface-page">
     <!--
-      ===== 顶栏 64px：毛玻璃 + 细下边线，滚动时内容从下方穿过 =====
+      ===== 顶栏 56px（`--header-h`）：毛玻璃 + 细下边线，滚动时内容从下方穿过 =====
+
+      ⚠️ **高度不写死**：用 `h-[var(--header-h)]` 引用令牌。
+      此前这里是写死的 16（Tailwind 的 4rem），而侧栏的吸顶偏移与高度又是同一高度的两份拷贝——
+      三处硬编码意味着「改顶栏高度」必须记得改三处，漏一处就错位 8px，
+      而且症状是「侧栏比顶栏高一点」，很难立刻联想到是高度不同步。
+      现在唯一来源是 `main.css` 的 `--header-h`（密度档：4rem → 3.5rem）。
 
       布局用 **左中右三列网格**（`1fr auto 1fr`）而不是「左 + flex-1 撑开 + 右」。
       命令面板是全站唯一的全局搜索入口，把它放在正中，两侧内容再多也不会把它挤偏；
@@ -148,7 +154,7 @@ function goOverview() {
       品牌名完整显示。宽屏再切回三列（`sm:grid-cols-[1fr_auto_1fr]`）。
     -->
     <header
-      class="h-16 shrink-0 sticky top-0 z-20 grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4 bg-surface-card/80 backdrop-blur-md backdrop-saturate-150 border-b border-line-subtle"
+      class="h-[var(--header-h)] shrink-0 sticky top-0 z-20 grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4 bg-surface-card/80 backdrop-blur-md backdrop-saturate-150 border-b border-line-subtle"
     >
       <!-- 左列：品牌区 + 面包屑 -->
       <div class="col-start-1 row-start-1 flex items-center gap-2 min-w-0 overflow-hidden">
