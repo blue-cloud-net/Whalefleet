@@ -15,7 +15,7 @@ import type {
   ContainerState,
   ContainerSummary
 } from '@/types/api'
-import { countContainerFacets, isFailedContainer } from '@/utils/container-status'
+import { countContainerFacets, countContainerProjects, isFailedContainer } from '@/utils/container-status'
 
 /**
  * 绑定地址的排序等级（与后端 `ContainerService.IpRank` 逐条对齐）。
@@ -420,7 +420,11 @@ export function containerHandlers(scenario: () => MockScenario) {
             )
 
       // 分面计数：在状态筛选**之前**统计（与后端 CountFacets 同口径）。
-      const counts = countContainerFacets(searched)
+      // 按项目计数同源——分组视图的组摘要要用它，分页在服务端时只有后端给得出跨页真实的数。
+      const counts = {
+        ...countContainerFacets(searched),
+        byProject: countContainerProjects(searched)
+      }
 
       // 状态筛选：四档**互斥**（全部 / 运行中 / 已停止 / 失败）。
       // `all: false` 是旧契约，等价 `state: running`。

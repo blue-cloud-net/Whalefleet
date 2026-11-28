@@ -443,6 +443,33 @@ describe('容器端点', () => {
     expect(stoppedItems.every((item) => !runningStates.includes(item.state))).toBe(true)
   })
 
+  /**
+   * 按项目计数契约：分组视图的组摘要靠它给出**跨页真实**的数字。
+   *
+   * mock 若不算它，前端在 mock 模式下只能按当前页子行统计——
+   * 那正是「1 of 1」这种误导数字的来源，真实环境与 mock 会给出不同的界面。
+   */
+  it('counts.byProject 各项目总数加起来等于 counts.all', async () => {
+    const { json } = await post('/api/v1/hosts/local/containers/list', {
+      all: true,
+      pageSize: 100
+    })
+
+    const data = json.data as {
+      counts: {
+        all: number
+        running: number
+        byProject: Record<string, { total: number; running: number }>
+      }
+    }
+
+    const projects = Object.values(data.counts.byProject)
+
+    expect(projects.length).toBeGreaterThan(0)
+    expect(projects.reduce((sum, item) => sum + item.total, 0)).toBe(data.counts.all)
+    expect(projects.reduce((sum, item) => sum + item.running, 0)).toBe(data.counts.running)
+  })
+
   /** 端口顺序契约：守护进程的顺序是随机的，服务端必须显式排序。 */
   it('同一容器的端口按容器端口升序', async () => {
     const list = await post('/api/v1/hosts/local/containers/list', { all: true, pageSize: 100 })
