@@ -453,6 +453,10 @@
       "running": "Running",
       "stopped": "Stopped"
     },
+    "group": {
+      "composeTag": "Compose",
+      "runningOf": "{running} of {total} running"
+    },
     "health": {
       "healthy": "Healthy",
       "none": "Not configured",

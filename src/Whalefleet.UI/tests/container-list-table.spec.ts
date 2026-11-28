@@ -319,4 +319,180 @@ describe('容器列表表格', () => {
       wrapper.unmount()
     })
   })
+
+  /**
+   * 分组视图（控制台改版）。
+   *
+   * ## 为什么单独守它
+   * 分组模式把「一行 = 一个容器」换成了「一行 = 一个容器**或一个项目**」，
+   * 于是表格里多出三种行内结构：组行（跨列的标题带）、子行（带缩进）、
+   * 以及平铺在组之前的独立容器。
+   *
+   * 这三样任何一样坏掉，症状都极其隐蔽：
+   * - 组行没合并 → 看起来像一行空数据；
+   * - 行动作列被合并掉 → 组级动作消失，而表头完全正常；
+   * - 合并跨度算错 → 少算一列时「放行最后一列」放行成别的列。
+   *
+   * 所以这里守的是**结构**：组行有几个格子、跨了几列、复选框在不在、动作在不在。
+   */
+  describe('分组视图', () => {
+    /**
+     * 一个 Compose 项目组。
+     *
+     * ⚠️ **`total: 5` 而 `children` 只有两个**：分页在服务端、分组在前端，
+     * 项目容器会跨页断开——组摘要必须按服务端的计数显示（5），不能按当前页的
+     * 两个子行显示（那会给出「1 of 2」这种看着正常、实则误导的数字）。
+     */
+    function shopGroup() {
+      return {
+        key: 'shop',
+        project: 'shop',
+        total: 5,
+        running: 3,
+        children: [
+          container({ id: 'c1', name: 'shop-api-1' }),
+          container({ id: 'c2', name: 'shop-web-1', state: 'exited', status: 'Exited (0) 1 hour ago' })
+        ]
+      }
+    }
+
+    /** 挂载分组模式。 */
+    async function mountGrouped(props: Record<string, unknown> = {}, slots?: Record<string, unknown>) {
+      return mountTable(
+        { grouped: true, groups: [shopGroup()], containers: [], ...props },
+        slots
+      )
+    }
+
+    it('渲染出组行：项目名、Compose 标记与摘要', async () => {
+      const wrapper = await mountGrouped()
+
+      const text = wrapper.text()
+      expect(text).toContain('shop')
+      expect(text).toContain('Compose')
+      // 摘要用服务端的跨页计数（3 / 5），不是当前页的两个子行
+      expect(text).toContain('3 / 5 在运行')
+
+      wrapper.unmount()
+    })
+
+    it('组行横跨各列，但行动作列自己占一格', async () => {
+      const wrapper = await mountGrouped()
+
+      const groupRow = wrapper.find('.app-table-group-row')
+      expect(groupRow.exists()).toBe(true)
+
+      const cells = groupRow.findAll('td')
+      // 选择列 + 名称列（跨列）+ 行动作列 = 3 格，而不是每列一格
+      expect(cells).toHaveLength(3)
+      // 名称列横跨到行动作列之前：默认 7 列 → 名称列跨 5 列
+      expect(cells[1]?.attributes('colspan')).toBe('5')
+
+      wrapper.unmount()
+    })
+
+    it('关掉一列后合并跨度跟着变（跨度必须由可见列派生）', async () => {
+      const wrapper = await mountGrouped({
+        columns: { ...CONTAINER_COLUMN_DEFAULTS, created: false }
+      })
+
+      const cells = wrapper.find('.app-table-group-row').findAll('td')
+
+      expect(cells).toHaveLength(3)
+      // 少一列 → 名称列少跨一列
+      expect(cells[1]?.attributes('colspan')).toBe('4')
+
+      wrapper.unmount()
+    })
+
+    it('组级动作走独立插槽，与子行动作不混', async () => {
+      const wrapper = await mountGrouped(
+        {},
+        {
+          'group-actions': '<button class="probe-group-action">停止项目</button>',
+          'row-actions': '<button class="probe-row-action">行内动作</button>'
+        }
+      )
+
+      expect(wrapper.find('.probe-group-action').exists()).toBe(true)
+      expect(wrapper.find('.probe-row-action').exists()).toBe(true)
+
+      wrapper.unmount()
+    })
+
+    it('组级复选框点一下选中组内全部容器', async () => {
+      const wrapper = await mountGrouped()
+
+      // 表体里的复选框：第 0 个是组行的，第 1、2 个是两个子行的
+      const boxes = wrapper.findAll('.el-table__body-wrapper .el-checkbox')
+      expect(boxes.length).toBe(3)
+
+      // ⚠️ **必须 `setValue`，不能 `click`**：EP 的复选框把变更绑在 input 的
+      // `change` 事件上，而 jsdom 里点一下 input 不会产生 `change`——
+      // 症状是「点了没反应」，看起来像级联没实现。
+      await boxes[0]!.find('input').setValue(true)
+      await wrapper.vm.$nextTick()
+
+      const emitted = wrapper.emitted('selectionChange')
+      const selected = emitted?.[0]?.[0] as { id?: string; kind?: string }[]
+
+      expect(selected).toHaveLength(2)
+      // ⚠️ **组行不能混进选择结果**：批量动作是对容器发请求的
+      expect(selected.every((row) => row.kind === undefined)).toBe(true)
+      expect(selected.map((row) => row.id)).toEqual(['c1', 'c2'])
+
+      wrapper.unmount()
+    })
+
+    it('只选中部分子行时组行显示半选', async () => {
+      const wrapper = await mountGrouped()
+
+      const boxes = wrapper.findAll('.el-table__body-wrapper .el-checkbox')
+
+      // 勾第一个子行 → 组行应变成半选（indeterminate）
+      await boxes[1]!.find('input').setValue(true)
+      await wrapper.vm.$nextTick()
+
+      // ⚠️ **`is-indeterminate` 落在 `.el-checkbox__input` 上**，
+      // 不在 `.el-checkbox`（label）上——查错元素会一直得到「没有半选」。
+      expect(boxes[0]!.find('.el-checkbox__input').classes()).toContain('is-indeterminate')
+
+      wrapper.unmount()
+    })
+
+    it('独立容器平铺在组之前，且仍能进详情', async () => {
+      const wrapper = await mountGrouped({
+        containers: [container({ id: 'solo', name: 'standalone-1', composeProject: null })]
+      })
+
+      const text = wrapper.text()
+      expect(text).toContain('standalone-1')
+      expect(text).toContain('shop-api-1')
+
+      // 平铺行的名称仍是详情入口
+      const button = wrapper.findAll('button.app-truncate')[0]
+      await button!.trigger('click')
+
+      expect(wrapper.emitted('openDetail')).toBeTruthy()
+
+      wrapper.unmount()
+    })
+
+    it('子行带树形缩进', async () => {
+      const wrapper = await mountGrouped()
+
+      // EP 的层级缩进落在名称格里（`.el-table__indent`）
+      expect(wrapper.find('.el-table__indent').exists()).toBe(true)
+
+      wrapper.unmount()
+    })
+
+    it('非分组模式不渲染任何组行（编排详情页不受影响）', async () => {
+      const wrapper = await mountTable({ containers: [container()] })
+
+      expect(wrapper.find('.app-table-group-row').exists()).toBe(false)
+
+      wrapper.unmount()
+    })
+  })
 })

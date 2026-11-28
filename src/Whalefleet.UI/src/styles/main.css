@@ -569,6 +569,45 @@ html.dark {
 /* 单元格左右留白：EP 默认 12px，密集表格里显得散，收窄到 8px。
    同样是同特异度后者胜（EP 的 `.el-table .cell { padding: 0 12px }`）。 */
 .el-table .cell { line-height: 1.5; padding: 0 8px; }
+/* 分组视图的**组行**：一条「标题带」，与子行区分开。
+   ⚠️ 底色用「下沉表面」而不是品牌色：组行数量可能很多，
+   一排品牌色的标题带会把注意力全吸走，反而看不见下面的容器。
+   ⚠️ 悬停时 EP 的 `tr:hover > td` 会盖掉这个底色（同特异度、EP 在后 → EP 赢），
+   悬停时变成高亮色是对的——鼠标所在的那一行本来就该被点亮。 */
+.el-table .app-table-group-row > td.el-table__cell {
+  background-color: var(--surface-sunken);
+}
+/* 组行里的展开箭头：比子行的箭头略大一点，作为「这是一组」的视觉锚点。
+   ⚠️ EP 的箭头是 23px 的正方形按钮，紧跟在缩进后面；
+   放大到 26px 会让组行与子行的行高差一点点，但不会挤到相邻列。 */
+.el-table .app-table-group-row .el-table__expand-icon {
+  width: 20px;
+  color: rgb(var(--text-strong));
+}
+/* 分组视图的**名称列**：把这一格改成 flex。
+   ⚠️ **为什么必须改**：EP 的树形前缀（层级缩进 `span.el-table__indent` +
+   展开箭头 `button.el-table__expand-icon`）是**行内元素**，
+   而单元格内容是块级容器时，块盒会另起一行——
+   症状是「组行下面多了一行空白」，**而且不报错**。
+   改成 flex 之后前缀与内容并排成一行。
+   ⚠️ **只作用于表体**（`.el-table__body-wrapper`）：表头那一格也是 `.cell`，
+   改它会把排序箭头挤到别处。 */
+.el-table__body-wrapper .app-name-col .cell {
+  display: flex;
+  align-items: center;
+}
+/* 前缀不参与收缩：缩进与占位符被压扁，层级就看不出来了。 */
+.el-table__body-wrapper .app-name-col .cell > .el-table__indent,
+.el-table__body-wrapper .app-name-col .cell > .el-table__expand-icon,
+.el-table__body-wrapper .app-name-col .cell > .el-table__placeholder {
+  flex: none;
+}
+/* 名称格的内容：占满剩余宽度，同时允许收缩到内容以下——
+   不给 `min-width: 0` 的话长容器名不会截断，而是把整列撑开。 */
+.app-name-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .el-input__wrapper, .el-select__wrapper, .el-textarea__inner {
   transition: box-shadow var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
 }

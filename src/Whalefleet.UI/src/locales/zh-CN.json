@@ -453,6 +453,10 @@
       "running": "运行中",
       "stopped": "已停止"
     },
+    "group": {
+      "composeTag": "Compose",
+      "runningOf": "{running} / {total} 在运行"
+    },
     "health": {
       "healthy": "健康",
       "none": "未配置",

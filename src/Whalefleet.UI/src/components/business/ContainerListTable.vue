@@ -10,6 +10,7 @@ import { TIP_DELAY_MS } from '@/utils/tooltip'
 import { formatBytes, formatPercent } from '@/utils/log-format'
 import { peakOf } from '@/utils/metric-chart'
 import { CONTAINER_COLUMN_DEFAULTS, type ContainerColumn } from '@/stores/preferences'
+import type { ComposeGroup } from '@/utils/container-grouping'
 import type {
   ContainerHealthSummary,
   ContainerStatsSample,
@@ -42,8 +43,28 @@ import type {
  */
 const props = withDefaults(
   defineProps<{
-    /** 表格数据。 */
+    /**
+     * 表格数据。
+     *
+     * ⚠️ **分组模式下它是「独立容器」那一组**：不属于任何 Compose 项目的容器
+     * 平铺在组之前（它们不是「未分组」的一个组——独立容器不是一个项目）。
+     * 项目容器在 `groups` 里。
+     */
     containers: ContainerSummary[]
+    /**
+     * 按 Compose 项目分出的组（仅分组模式）。
+     *
+     * ⚠️ 组摘要的 `total` / `running` 来自服务端的 `counts.byProject`（跨页真实），
+     * 而 `children` 只是**当前页**的容器——两者不是一回事，界面要分开表述。
+     */
+    groups?: ComposeGroup<ContainerSummary>[]
+    /**
+     * 是否按组渲染（控制台改版）。
+     *
+     * ⚠️ **默认关闭**：本组件与编排详情页共用，
+     * 编排详情页不需要分组，行为必须一字不变。
+     */
+    grouped?: boolean
     virtual?: boolean
     showImageUpdate?: boolean
     selectedRows?: ContainerSummary[]
@@ -71,6 +92,8 @@ const props = withDefaults(
     showActions?: boolean
   }>(),
   {
+    groups: undefined,
+    grouped: false,
     healthMap: () => ({}),
     series: () => ({}),
     columns: () => ({ ...CONTAINER_COLUMN_DEFAULTS }),
@@ -92,6 +115,209 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+/**
+ * **组行**（一个 Compose 项目）。
+ *
+ * ⚠️ **它不是容器**：没有 `id`，只有 `kind: 'group'`。
+ * 用 `kind` 区分而不是「有没有 children」——判据要明确，不能靠形状猜。
+ */
+interface GroupRow {
+  kind: 'group'
+  /** 组键（项目名）；同时是这行在表格里的身份的一部分。 */
+  key: string
+  /** 项目名（组行的标题）。 */
+  project: string
+  /** 该项目的容器总数（**跨页真实**，来自服务端 `counts.byProject`）。 */
+  total: number
+  /** 其中属于「运行类」的数量（同样跨页真实）。 */
+  running: number
+  /** 组内的容器——**只有当前页的那些**。 */
+  children: ContainerSummary[]
+}
+
+/** 表格行：容器行或组行。 */
+type TableRow = ContainerSummary | GroupRow
+
+/** 判断一行是不是组行。 */
+function isGroupRow(row: TableRow): row is GroupRow {
+  return (row as GroupRow).kind === 'group'
+}
+
+/**
+ * 列的**唯一顺序来源**。
+ *
+ * ⚠️ 模板里的 `v-if` 与组行的合并列数**都由这份清单派生**——
+ * 两处各数一遍时，少算一列就会让「放行最后一列」放行成别的列
+ * （症状是组行的动作按钮凭空消失，而表头看起来完全正常）。
+ */
+const COLUMN_ORDER = [
+  'selection',
+  'name',
+  'service',
+  'image',
+  'state',
+  'cpu',
+  'memory',
+  'network',
+  'ports',
+  'created',
+  'imageUpdate',
+  'actions'
+] as const
+
+type ColumnKey = (typeof COLUMN_ORDER)[number]
+
+/**
+ * 某一列当前是否可见。
+ *
+ * @param key 列标识
+ */
+function isColumnVisible(key: ColumnKey): boolean {
+  switch (key) {
+    case 'selection':
+      return props.selectable
+    case 'name':
+      return true
+    case 'service':
+      return props.showServiceColumn
+    case 'imageUpdate':
+      return Boolean(props.showImageUpdate)
+    case 'actions':
+      return props.showActions
+    default:
+      return props.columns[key]
+  }
+}
+
+/** 当前可见的列（顺序即表格里的顺序）。 */
+const visibleColumns = computed<ColumnKey[]>(() => COLUMN_ORDER.filter(isColumnVisible))
+
+/**
+ * 第一个「普通」列（`type="default"`）的下标。
+ *
+ * ⚠️ **EP 的树形箭头与缩进落在这一列**：树的展开箭头、层级缩进都是渲染在
+ * 第一个普通列的单元格里的——列顺序变了，箭头就会跑到别的列上。
+ */
+const firstDefaultIndex = computed(() => visibleColumns.value.indexOf('name'))
+
+/** 行动作列的下标；没有这一列时为 -1。 */
+const actionsIndex = computed(() => visibleColumns.value.indexOf('actions'))
+
+/**
+ * 表格的行。
+ *
+ * ⚠️ **分组模式下组行排在独立容器之后**（独立容器平铺置顶）。
+ */
+const rows = computed<TableRow[]>(() => {
+  if (!props.grouped) return displayed.value
+
+  const groups: GroupRow[] = (props.groups ?? []).map((group) => ({
+    kind: 'group',
+    key: group.key,
+    project: group.project,
+    total: group.total,
+    running: group.running,
+    children: group.children
+  }))
+
+  return [...props.containers, ...groups]
+})
+
+/**
+ * 行的稳定标识。
+ *
+ * ⚠️ **组行必须有 key**：EP 的树形数据按 `row-key` 建索引，缺 key 会直接抛错。
+ * 组行加 `group:` 前缀，避免与容器 ID 撞上（项目名理论上可以长得像容器 ID）。
+ */
+function rowKeyOf(row: TableRow): string {
+  return isGroupRow(row) ? `group:${row.key}` : row.id
+}
+
+/**
+ * `span-method` 的入口。
+ *
+ * ⚠️ **单独写一个函数**而不是在模板里写内联箭头：模板里的箭头函数
+ * 参数是隐式 `any`，`vue-tsc` 会报 TS7031（而 `pnpm typecheck` 是空跑，
+ * 这类错误要到运行时才暴露）。
+ */
+function spanMethod(params: {
+  row: TableRow
+  column: { columnKey?: string }
+  columnIndex: number
+}): { rowspan: number; colspan: number } | undefined {
+  return groupRowSpan(params.row, params.column.columnKey, params.columnIndex)
+}
+
+/**
+ * 组行的**合并单元格**规则。
+ *
+ * ## 为什么要合并
+ * 组行是一条「标题带」：项目名 + 摘要横跨整行，右侧只留一格给组级动作。
+ * 不合并的话，组行会在每个列下都画一个空格子，看起来像一行空数据。
+ *
+ * ## 规则
+ * - **选择列**：占 1 格——组级的三态复选框由 EP 原生渲染
+ *   （树形选择：勾上父行会级联到子行，半选状态由 EP 维护）。
+ * - **名称列**（第一个普通列）：横跨到行动作列之前。
+ * - **行动作列**：占 1 格——组级动作（停止项目 / 更多）放这里。
+ * - **其余列**：`colspan: 0` = 不渲染（EP 见到 0 就不画这个格子）。
+ *
+ * ⚠️ **行动作列必须显式放行**：它不在合并范围内，
+ * 否则组行右侧空着——而「组行右侧有独立动作区」正是这一版的核心之一。
+ *
+ * @param row 当前行
+ * @param columnKey 当前列的 `column-key`
+ * @param columnIndex 当前列的下标
+ */
+function groupRowSpan(
+  row: TableRow,
+  columnKey: string | undefined,
+  columnIndex: number
+): { rowspan: number; colspan: number } | undefined {
+  if (!props.grouped || !isGroupRow(row)) return undefined
+
+  if (columnKey === 'selection' || columnKey === 'actions') {
+    return { rowspan: 1, colspan: 1 }
+  }
+
+  if (columnIndex === firstDefaultIndex.value) {
+    const end = actionsIndex.value >= 0 ? actionsIndex.value : visibleColumns.value.length
+
+    return { rowspan: 1, colspan: end - firstDefaultIndex.value }
+  }
+
+  return { rowspan: 1, colspan: 0 }
+}
+
+/**
+ * 选择变化：**只把容器行交给调用方**。
+ *
+ * ⚠️ 组行也会出现在 EP 的选择数组里（子行全选时父行被记为选中），
+ * 而组行不是可操作对象——混进去会让「批量删除」对着一个组行发请求。
+ *
+ * ⚠️ 过滤要用**类型守卫**：只写 `!isGroupRow(row)` 时 TS 收窄不出
+ * `ContainerSummary`，`emit` 的载荷类型对不上（`TableRow[]` 不能
+ * 赋给 `ContainerSummary[]`）。
+ */
+function onSelectionChange(changed: unknown[]): void {
+  if (windowed.value) return
+  const containers = (changed as TableRow[]).filter(
+    (row): row is ContainerSummary => !isGroupRow(row)
+  )
+
+  emit('selectionChange', containers)
+}
+
+/** 组行的类名：给标题带一点底色，与子行区分开。 */
+function rowClassName({ row }: { row: TableRow }): string {
+  return isGroupRow(row) ? 'app-table-group-row' : ''
+}
+
+/** 组摘要文案：「N / M 在运行」。 */
+function groupSummary(group: GroupRow): string {
+  return t('container.group.runningOf', { running: group.running, total: group.total })
+}
 
 /**
  * 表格实例。
@@ -125,18 +351,23 @@ function viewportStartFor(top: number): number {
   )
 }
 
+const windowed = computed(() => props.virtual && !props.grouped)
 const scrollTop = ref(0)
 const viewportStart = computed(() => viewportStartFor(scrollTop.value))
 const start = computed(() => Math.max(0, viewportStart.value - OVERSCAN))
 const end = computed(() => Math.min(
   props.containers.length, viewportStart.value + BODY_HEIGHT / ROW_HEIGHT + OVERSCAN + WINDOW_STEP
 ))
-const displayed = computed(() => props.virtual ? props.containers.slice(start.value, end.value) : props.containers)
-const windowStyle = computed(() => props.virtual ? {
+const displayed = computed(() => windowed.value ? props.containers.slice(start.value, end.value) : props.containers)
+const windowStyle = computed(() => windowed.value ? {
   '--container-row-height': `${ROW_HEIGHT}px`,
   '--container-window-before': `${start.value * ROW_HEIGHT}px`,
   '--container-window-after': `${(props.containers.length - end.value) * ROW_HEIGHT}px`
 } : undefined)
+
+const renderedContainers = computed(() => props.grouped
+  ? [...props.containers, ...(props.groups ?? []).flatMap((group) => group.children)]
+  : displayed.value)
 
 watch(displayed, (rows) => emit('visibleRows', rows), { immediate: true })
 
@@ -160,7 +391,7 @@ watch(displayed, (rows) => emit('visibleRows', rows), { immediate: true })
  * Vue 的调度器本身会把一帧内的多次写入合并成一次渲染。
  */
 function onScroll({ scrollTop: top }: { scrollTop: number }): void {
-  if (viewportStartFor(top) === viewportStart.value) return
+  if (!windowed.value || viewportStartFor(top) === viewportStart.value) return
   scrollTop.value = top
 }
 
@@ -189,7 +420,7 @@ defineExpose({
 const portGroups = computed<Record<string, PortDisplay[]>>(() => {
   const map: Record<string, PortDisplay[]> = {}
 
-  for (const container of displayed.value) {
+  for (const container of renderedContainers.value) {
     map[container.id] = describePorts(container.ports)
   }
 
@@ -241,7 +472,7 @@ interface MetricCells {
 const metricViews = computed<Record<string, MetricCells | undefined>>(() => {
   const map: Record<string, MetricCells | undefined> = {}
 
-  for (const container of displayed.value) {
+  for (const container of renderedContainers.value) {
     const samples = props.series[container.id]
 
     if (!samples || samples.length === 0) continue
@@ -344,17 +575,20 @@ function formatRate(bytesPerSecond: number | null): string {
   <el-table
     ref="tableRef"
     v-loading="loading"
-    :data="displayed"
-    :height="virtual ? BODY_HEIGHT + 40 : undefined"
-    :class="{ 'container-table-windowed': virtual }"
+    :data="rows"
+    :row-key="rowKeyOf"
+    :default-expand-all="grouped"
+    :span-method="spanMethod"
+    :row-class-name="rowClassName"
+    :height="windowed ? BODY_HEIGHT + 40 : undefined"
+    :class="{ 'container-table-windowed': windowed }"
     :style="windowStyle"
     @scroll="onScroll"
-    :row-key="(row: ContainerSummary) => row.id"
     empty-text=""
-    @selection-change="emit('selectionChange', $event)"
+    @selection-change="onSelectionChange"
     @sort-change="emit('sortChange', $event)"
   >
-    <el-table-column v-if="selectable && virtual" width="44">
+    <el-table-column v-if="selectable && windowed" width="44">
       <template #header>
         <el-checkbox
           :model-value="containers.length > 0 && selection.size === containers.length"
@@ -371,13 +605,68 @@ function formatRate(bytesPerSecond: number | null): string {
         />
       </template>
     </el-table-column>
-    <el-table-column v-else-if="selectable" type="selection" width="44" reserve-selection />
 
-    <el-table-column prop="name" :label="t('container.col.name')" min-width="240" sortable="custom">
+    <!--
+      选择列：`column-key="selection"` 供合并单元格规则认列
+      （组行要在这格里画三态复选框，不能被合并掉）。
+
+      ⚠️ **不设 `selectable`**：组行必须可勾选——EP 的树形选择默认
+      `checkStrictly=false`，勾上父行会级联到子行，半选状态也由 EP 维护。
+      一旦把组行设成不可选，组级的三态复选框就变成灰的、点不动。
+    -->
+    <el-table-column
+      v-else-if="isColumnVisible('selection')"
+      column-key="selection"
+      type="selection"
+      width="44"
+      reserve-selection
+    />
+
+    <!--
+      名称列：既是行身份，又是进详情的唯一入口。
+
+      ⚠️ `column-key="name"`：组行的合并单元格按**列**认人，
+      没有 column-key 时 EP 给的是 `undefined`，规则表里就得靠下标猜列。
+
+      ⚠️ `:class-name`：分组模式下这一格要改成 flex（见 `main.css` 的
+      `.app-name-col`）——EP 的树形前缀是**行内元素**，而单元格内容是块级容器时，
+      箭头会独占一行。**只在分组模式挂这个类**：非分组模式（编排详情页）
+      的 DOM 必须一字不变。
+    -->
+    <el-table-column
+      prop="name"
+      column-key="name"
+      :class-name="grouped ? 'app-name-col' : ''"
+      :label="t('container.col.name')"
+      min-width="240"
+      sortable="custom"
+    >
       <template #default="{ row }">
-        <div class="min-w-0">
+        <!--
+          ⚠️ **插槽必须只有一个根元素**（下面那个 `div`）。
+
+          EP 的列组件会把插槽内容**用假行再渲染一份**到隐藏的测量容器
+          `.hidden-columns` 里（假行是 `row: {}`），用来量列宽。
+          插槽返回**多个根**时（`v-if`/`v-else` 会编译成 Fragment），
+          那份副本会把整块内容也带进去——于是页面上多出一个**空按钮**
+          （假行没有 name/id），它排在真实行前面。
+
+          症状极其隐蔽：点「容器名」发出的却是**空对象**，
+          而表格看上去完全正常（那个副本在 `.hidden-columns` 里，不可见）。
+        -->
+        <div class="app-name-body">
           <!--
-            名称即详情入口：用 `<button>` 而不是 `<div @click>`。
+            **组行**：项目名 + Compose 标记 + 摘要。
+            这一格横跨到行动作列之前（见 `groupRowSpan`）。
+          -->
+          <span v-if="isGroupRow(row)" class="flex items-center gap-2">
+            <span class="shrink-0 font-medium text-content-strong">{{ row.project }}</span>
+            <el-tag size="small" type="info" class="shrink-0">{{ t('container.group.composeTag') }}</el-tag>
+            <span class="app-truncate text-xs text-content-faint">{{ groupSummary(row) }}</span>
+          </span>
+
+          <!--
+            容器行：名称即详情入口。用 `<button>` 而不是 `<div @click>`。
             div 版本键盘 Tab 不到、读屏念不出「这是个可点的东西」，
             也无法响应 Enter / Space——而「点名称看详情」是最顺手的路径，
             不该只对鼠标用户成立。
@@ -389,20 +678,22 @@ function formatRate(bytesPerSecond: number | null): string {
             用户没法从「这行没提示」推断出「这行没被截断」——
             提示在不在与内容长短无关，才能被当作可靠的入口。
           -->
-          <el-tooltip :content="row.name" placement="top-start" :show-after="TIP_DELAY_MS">
-            <button
-              type="button"
-              class="app-truncate block w-fit max-w-full text-left font-medium text-content-strong hover:text-brand-500 hover:underline"
-              @click="emit('openDetail', row)"
-            >
-              {{ row.name }}
-            </button>
-          </el-tooltip>
-          <el-tooltip :content="row.id" placement="top-start" :show-after="TIP_DELAY_MS">
-            <div class="app-truncate font-mono text-xs text-content-faint">
-              {{ row.id.slice(0, 12) }}
-            </div>
-          </el-tooltip>
+          <template v-else>
+            <el-tooltip :content="row.name" placement="top-start" :show-after="TIP_DELAY_MS">
+              <button
+                type="button"
+                class="app-truncate block w-fit max-w-full text-left font-medium text-content-strong hover:text-brand-500 hover:underline"
+                @click="emit('openDetail', row)"
+              >
+                {{ row.name }}
+              </button>
+            </el-tooltip>
+            <el-tooltip :content="row.id" placement="top-start" :show-after="TIP_DELAY_MS">
+              <div class="app-truncate font-mono text-xs text-content-faint">
+                {{ row.id.slice(0, 12) }}
+              </div>
+            </el-tooltip>
+          </template>
         </div>
       </template>
     </el-table-column>
@@ -413,7 +704,7 @@ function formatRate(bytesPerSecond: number | null): string {
       而「哪个服务没起来」这个问题要靠服务名才能问出口。
     -->
     <el-table-column
-      v-if="showServiceColumn"
+      v-if="isColumnVisible('service')"
       :label="t('container.col.service')"
       min-width="120"
     >
@@ -423,7 +714,7 @@ function formatRate(bytesPerSecond: number | null): string {
     </el-table-column>
 
     <el-table-column
-      v-if="columns.image"
+      v-if="isColumnVisible('image')"
       prop="image"
       :label="t('container.col.image')"
       min-width="200"
@@ -444,7 +735,7 @@ function formatRate(bytesPerSecond: number | null): string {
       合成后只有四种结论：健康 / 不健康（黄）/ 运行中 / 已停止。
     -->
     <el-table-column
-      v-if="columns.state"
+      v-if="isColumnVisible('state')"
       prop="state"
       :label="t('container.col.state')"
       width="170"
@@ -485,7 +776,7 @@ function formatRate(bytesPerSecond: number | null): string {
       ⚠️ 内存**只显示已用量**：上限放 tooltip。用户要判断「离满还有多远」时
       看图的高度比例就够了，而把「62.5 GB」一直摆在列里只会吃掉宽度。
     -->
-    <el-table-column v-if="columns.cpu" :label="t('container.col.cpu')" width="112">
+    <el-table-column v-if="isColumnVisible('cpu')" :label="t('container.col.cpu')" width="112">
       <template #default="{ row }">
         <div v-if="metricView(row)" class="flex flex-col gap-1">
           <span class="font-mono text-xs app-tabular">{{ metricView(row)!.cpu.text }}</span>
@@ -500,7 +791,7 @@ function formatRate(bytesPerSecond: number | null): string {
       </template>
     </el-table-column>
 
-    <el-table-column v-if="columns.memory" :label="t('container.col.memory')" width="112">
+    <el-table-column v-if="isColumnVisible('memory')" :label="t('container.col.memory')" width="112">
       <template #default="{ row }">
         <div v-if="metricView(row)" class="flex flex-col gap-1">
           <span
@@ -520,7 +811,7 @@ function formatRate(bytesPerSecond: number | null): string {
       </template>
     </el-table-column>
 
-    <el-table-column v-if="columns.network" :label="t('container.col.network')" width="112">
+    <el-table-column v-if="isColumnVisible('network')" :label="t('container.col.network')" width="112">
       <template #default="{ row }">
         <div v-if="metricView(row)" class="flex flex-col gap-1">
           <span class="font-mono text-xs app-tabular">{{ metricView(row)!.network.text }}</span>
@@ -545,7 +836,7 @@ function formatRate(bytesPerSecond: number | null): string {
       ⚠️ **只有 TCP 才是链接**：UDP 没有浏览器能直接打开的语义，
       做成链接只会让人点开发现打不开。
     -->
-    <el-table-column v-if="columns.ports" :label="t('container.col.ports')" min-width="220">
+    <el-table-column v-if="isColumnVisible('ports')" :label="t('container.col.ports')" min-width="220">
       <template #default="{ row }">
         <div
           v-if="(portGroups[row.id] ?? []).length > 0"
@@ -596,7 +887,7 @@ function formatRate(bytesPerSecond: number | null): string {
     </el-table-column>
 
     <el-table-column
-      v-if="columns.created"
+      v-if="isColumnVisible('created')"
       prop="created"
       :label="t('container.col.created')"
       width="170"
@@ -607,20 +898,36 @@ function formatRate(bytesPerSecond: number | null): string {
       </template>
     </el-table-column>
 
-    <el-table-column v-if="showImageUpdate" width="160">
+    <el-table-column v-if="isColumnVisible('imageUpdate')" column-key="imageUpdate" width="160">
       <template #header><slot name="image-update-header" /></template>
-      <template #default="{ row }"><slot name="image-update" :row="row" /></template>
+      <template #default="{ row }"><slot v-if="row.id && !isGroupRow(row)" name="image-update" :row="row" /></template>
     </el-table-column>
 
     <!--
-      行动作列：内容由调用方给（`row-actions` 插槽）。
+      行动作列：内容由调用方给（`row-actions` 插槽；组行用 `group-actions`）。
       宽度固定 180px：六个 28px 圆形按钮（`IconActionButton` 的 `medium` 尺寸）
       紧邻排列，6×28=168px，留 12px 余量。
+
+      ⚠️ **`column-key="actions"`**：组行的合并单元格靠它认列——
+      行动作列不在合并范围内，组级动作（停止项目 / 更多）要落在这一格。
     -->
-    <el-table-column v-if="showActions" :label="t('container.col.actions')" width="180">
+    <el-table-column
+      v-if="isColumnVisible('actions')"
+      column-key="actions"
+      :label="t('container.col.actions')"
+      width="180"
+    >
       <template #default="{ row }">
         <div class="flex items-center">
-          <slot name="row-actions" :row="row" />
+          <!--
+            组行：组级动作（停止整个项目 / 进入编排详情）。
+            与子行的动作**分开**：两者的作用对象不同（项目 vs 容器），
+            混在一排图标里会让人点错——而点错的后果是停掉一整个项目。
+          -->
+          <slot v-if="isGroupRow(row)" name="group-actions" :group="row" />
+
+          <!-- 容器行：行内动作 -->
+          <slot v-else name="row-actions" :row="row" />
         </div>
       </template>
     </el-table-column>
