@@ -222,6 +222,51 @@ export function countContainerFacets(items: {
   return { all, running, stopped: all - running - failed, failed }
 }
 
+/**
+ * 容器列表的**按项目计数**（分组视图里组行摘要的数字）。
+ *
+ * 与后端 `ContainerService.CountFacets` **同口径**：
+ * - 统计的是**状态筛选之前**的集合（已按项目范围与关键字收敛）；
+ * - **空串键 = 不属于任何 Compose 项目**（界面显示「未分组」）；
+ * - 各项目的 `total` 加起来等于四档计数的 `all`，`running` 加起来等于 `running`。
+ *
+ * ⚠️ **跨页真实**：分页在服务端、分组在前端，一个项目的容器可能跨页断开。
+ * 组摘要若只按当前页子行统计，就会给出「1 of 1」这种**看着正常、实则误导**的数字
+ * （用户会以为这个项目只有 1 个容器）。
+ *
+ * @param items 容器列表项（状态筛选之前）
+ */
+export function countContainerProjects(
+  items: {
+    state?: string | null
+    exitCode?: number | null
+    composeProject?: string | null
+  }[]
+): Record<string, { total: number; running: number }> {
+  const buckets: Record<string, { total: number; running: number }> = {}
+
+  for (const item of items) {
+    const key = (item.composeProject ?? '').trim()
+    const normalized = String(item.state ?? '').toLowerCase()
+    const running =
+      normalized === 'running' || normalized === 'paused' || normalized === 'restarting'
+
+    const bucket = buckets[key] ?? { total: 0, running: 0 }
+
+    buckets[key] = { total: bucket.total + 1, running: bucket.running + (running ? 1 : 0) }
+  }
+
+  // ⚠️ **按序数升序输出**：后端也是这个顺序，mock 必须一致，
+  // 否则同一个接口在 mock 与真实环境返回的 JSON 字段顺序都不同。
+  const sorted: Record<string, { total: number; running: number }> = {}
+
+  for (const key of Object.keys(buckets).sort()) {
+    sorted[key] = buckets[key]!
+  }
+
+  return sorted
+}
+
 /** 展示状态 → 语义色调 */
 export const CONTAINER_DISPLAY_TONE: Record<ContainerDisplayState, ContainerTone> = {
   healthy: 'ok',

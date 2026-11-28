@@ -5,6 +5,8 @@ import {
   CONTAINER_TONE_LABEL_KEY,
   containerDisplayState,
   containerTone,
+  countContainerFacets,
+  countContainerProjects,
   describePorts,
   formatBytes
 } from '../src/utils/container-status'
@@ -244,6 +246,87 @@ describe('describePorts', () => {
     ])
 
     expect(result.map((item) => item.text)).toEqual(['8080→80/tcp', '8080→8080/tcp'])
+  })
+})
+
+/**
+ * 分面计数与按项目计数（与后端 `ContainerService.CountFacets` 同口径）。
+ *
+ * 这两个函数的数字会直接显示在界面上的状态筛选条与组行摘要里，
+ * 而「数字对不上」这种缺陷只有真的渲染出来才看得见——
+ * 纯函数测试就是为它准备的。
+ */
+describe('countContainerFacets', () => {
+  const items = [
+    { state: 'running', exitCode: null },
+    { state: 'paused', exitCode: null },
+    { state: 'exited', exitCode: 0 },
+    { state: 'exited', exitCode: 143 },
+    { state: 'exited', exitCode: 137 }
+  ]
+
+  it('四档互斥且加起来等于全部', () => {
+    const counts = countContainerFacets(items)
+
+    expect(counts).toEqual({ all: 5, running: 2, stopped: 2, failed: 1 })
+    expect(counts.running + counts.stopped + counts.failed).toBe(counts.all)
+  })
+
+  it('退出码 143（docker stop 的 SIGTERM）不算失败', () => {
+    // 143 表示「被要求停下」，不是自己崩的。算成失败的话，
+    // 「失败」这一档会收进每一个正常停过的容器。
+    const counts = countContainerFacets([{ state: 'exited', exitCode: 143 }])
+
+    expect(counts.failed).toBe(0)
+    expect(counts.stopped).toBe(1)
+  })
+
+  it('退出码未知按「已停止」处理，不谎报失败', () => {
+    const counts = countContainerFacets([{ state: 'exited', exitCode: null }])
+
+    expect(counts.failed).toBe(0)
+    expect(counts.stopped).toBe(1)
+  })
+})
+
+describe('countContainerProjects', () => {
+  it('按项目分桶，没有项目标签的归到空串键', () => {
+    const result = countContainerProjects([
+      { state: 'running', composeProject: 'shop' },
+      { state: 'exited', exitCode: 0, composeProject: 'shop' },
+      { state: 'running', composeProject: 'blog' },
+      { state: 'running', composeProject: null }
+    ])
+
+    expect(result.shop).toEqual({ total: 2, running: 1 })
+    expect(result.blog).toEqual({ total: 1, running: 1 })
+    // 空串键 = 不属于任何 Compose 项目（界面显示「未分组」）
+    expect(result['']).toEqual({ total: 1, running: 1 })
+  })
+
+  it('各项目总数加起来等于全部（组摘要与顶部筛选条的数字必须对得上）', () => {
+    const items = [
+      { state: 'running', composeProject: 'shop' },
+      { state: 'exited', exitCode: 0, composeProject: 'shop' },
+      { state: 'running', composeProject: 'blog' },
+      { state: 'running', composeProject: null }
+    ]
+
+    const facets = countContainerFacets(items)
+    const projects = countContainerProjects(items)
+
+    expect(Object.values(projects).reduce((sum, item) => sum + item.total, 0)).toBe(facets.all)
+    expect(Object.values(projects).reduce((sum, item) => sum + item.running, 0)).toBe(facets.running)
+  })
+
+  it('键按序数升序（与后端的输出顺序一致）', () => {
+    const result = countContainerProjects([
+      { state: 'running', composeProject: 'shop' },
+      { state: 'running', composeProject: 'blog' },
+      { state: 'running', composeProject: null }
+    ])
+
+    expect(Object.keys(result)).toEqual(['', 'blog', 'shop'])
   })
 })
 
