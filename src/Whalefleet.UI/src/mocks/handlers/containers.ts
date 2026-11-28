@@ -460,7 +460,11 @@ export function containerHandlers(scenario: () => MockScenario) {
           }
         }
 
-        ordered = [...searched].sort((a, b) => {
+        // ⚠️ **排的是 `filtered` 而不是 `searched`**：后端 `ContainerService.ListAsync`
+        // 的顺序是「项目范围 → 搜索 → 状态 → 排序 → 分页」，
+        // 排的是**状态筛选之后**的集合。排 `searched` 会让状态筛选在排序时失效——
+        // 症状是「选了『失败』又点了表头排序，列表里又出现运行中的容器」。
+        ordered = [...filtered].sort((a, b) => {
           const result = pick(a).localeCompare(pick(b))
           if (result !== 0) return descending ? -result : result
           return a.id.localeCompare(b.id)

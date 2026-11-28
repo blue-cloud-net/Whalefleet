@@ -368,6 +368,29 @@ describe('容器端点', () => {
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
   })
 
+  /**
+   * 排序与状态筛选的**先后**（后端：项目范围 → 搜索 → 状态 → 排序 → 分页）。
+   *
+   * 排的是**筛选之后**的集合。若排的是筛选之前的，状态筛选会被排序吃掉——
+   * 症状是「选了『失败』又点了表头排序，列表里又冒出运行中的容器」，
+   * 而这种错只在「同时用了筛选和排序」时才出现，逐个功能走查根本发现不了。
+   */
+  it('排序不会让状态筛选失效', async () => {
+    const runningStates = ['running', 'paused', 'restarting']
+
+    const { json } = await post('/api/v1/hosts/local/containers/list', {
+      state: 'running',
+      sortBy: 'name',
+      sortDir: 'asc',
+      pageSize: 100
+    })
+
+    const items = (json.data as { items: { name: string; state: string }[] }).items
+
+    expect(items.length).toBeGreaterThan(0)
+    expect(items.every((item) => runningStates.includes(item.state))).toBe(true)
+  })
+
   it('容器排序后翻页不重不漏', async () => {
     const first = await post('/api/v1/hosts/local/containers/list', {
       sortBy: 'name',
