@@ -15,6 +15,7 @@ import type {
   ContainerState,
   ContainerSummary
 } from '@/types/api'
+import { countContainerFacets, isFailedContainer } from '@/utils/container-status'
 
 /**
  * 绑定地址的排序等级（与后端 `ContainerService.IpRank` 逐条对齐）。
@@ -365,33 +366,27 @@ export function containerHandlers(scenario: () => MockScenario) {
       let pageIndex = Math.max(Number(body.pageIndex ?? 0) || 0, 0)
       let pageSize = Math.min(Math.max(Number(body.pageSize ?? 20) || 20, 1), 100)
 
-      // ⚠️ `state` 优先于 `all`（与后端 ContainerService.ResolveStateFilter 同口径）：
-      // state = running → 只留运行类；state = stopped → 只留未运行类；all → 全留。
-      // `all: false` 是旧契约，等价 `state: running`。
+      // ⚠️ **顺序与后端 ContainerService 一致**：项目范围 → 搜索 → 状态。
+      //
+      // 状态筛选放在**最后**，因为分面计数要统计「项目 + 搜索」之后、状态之前的集合——
+      // 否则界面上的四个数字会随当前选中的那一档塌掉（点一下「运行中」，
+      // 另外三个数字全变成 0，筛选条就失去了对照的意义）。
       const state = String(body.state ?? '').trim().toLowerCase()
       const all = body.all !== false
 
       const runningStates = ['running', 'paused', 'restarting']
 
-      const visible = containersFor(scenario()).filter((item) => {
-        if (state === 'running') return runningStates.includes(item.state)
-        if (state === 'stopped') return !runningStates.includes(item.state)
-        if (state === 'all') return true
-
-        return all || item.state === 'running'
-      })
-
       // ⚠️ **按 compose 项目过滤**（与后端 ContainerService 同口径）：
       // 只留属于该项目的容器，并剔除一次性容器（`docker compose run` 产生的）。
       //
-      // 顺序与后端一致：项目过滤在**状态筛选之后、搜索之前**，
+      // 顺序与后端一致：项目过滤在**搜索之前**，
       // 而一次性容器的剔除在**分页之前**——否则 total 与实际命中数对不上。
       const project = String(body.project ?? '').trim()
 
       const scoped =
         project.length === 0
-          ? visible
-          : visible.filter(
+          ? containersFor(scenario())
+          : containersFor(scenario()).filter(
               (item) =>
                 MOCK_COMPOSE_PROJECT_BY_ID[item.id] === project &&
                 !MOCK_COMPOSE_ONE_OFF_IDS.has(item.id)
@@ -424,13 +419,29 @@ export function containerHandlers(scenario: () => MockScenario) {
                 item.id.toLowerCase().includes(search)
             )
 
+      // 分面计数：在状态筛选**之前**统计（与后端 CountFacets 同口径）。
+      const counts = countContainerFacets(searched)
+
+      // 状态筛选：四档**互斥**（全部 / 运行中 / 已停止 / 失败）。
+      // `all: false` 是旧契约，等价 `state: running`。
+      const filtered = searched.filter((item) => {
+        const running = runningStates.includes(item.state)
+
+        if (state === 'running') return running
+        if (state === 'stopped') return !running && !isFailedContainer(item.state, item.exitCode)
+        if (state === 'failed') return isFailedContainer(item.state, item.exitCode)
+        if (state === 'all') return true
+
+        return all || running
+      })
+
       // ⚠️ 排序必须在**分页之前**，否则 total 不变而每页内容错位——
       // 这正是后端 Sort() 的位置，前端排序之所以正确全靠这一点。
       // 规则与后端 ContainerService.Sort 逐条对齐（同值用 id 兜底、未知字段回落 created）。
       const sortBy = String(body.sortBy ?? '').trim()
       const descending = String(body.sortDir ?? '').trim().toLowerCase() !== 'asc'
 
-      let ordered = searched
+      let ordered = filtered
       if (sortBy.length > 0) {
         const pick = (item: ContainerSummary): string => {
           switch (sortBy) {
@@ -465,7 +476,9 @@ export function containerHandlers(scenario: () => MockScenario) {
           total: ordered.length,
           pageIndex,
           // 回显**夹紧后**的值：前端必须用它而不是请求里的值。
-          pageSize
+          pageSize,
+          // 分面计数：界面状态筛选条上那四个数字。
+          counts
         })
       )
     }),
@@ -1359,7 +1372,10 @@ function toSummary(item: CreatedContainer): ContainerSummary {
     state: detail.state.status,
     status: detail.state.running ? 'Up 0 seconds' : 'Created',
     ports,
-    // 与后端同口径：服务名从 compose 标签里取，没有就是 null
-    composeService: detail.config.labels['com.docker.compose.service'] ?? null
+    // 与后端同口径：服务名与项目名都从 compose 标签里取，没有就是 null
+    composeService: detail.config.labels['com.docker.compose.service'] ?? null,
+    composeProject: detail.config.labels['com.docker.compose.project'] ?? null,
+    // 新建的容器还没退出过 → 没有退出码
+    exitCode: null
   }
 }

@@ -3,6 +3,7 @@ import type {
   ContainerPort,
   ContainerSummary
 } from '@/types/api'
+import { parseExitCodeFromStatus } from '@/utils/container-status'
 
 /**
  * mock 用容器数据。
@@ -1050,6 +1051,13 @@ UP_MINUTES_BY_NAME[PAUSED.name] = 90
 function toSummary(detail: ContainerDetail): ContainerSummary {
   const seed = CONTAINER_SEEDS.find((item) => item.name === detail.name)
 
+  // 与后端一致：人类可读状态由守护进程给，mock 这里造一个近似值。
+  const status = seed
+    ? statusTextOf(seed, UP_MINUTES_BY_NAME[detail.name] ?? 0)
+    : detail.state.running
+      ? 'Up 2 hours'
+      : `Exited (${detail.state.exitCode}) 1 hour ago`
+
   return {
     effectivePermissions: detail.effectivePermissions,
     id: detail.id,
@@ -1059,14 +1067,14 @@ function toSummary(detail: ContainerDetail): ContainerSummary {
     command: detail.config.cmd.join(' '),
     created: detail.created,
     state: detail.state.status,
-    // 与后端一致：人类可读状态由守护进程给，mock 这里造一个近似值。
-    status: seed
-      ? statusTextOf(seed, UP_MINUTES_BY_NAME[detail.name] ?? 0)
-      : detail.state.running
-        ? 'Up 2 hours'
-        : `Exited (${detail.state.exitCode}) 1 hour ago`,
+    status,
     ports: PORTS_BY_NAME[detail.name] ?? [],
-    composeService: seed?.composeService ?? null
+    composeService: seed?.composeService ?? null,
+    // ⚠️ 项目名与退出码**都从标签 / 状态文本派生**，与后端同源：
+    // 后端的列表投影也是这么来的（`com.docker.compose.project` 标签 + 状态文本解析）。
+    // 手写第二份的话，mock 里的「按项目分组」与「失败」判定会和真实环境对不上。
+    composeProject: seed?.composeProject ?? null,
+    exitCode: parseExitCodeFromStatus(status)
   }
 }
 
@@ -1076,9 +1084,9 @@ export const MOCK_CONTAINERS_DEFAULT: ContainerSummary[] = MOCK_CONTAINER_DETAIL
 /**
  * 容器 → 它的 compose 项目名（按容器 ID 索引）。
  *
- * ⚠️ **列表项里没有这个字段**（后端的列表投影也不返回它——
- * 真实后端是在**守护进程侧**按标签过滤的，客户端根本不需要知道项目名）。
- * 但 mock 必须在**内存里**做同样的过滤，因此要有一份「容器属于哪个项目」的映射。
+ * ⚠️ **列表项里已经有这个字段了**（`composeProject`），但 mock 仍然要单独维护这张表：
+ * 列表接口的 `project` 过滤是在**内存里**做的（mock 没有守护进程可下推标签过滤），
+ * 而过滤要的是「项目名 → 容器集合」的索引。
  *
  * 没有它的话，mock 模式下编排详情页会显示全机容器——
  * 而真实环境下同一份 YAML 是能正常起容器的，
