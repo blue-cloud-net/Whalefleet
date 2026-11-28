@@ -8,6 +8,7 @@ import { requestCreateContainer, requestPullImage } from '@/composables/useActio
 import { shouldUseMock } from '@/mocks/switch'
 import AppBreadcrumb from '@/layouts/AppBreadcrumb.vue'
 import AppSidebar from '@/layouts/AppSidebar.vue'
+import AppStatusBar from '@/layouts/AppStatusBar.vue'
 import UserMenu from '@/layouts/UserMenu.vue'
 import CommandPalette from '@/components/common/CommandPalette.vue'
 import ShortcutHelpDialog from '@/components/common/ShortcutHelpDialog.vue'
@@ -309,7 +310,12 @@ function goOverview() {
       <AppSidebar v-model:drawer-open="drawerOpen" :collapsed="sidebarCollapsed" />
 
       <!-- ===== 内容区 ===== -->
-      <main class="flex-1 min-w-0 overflow-y-auto">
+      <!--
+        `lg:pb-[var(--statusbar-h)]`：底部状态栏是 fixed 定位，常驻视口底部，
+        内容区必须让出这 28px，否则最后一行表格永远压在状态栏底下看不见。
+        窄屏没有状态栏（`hidden lg:flex`），因此也不需要这段留白。
+      -->
+      <main class="flex-1 min-w-0 overflow-y-auto lg:pb-[var(--statusbar-h)]">
         <div class="app-page" :class="contentWidth">
           <RouterView v-slot="{ Component }">
             <Transition name="app-view" mode="out-in">
@@ -334,6 +340,15 @@ function goOverview() {
       :actions="paletteActions"
     />
     <ShortcutHelpDialog v-model="shortcutsVisible" :rows="shortcutRows" />
+
+    <!--
+      底部常驻状态栏（lg+）。
+
+      ⚠️ 它是根 flex 列的**最后一个子元素**：根列是 `min-h-screen flex flex-col`，
+      内容区 `flex-1 min-h-0` 会自动让出这 28px，**内容区自己滚、底栏不滚**——
+      底栏要是跟着内容一起滚走，它就只是一条普通页脚，不再是「状态栏」。
+    -->
+    <AppStatusBar />
   </div>
 </template>
 

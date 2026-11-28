@@ -2074,5 +2074,20 @@
       "1411": "更新策略不存在，可能已被删除",
       "1412": "这个标签已经有更新策略了"
     }
+  },
+  "sidebar": {
+    "hostCard": {
+      "running": "运行",
+      "cpu": "CPU",
+      "memoryLimit": "内存上限",
+      "cpuValue": "{count} 核",
+      "viewStatus": "查看状态"
+    }
+  },
+  "statusbar": {
+    "mock": "MOCK 数据",
+    "docker": "Docker",
+    "running": "运行",
+    "cpuValue": "{count} 核"
   }
 }

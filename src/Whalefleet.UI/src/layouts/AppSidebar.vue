@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import SidebarNav from '@/layouts/SidebarNav.vue'
+import HostStatusCard from '@/layouts/HostStatusCard.vue'
 
 /**
  * 侧边栏容器：桌面端固定侧栏 + 移动端抽屉。
@@ -34,19 +35,23 @@ const { t } = useI18n()
       ③ `self-start`——不写它的话，flex 的 `align-items: stretch` 会先把交叉轴尺寸
          拉满，显式高度在某些情况下被压掉。
 
-    ⚠️ **两处都引用 `--header-h` 令牌**：顶栏高度在 `main.css` 里只有一个来源，
+    ⚠️ **两处都引用令牌**：顶栏高度在 `main.css` 里只有一个来源，
     侧栏不再持有第二份拷贝（此前是「吸顶偏移 16」与「高度 100vh 减 4rem」两份写死的值）。
+    侧栏高度还要减掉底部状态栏（lg+ 常驻），这条算式写在 `--sidebar-h` 令牌里。
 
     ⚠️ 这里敢用 `100vh` 而不必提防移动端地址栏：本元素是 `hidden lg:flex`，
     只在小屏以上出现，而桌面浏览器的地址栏不会伸缩。
   -->
   <aside
-    class="hidden lg:flex flex-col shrink-0 self-start sticky top-[var(--header-h)] h-[calc(100vh-var(--header-h))] border-r border-line-subtle bg-surface-card transition-[width] duration-200 ease-out"
+    class="hidden lg:flex flex-col shrink-0 self-start sticky top-[var(--header-h)] h-[var(--sidebar-h)] border-r border-line-subtle bg-surface-card transition-[width] duration-200 ease-out"
     :class="collapsed ? 'w-16' : 'w-50'"
   >
     <nav class="flex-1 p-2 space-y-0.5 overflow-y-auto">
       <SidebarNav :collapsed="collapsed" variant="desktop" />
     </nav>
+
+    <!-- 主机状态卡：当前主机的运行数 / 核数 / 内存上限（全局作用域下不渲染） -->
+    <HostStatusCard />
 
     <!-- 折叠态底部的展开提示 -->
     <div v-if="collapsed" class="p-2 border-t border-line-subtle text-center">

@@ -2074,5 +2074,20 @@
       "1411": "Update policy not found; it may have been deleted",
       "1412": "This tag already has an update policy"
     }
+  },
+  "sidebar": {
+    "hostCard": {
+      "running": "Running",
+      "cpu": "CPU",
+      "memoryLimit": "Memory limit",
+      "cpuValue": "{count} cores",
+      "viewStatus": "View status"
+    }
+  },
+  "statusbar": {
+    "mock": "MOCK data",
+    "docker": "Docker",
+    "running": "Running",
+    "cpuValue": "{count} cores"
   }
 }
