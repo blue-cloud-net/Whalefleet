@@ -442,15 +442,16 @@
     "empty": {
       "filtered": "没有匹配的容器",
       "filteredHint": "试试换个关键字，或把状态筛选切回「全部」。",
-      "hint": "该主机上还没有任何容器。新建一个，或把筛选切回「仅运行中」。",
+      "hint": "该主机上还没有任何容器。新建一个，或把筛选切回「运行中」。",
       "title": "没有容器"
     },
     "filter": {
       "label": "Docker 标签（键或键=值）",
       "all": "全部",
+      "failed": "失败",
       "placeholder": "筛选状态",
-      "running": "仅运行中",
-      "stopped": "仅未运行"
+      "running": "运行中",
+      "stopped": "已停止"
     },
     "health": {
       "healthy": "健康",
@@ -579,6 +580,10 @@
       "noUnlimited": "无法在此取消内存 / CPU 限制：Docker 的热更新把 0 当作「未指定」，会返回成功但不会生效。取消限制需要重建容器。",
       "restartPolicy": "重启策略",
       "title": "更新容器配置"
+    },
+    "view": {
+      "group": "分组",
+      "list": "列表"
     }
   },
   "host": {

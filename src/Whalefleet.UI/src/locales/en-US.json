@@ -442,15 +442,16 @@
     "empty": {
       "filtered": "No matching containers",
       "filteredHint": "Try a different keyword, or set the status filter back to “All”.",
-      "hint": "This host has no containers yet. Create one, or switch the filter back to running only.",
+      "hint": "This host has no containers yet. Create one, or switch the filter back to “Running”.",
       "title": "No containers"
     },
     "filter": {
       "label": "Docker label (key or key=value)",
       "all": "All",
+      "failed": "Failed",
       "placeholder": "Filter by status",
-      "running": "Running only",
-      "stopped": "Not running only"
+      "running": "Running",
+      "stopped": "Stopped"
     },
     "health": {
       "healthy": "Healthy",
@@ -579,6 +580,10 @@
       "noUnlimited": "Limits cannot be cleared here: Docker treats 0 in an update as \"not specified\", so it returns success without applying anything. Removing a limit requires recreating the container.",
       "restartPolicy": "Restart policy",
       "title": "Update container settings"
+    },
+    "view": {
+      "group": "Grouped",
+      "list": "List"
     }
   },
   "host": {
