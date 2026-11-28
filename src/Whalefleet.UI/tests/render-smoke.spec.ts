@@ -173,7 +173,17 @@ vi.mock('../src/api/container', () => ({
   })),
   downloadContainerLogs: vi.fn(async () => ({ blob: new Blob(['x']), fileName: 'smoke.log' })),
   // 容器列表页（0.7.0 改造过模板）用得到这几个
-  listContainers: vi.fn(async () => ({ items: [], total: 0, pageIndex: 0, pageSize: 20 })),
+  //
+  // ⚠️ **`counts` 不能省**：页头的状态 chips 直接读它（`counts.all` 等）。
+  // 缺了这个字段 → `counts.value` 变成 undefined → chips 的 computed 抛错，
+  // 而症状是「渲染期一堆未捕获错误」，与真正的模板问题混在一起、极难分辨。
+  listContainers: vi.fn(async () => ({
+    items: [],
+    total: 0,
+    pageIndex: 0,
+    pageSize: 20,
+    counts: { all: 0, running: 0, stopped: 0, failed: 0, byProject: {} }
+  })),
   getContainerHealth: vi.fn(async () => ({ items: [] })),
   startContainer: vi.fn(),
   stopContainer: vi.fn(),
@@ -556,11 +566,15 @@ describe('容器列表页渲染冒烟（0.7.0 改过模板）', () => {
     // 而那个错**不是渲染期告警**——它被 catch 进错误态，整页变成「重试」按钮。
     // 只查 console 告警会漏掉它，必须查「表格在不在」。
     expect(wrapper.find('.el-table').exists(), '容器表格应已渲染（没进错误态）').toBe(true)
-    // 工具条上的搜索框与状态下拉必须在（模板改过最容易在这里炸）。
+    // 工具条上的搜索框必须在（模板改过最容易在这里炸）。
     // ⚠️ 搜索框的占位符**不是文本内容**（它在 placeholder 属性里），
     // 因此只能查元素而不是查文字。
     expect(wrapper.find('input[placeholder="搜索名称 / 镜像 / ID"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain('全部')
+    // **状态筛选在页头**（控制台改版：从工具条搬上来了）：四个 chip + 一个视图切换。
+    // ⚠️ chip 是 `aria-pressed` 的按钮，视图切换是 `role="radiogroup"`——
+    // 用角色查而不是用文案查，文案会改、角色是契约。
+    expect(wrapper.findAll('button[aria-pressed]').length, '四个状态 chip').toBe(4)
+    expect(wrapper.find('[role="radiogroup"]').exists(), '视图切换').toBe(true)
     // 批量按钮**常驻**：没勾选任何行时它们也在（只是禁用）
     expect(wrapper.find('[aria-label="启动"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="停止"]').exists()).toBe(true)
