@@ -42,6 +42,8 @@
 | D12 | 后端分面计数**追加按项目维度的统计**（`counts.byProject`），让组摘要跨页也真实 | 分页在服务端、分组在前端 → 一个 Compose 项目可能跨页断开。若组摘要只按当前页子行统计，「N of M running」会变成「1 of 1」这种看着正常、实则误导的数字。与分面计数同源（同一份内存集合、状态筛选之前），**零额外 Docker 调用** |
 | D13 | 组级三态复选框改用 **EP 原生树形选择**（`checkStrictly` 默认 false → 勾父行级联到子行，半选由 EP 维护） | 计划阶段 0 的 spike 提过「自定义列 + 页面自管 `Set<string>`」。改用 EP 原生后：折叠箭头、级联、半选、`reserve-selection` 跨轮询保持，全都是 EP 维护——自研那套要自己复刻这四件事，且必然与 EP 的选择状态漂移。**代价**：选择列**不能设 `selectable`**（设了组行复选框会变灰点不动） |
 | D14 | `ContainerListTable` 的**插槽必须只有一个根元素** | EP 的列组件会把插槽内容用「假行」再渲染一份到隐藏测量容器 `.hidden-columns`；插槽返回多个根（`v-if`/`v-else` 编译成 Fragment）时那份副本会一起被带进去，于是页面里多出一个空按钮、点击它发出的是空行。见 §5 阶段 4c 的 E1 |
+| D15 | **状态筛选从工具条搬到页头**（chips），工具条只留「行的」控件 | 计划 §4.2 / §3 的布局图明确画在页头右侧。工具条是**行的**操作区（搜索、批量、刷新、列设置）；把状态档位塞进去会让筛选离表格更远，而且两者混在一排里时工具条会被读成「筛选栏 + 操作栏」的一锅端。⚠️ 这与 `AGENTS.md` 既有约定（「工具条三组：筛选 = 搜索 → 状态下拉 → 命中计数」）不一致——**阶段 5 要同步改 AGENTS.md** |
+| D16 | 组级「停止整个项目」**复用既有端点** `POST /api/v1/hosts/{hostId}/composes/stop`，不新增 | 该端点早就存在（编排详情页与编排列表页都在用），语义正是「停掉全部服务、容器保留」。计划 §3 把它写成「要做」，但没说要新写端点——实际不需要。⚠️ 它停的是**整个项目**（跨页，与分页无关），因此确认文案必须与单容器版**分开写**，否则用户会以为只停了一个 |
 
 ---
 
@@ -55,7 +57,7 @@
 | 1b | 前端契约同步 + mock 复刻（types/api / api / utils / mocks） | ✅ 已完成 |
 | 2 | 密度改版（令牌级） | ✅ 已完成 |
 | 3 | 外壳（侧栏主机卡 + 底部状态栏 + 侧栏分组样式） | ✅ 已完成 |
-| 4 | 容器页 改版（chips + 视图切换 + Compose 分组 + 偏好 + mock） | 🔄 进行中（4a 契约 / 4b 底座 / 4c 表格分组模式已完成；4d 接线待做） |
+| 4 | 容器页 改版（chips + 视图切换 + Compose 分组 + 偏好 + mock） | ✅ **4a / 4b / 4c / 4d 全部完成**（待阶段 5 / 6 的文档与实机走查收尾） |
 | 5 | i18n 词条 + `ui-guidelines.md` + `AGENTS.md` | ⬜ 未开始 |
 | 6 | 全量校验与收尾 | ⬜ 未开始 |
 
@@ -281,6 +283,33 @@
 | E2 | 树形前缀（层级缩进 `span.el-table__indent` + 展开箭头 `button.el-table__expand-icon`）是**行内元素**，与单元格内容是**兄弟节点** | 单元格内容是块级容器时，块盒另起一行 → 「组行下面多了一行空白」，**且不报错** | 把名称列的 `.cell` 改成 **flex**（前缀 `flex: none`，内容 `flex: 1 1 auto; min-width: 0`），且**只作用于表体**（`.el-table__body-wrapper`）——表头那一格也是 `.cell` |
 | E3 | 复选框把变更绑在 input 的 **`change`** 事件上 | jsdom 里 `trigger('click')` 不产生 `change` → 「点了没反应」，看着像级联没实现 | 测试里用 **`setValue(true)`**；且 `is-indeterminate` 落在 **`.el-checkbox__input`** 上（不是 `.el-checkbox` label 上） |
 
+### 阶段 4d · `ContainersView` 接线（chips / 视图切换 / 分组渲染 / 组级动作）
+
+- **做了什么**：
+  - **状态 chips 上页头**：工具条上的「状态下拉」**移除**，改为页头右侧四个带计数的 chip。
+    下拉把「有哪几档、各有多少个」藏在一层折叠里——想看「失败有几个」得先点开才知道那个选项存在；
+    而这一页最重要的判断恰恰是「有多少个不正常的」。
+  - **视图切换也在页头**：分段控件（列表 / 分组）。
+  - **接线**：`counts` 由 `load()` / `poll()` 写入（轮询也换——容器状态变了，chips 上的数字不跟着变就成了假数字）；
+    `grouping` 由 `groupContainers(containers, viewMode, counts.byProject)` 派生；
+    表格接 `:containers="grouping.standalone"` / `:groups` / `:grouped`。
+  - **组级动作**（`group-actions` 插槽，与子行动作分开）：
+    - **停止整个项目** → 复用**既有**端点 `POST /api/v1/hosts/{hostId}/composes/stop`
+      （`useComposeTask` 轮询到终态；确认框文案独立于单容器版，并写明「容器会保留」）；
+    - **进入编排详情** → 路由 `host-compose-detail`（传**原始**项目名，不自己 encode）。
+  - **切视图要清空选择**：两种视图的行集合不同（组行的身份是「项目」，容器行是容器 id），
+    留下的选择会指向**看不见的行**，而批量动作是对着那些行发请求的。
+  - 词条：新增 `container.group.{action,stop}.*`；删除**已成孤儿**的 `container.filter.placeholder`
+    （状态下拉移除后没人用了）。
+- **顺带修掉一个 mock 的既有缺陷**：`render-smoke.spec.ts` 的 `listContainers` 桩**没复刻 `counts` 字段**。
+  页头 chips 直接读 `counts.all` → 桩缺这个字段就让 `counts.value` 变成 undefined →
+  chips 的 computed 抛错 → 渲染期冒出一堆**未捕获错误**，与真正的模板问题混在一起、极难分辨。
+  已补上完整的 `counts`（含 `byProject`）。
+- **新增测试**：`tests/containers-view.spec.ts`（4 条）——状态 chips 显示服务端计数 /
+  点 chip 按那一档重新请求 / 列表模式无组行而分组模式有 / 切视图清空选择。
+- **验证**：`vitest run` **842 绿 / 47 文件**（新增 4 条）；lint 退出码 0；
+  `vue-tsc` **40 错**，与基线**逐文件完全一致**（0 新增）。
+
 ---
 
 ## 6. 决策日志（被否决的方案 + 原因）
@@ -302,6 +331,8 @@
 | 2026-11-28 | 组级三态复选框 | 改用 **EP 原生树形选择**（D13） | 计划阶段 0 spike 的「自定义列 + 页面自管 Set」要自己复刻折叠、级联、半选、跨轮询保持四件事，且必然与 EP 的选择状态漂移；EP 原生全都有。代价是选择列不能设 `selectable` |
 | 2026-11-28 | 表格插槽的根节点数 | **只允许一个根元素**（D14） | EP 用「假行」把插槽再渲染一份去量列宽；多根（Fragment）时那份副本把内容一起带进去，页面上多出一个空按钮、点击发出空行。见 §5 阶段 4c E1 |
 | 2026-11-28 | 名称列的树形前缀与内容同格 | 单元格 `.cell` 改 **flex**（只在表体） | 前缀是行内元素，块级内容会让箭头独占一行且不报错；flex 让两者并排，且内容项能收缩 → 省略号位置正确。表头那格也是 `.cell`，必须用 `.el-table__body-wrapper` 限定作用域 |
+| 2026-11-28 | 状态筛选的位置 | 从工具条搬到**页头**（D15） | 计划布局图明确画在页头；工具条是「行的」操作区，状态档位属于「我在看哪一类」。⚠️ 与 AGENTS.md 既有约定冲突，阶段 5 同步改 |
+| 2026-11-28 | 组级「停止项目」 | 复用既有 `composes/stop` 端点（D16） | 端点已存在且语义正确（停全部服务、容器保留）；新写端点只会多一处契约 |
 
 ---
 
@@ -323,15 +354,15 @@
 
 | # | 验收项 | 状态 |
 |---|---|---|
-| 1 | 容器页页头右侧 4 个带计数的状态 chip；点击「运行中」后行数 == chip 数字 | ⬜ |
-| 2 | 「全部」= 运行中 + 已停止 + 失败（互斥可加），后端单测钉住 | ✅（后端单测已钉住；界面待阶段 4） |
-| 3 | 视图切换可切换且跨刷新记住；非法偏好回落默认 | ⬜ |
-| 4 | 分组视图：组可折叠、组摘要、组级三态复选框、组级「停止项目」带独立文案确认 | 🔄 **表格侧机制已完成**（阶段 4c：折叠箭头 + 跨页摘要 + EP 原生三态 + `group-actions` 插槽）；组级「停止项目」待阶段 4d 接线 |
+| 1 | 容器页页头右侧 4 个带计数的状态 chip；点击「运行中」后行数 == chip 数字 | ✅（阶段 4d 接线 + 守卫用例：chips 显示**服务端**计数、点 chip 按那一档重新请求） |
+| 2 | 「全部」= 运行中 + 已停止 + 失败（互斥可加），后端单测钉住 | ✅（后端单测已钉住；界面 chips 已接上阶段 4d） |
+| 3 | 视图切换可切换且跨刷新记住；非法偏好回落默认 | ✅（阶段 4b 偏好 + 阶段 4d 接线；守卫用例覆盖「切视图清空选择」） |
+| 4 | 分组视图：组可折叠、组摘要、组级三态复选框、组级「停止项目」带独立文案确认 | ✅（阶段 4c 表格机制 + 阶段 4d 组级动作；「停止项目」复用既有 `composes/stop`，确认文案独立） |
 | 5 | 独立容器在分组视图下不被吞掉，仍可进详情 | ✅（阶段 4c 有守卫用例：平铺置顶 + 名称仍是详情入口） |
 | 6 | 侧栏主机卡：名称 / 状态 / 运行 N·共 M / 核数 / 内存上限；无主机上下文时隐藏；离线显示「—」 | ✅（阶段 3，实机截图 `shell-host-scope.png` / `shell-global-scope.png`） |
 | 7 | 底部状态栏 lg+ 常驻，显示主机 Docker 版本与运行数；窄屏不显示、无横向滚动 | ✅（阶段 3，同上） |
 | 8 | 密度提升一档后亮/暗 × 三主题无破版，`pnpm build` 产物验证通过 | ✅（阶段 2：`vite build` 成功 + 产物 CSS 确认三个布局类均生成 + 实机截图） |
-| 9 | 中英词条齐全、`i18n.spec.ts` 全绿、`render-smoke.spec.ts` 无模板告警 | 🔄 阶段 3 已加 `sidebar.hostCard.*` / `statusbar.*`；阶段 4b/4c 已加 `container.filter.failed` / `container.view.*` / `container.group.*`；容器页其余词条待阶段 4d |
+| 9 | 中英词条齐全、`i18n.spec.ts` 全绿、`render-smoke.spec.ts` 无模板告警 | ✅（阶段 3 / 4b / 4c / 4d 的词条已补齐；`i18n.spec.ts` 与 `render-smoke.spec.ts` 全绿） |
 | 10 | `dotnet build -t:Rebuild` 零警告 + `dotnet test` 全绿；新字段有集成断言 | 🔄 Rebuild **0 错**、警告全是既存项；UnitTests **743 绿**；**集成测试未运行**（L5） |
 | 11 | 窄屏 390px 自查：工具条仍是「筛选首行、动作次行」 | ⬜ |
 | 12 | 全部改动只在 `.worktrees/feat-console-redesign` + `feat/console-redesign`；主仓库 `dev` 干净 | ✅（主仓库全程未改） |
@@ -356,7 +387,10 @@
 | B4-5 | 容器列表响应契约进 api-spec（补齐阶段 1 遗漏的字段）+ 进度记录 | `docs/api-spec.md`、`docs/console-redesign-progress.md` | `e8951bb` |
 | B4-6 | 前端底座：分组纯函数 + 视图偏好 + 纯函数单测 | `src/Whalefleet.UI/src/utils/container-grouping.ts`、`src/Whalefleet.UI/src/stores/preferences.ts`、`src/Whalefleet.UI/tests/*` | `e515448` |
 | B4-7 | 状态筛选 chips 与视图切换组件 + 词条 | `src/Whalefleet.UI/src/components/common/{StatusFilterChips,ViewModeSwitch}.vue`、`src/Whalefleet.UI/src/locales/**` | `06ec28e` |
-| B4-8 | `ContainerListTable` 分组模式（组行 / 三态复选框 / 组级动作）+ 样式与词条 + 守卫用例 | `src/Whalefleet.UI/src/components/business/ContainerListTable.vue`、`src/Whalefleet.UI/src/styles/main.css`、`src/Whalefleet.UI/src/locales/**`、`src/Whalefleet.UI/tests/container-list-table.spec.ts` | 本提交 |
+| B4-8 | `ContainerListTable` 分组模式（组行 / 三态复选框 / 组级动作）+ 样式与词条 + 守卫用例 | `src/Whalefleet.UI/src/components/business/ContainerListTable.vue`、`src/Whalefleet.UI/src/styles/main.css`、`src/Whalefleet.UI/src/locales/**`、`src/Whalefleet.UI/tests/container-list-table.spec.ts` | `5669478` |
+| B4-9 | 进度文档：补记阶段 4b / 4c / 4c 的 EP 三个坑与 D13–D16 | `docs/console-redesign-progress.md` | `0db7fc4` |
+| B4-10 | `ContainersView` 接线：状态 chips 上页头 + 视图切换 + 分组渲染 + 组级动作 | `src/Whalefleet.UI/src/views/ContainersView.vue`、`src/Whalefleet.UI/src/locales/**` | 本提交 |
+| B4-11 | 接线守卫用例 + 修 `render-smoke` 的 `listContainers` 桩（缺 `counts`） | `src/Whalefleet.UI/tests/containers-view.spec.ts`、`src/Whalefleet.UI/tests/render-smoke.spec.ts` | 本提交 |
 
 **批次 B1 的验证结果**（提交前实测）：
 
@@ -371,13 +405,13 @@
 > ⚠️ **集成测试未运行**：本机（Windows）无 `docker` 命令，集成测试需要真实 Docker socket（见 §7 L5）。
 > 集成测试项目**编译通过**，新增断言已写入 `ContainerEndpointsTests.cs`，待在有 Docker 的环境里跑。
 
-**当前状态（阶段 4c 提交前实测）**：
+**当前状态（阶段 4d 提交前实测）**：
 
 | 检查 | 结果 |
 |---|---|
 | `dotnet build -c Release --nologo -t:Rebuild` | **0 错 / 40 个警告**，全部是既存 CA1014 / CA1307 / CA2208 / CA2026 / CA1861，**无一条来自本次改动的文件** |
-| `dotnet test`（UnitTests） | **743 条全过**（阶段 4a 新增 4 条；4b / 4c 是纯前端，Backend 无改动） |
-| `vitest run` | **838 条全过 / 46 个文件**（4a 新增 7 条 + 4b 新增 15 条 + 4c 新增 9 条） |
+| `dotnet test`（UnitTests） | **743 条全过**（阶段 4a 新增 4 条；4b / 4c / 4d 是纯前端，Backend 无改动） |
+| `vitest run` | **842 条全过 / 47 个文件**（4a 新增 7 条 + 4b 新增 15 条 + 4c 新增 9 条 + 4d 新增 4 条） |
 | `eslint . --max-warnings 0` | 退出码 0 |
 | `vue-tsc -p tsconfig.app.json --noEmit` | **40 错**，与基线**逐文件计数完全一致**（无新增） |
 
