@@ -102,7 +102,42 @@ public sealed record ContainerListResult(
 /// <c>Total</c> 是<b>当前状态筛选之后</b>的命中数（分页要用它），
 /// <c>Counts.All</c> 是状态筛选<b>之前</b>的总数。两者在「全部」档下相等，在其它档下不同。</para>
 /// </remarks>
-public sealed record ContainerListCounts(int All, int Running, int Stopped, int Failed);
+public sealed record ContainerListCounts(int All, int Running, int Stopped, int Failed)
+{
+    /// <summary>
+    /// 按 Compose 项目统计的容器数量：<b>项目名 → 该项目的计数</b>。
+    /// </summary>
+    /// <remarks>
+    /// <para><b>为什么要有它</b>：分组视图里每个 Compose 项目有一行摘要
+    /// （「3 个容器，2 个在跑」），而<b>分页在服务端、分组在前端</b>——
+    /// 一个项目的容器可能跨页断开，只按当前页子行统计会得到「1 of 1」这种
+    /// <b>看着正常、实则误导</b>的数字（用户会以为这个项目只有 1 个容器）。
+    /// 按项目在服务端统计一次就能给出跨页真实的摘要，
+    /// 而且它与分面计数<b>同源</b>（同一份内存集合、状态筛选之前），<b>零额外守护进程调用</b>。</para>
+    /// <para><b>口径与四档计数完全一致</b>：统计的是「项目范围 + 搜索」命中集合，
+    /// <b>在状态筛选之前</b>——因此选中「仅运行中」时，组摘要仍显示该项目
+    /// 的真实总数，而不是当前这一档的数量。</para>
+    /// <para><b>空串键 = 不属于任何 Compose 项目</b>：手工 <c>docker run</c> 起的容器
+    /// 没有 <c>com.docker.compose.project</c> 标签，界面把它们归到「未分组」一组。
+    /// 用空串而不是不收录，是为了这个组的摘要也保持跨页真实。</para>
+    /// <para><b>键按序数升序输出</b>：字典本身无序，但接口输出要稳定——
+    /// 否则同一个主机两次刷新返回的项目顺序不同，快照测试与前端 diff 都会莫名失败。</para>
+    /// </remarks>
+    public IReadOnlyDictionary<string, ContainerProjectCount> ByProject { get; init; } =
+        new Dictionary<string, ContainerProjectCount>();
+}
+
+/// <summary>
+/// 单个 Compose 项目的容器计数。
+/// </summary>
+/// <param name="Total">该项目的容器总数（状态筛选之前）。</param>
+/// <param name="Running">其中属于「运行类」的容器数（运行中 / 已暂停 / 重启中）。</param>
+/// <remarks>
+/// <b>为什么只给这两档</b>：组摘要要回答的是「这个项目整体健不健康」，
+/// 一个「N 个在跑」就够回答；再给「已停止 / 失败」两档会让摘要挤成四个数字，
+/// 而失败那一档在组行上并没有配套的可执行动作（没有「只清失败」的批量操作）。
+/// </remarks>
+public sealed record ContainerProjectCount(int Total, int Running);
 
 /// <summary>
 /// 容器详情（inspect 的<b>精选</b>投影）。

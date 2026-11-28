@@ -50,6 +50,25 @@ public class ContainerListFacetTests
           "Created":1735689600,"State":"exited","Status":"Exited (137) 2 hours ago","Ports":[]}]
         """;
 
+    /// <summary>
+    /// 四个带项目标签的容器：<c>shop</c> 两个（一个运行、一个正常退出）、
+    /// <c>blog</c> 一个（运行）、以及一个<b>没有项目标签</b>的独立容器。
+    /// </summary>
+    /// <returns>列表响应 JSON。</returns>
+    private const string ComposedContainers = """
+        [{"Id":"b1","Names":["/shop-api-1"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
+          "Created":1735689600,"State":"running","Status":"Up 3 hours","Ports":[],
+          "Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"api"}},
+         {"Id":"b2","Names":["/shop-web-1"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
+          "Created":1735689600,"State":"exited","Status":"Exited (0) 3 minutes ago","Ports":[],
+          "Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"web"}},
+         {"Id":"b3","Names":["/blog-1"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
+          "Created":1735689600,"State":"running","Status":"Up 5 minutes","Ports":[],
+          "Labels":{"com.docker.compose.project":"blog","com.docker.compose.service":"db"}},
+         {"Id":"b4","Names":["/standalone"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
+          "Created":1735689600,"State":"running","Status":"Up 1 hour","Ports":[]}]
+        """;
+
     [Fact]
     public async Task 分面计数_四档互斥且加起来等于全部()
     {
@@ -155,5 +174,74 @@ public class ContainerListFacetTests
         var standalone = result.Items.Single(c => c.Id == "c2");
         standalone.ComposeProject.Should().BeNull();
         standalone.ExitCode.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task 按项目计数_按compose项目分桶且无标签归到未分组()
+    {
+        await using var daemon = new FakeDockerDaemon(ComposedContainers);
+        var service = ServiceFor(daemon);
+
+        var result = await service.ListAsync("h", new ListContainersRequest { All = true });
+
+        result.Counts.ByProject.Should().HaveCount(3);
+
+        result.Counts.ByProject["shop"].Total.Should().Be(2);
+        result.Counts.ByProject["shop"].Running.Should().Be(1);
+
+        result.Counts.ByProject["blog"].Total.Should().Be(1);
+        result.Counts.ByProject["blog"].Running.Should().Be(1);
+
+        // 不属于任何 Compose 项目的容器归到空串键（界面显示「未分组」）
+        result.Counts.ByProject[string.Empty].Total.Should().Be(1);
+        result.Counts.ByProject[string.Empty].Running.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task 按项目计数_各项目总数加起来等于全部()
+    {
+        await using var daemon = new FakeDockerDaemon(ComposedContainers);
+        var service = ServiceFor(daemon);
+
+        var result = await service.ListAsync("h", new ListContainersRequest { All = true });
+
+        // 组摘要是「这个项目整体」的读数：各组总数必须与四档计数的「全部」对得上，
+        // 否则界面上的组行数字与顶部筛选条的数字会互相矛盾。
+        result.Counts.ByProject.Values.Sum(count => count.Total)
+            .Should().Be(result.Counts.All);
+
+        result.Counts.ByProject.Values.Sum(count => count.Running)
+            .Should().Be(result.Counts.Running);
+    }
+
+    [Fact]
+    public async Task 按项目计数_不受当前状态筛选影响()
+    {
+        // ⚠️ 这是「跨页真实」的前提：组摘要统计的是**筛选之前**的集合，
+        // 否则用户点一下「运行中」，所有项目的总数都缩成运行中那部分——
+        // 组行上的数字会随筛选档跳变，看起来像「容器被删了」。
+        await using var daemon = new FakeDockerDaemon(ComposedContainers);
+        var service = ServiceFor(daemon);
+
+        var result = await service.ListAsync(
+            "h", new ListContainersRequest { State = ContainerStateFilter.Running });
+
+        // 夹具里运行类的是 b1 / b3 / b4 三个（b2 已正常退出）
+        result.Items.Should().HaveCount(3);
+        result.Counts.ByProject["shop"].Total.Should().Be(2);
+        result.Counts.ByProject["shop"].Running.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task 按项目计数_按搜索关键字收敛()
+    {
+        await using var daemon = new FakeDockerDaemon(ComposedContainers);
+        var service = ServiceFor(daemon);
+
+        var result = await service.ListAsync(
+            "h", new ListContainersRequest { All = true, Search = "shop" });
+
+        result.Counts.ByProject.Should().HaveCount(1);
+        result.Counts.ByProject["shop"].Total.Should().Be(2);
     }
 }

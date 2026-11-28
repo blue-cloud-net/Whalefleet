@@ -461,14 +461,14 @@ public sealed partial class ContainerService
     }
 
     /// <summary>
-    /// 统计四个状态桶的数量（界面上那四个筛选项旁边的数字）。
+    /// 统计四个状态桶的数量（界面上那四个筛选项旁边的数字）与按项目的分组计数。
     /// </summary>
     /// <param name="containers">**状态筛选之前**的容器集合（已按项目范围与关键字收敛）。</param>
-    /// <returns>分面计数。</returns>
+    /// <returns>分面计数（含按项目维度）。</returns>
     /// <remarks>
-    /// ⚠️ **必须在状态筛选之前统计**：计数要同时给出四个桶，
+    /// <para>⚠️ **必须在状态筛选之前统计**：计数要同时给出四个桶，
     /// 而状态筛选只保留其中一档。若在筛选之后统计，另外三档永远是 0，
-    /// 筛选条就失去了对照意义。
+    /// 筛选条就失去了对照意义。</para>
     /// <br/>
     /// 四档互斥：运行中 / 已停止（未运行且非失败）/ 失败（未运行且退出码非零），
     /// 因此「已停止」用减法得出——它必须等于「全部 − 运行中 − 失败」。
@@ -477,24 +477,42 @@ public sealed partial class ContainerService
     {
         var running = 0;
         var failed = 0;
+        var projects = new Dictionary<string, (int Total, int Running)>(StringComparer.Ordinal);
 
         foreach (var container in containers)
         {
-            if (ContainerStatus.IsRunning(container.State))
+            var isRunning = ContainerStatus.IsRunning(container.State);
+
+            if (isRunning)
             {
                 running++;
-                continue;
             }
-
-            if (ContainerStatus.IsFailed(container.State, ContainerStatus.ParseExitCode(container.Status)))
+            else if (ContainerStatus.IsFailed(container.State, ContainerStatus.ParseExitCode(container.Status)))
             {
                 failed++;
             }
+
+            // ⚠️ **按项目统计与四档计数共用同一遍循环、同一份集合**：
+            // 两者口径必须完全一致（都在状态筛选之前），分成两遍统计迟早会漂。
+            // 不属于任何 Compose 项目的容器归到空串键（界面显示「未分组」）。
+            var project = MapComposeProject(container) ?? string.Empty;
+            projects.TryGetValue(project, out var projectCounts);
+            projects[project] = (projectCounts.Total + 1, projectCounts.Running + (isRunning ? 1 : 0));
         }
 
         var all = containers.Count;
 
-        return new ContainerListCounts(all, running, all - running - failed, failed);
+        return new ContainerListCounts(all, running, all - running - failed, failed)
+        {
+            // 按序数升序输出：字典本身无序，但接口输出必须稳定
+            // （否则同一个主机两次刷新的项目顺序不同，快照测试与前端 diff 都会莫名失败）。
+            ByProject = projects
+                .OrderBy(entry => entry.Key, StringComparer.Ordinal)
+                .ToDictionary(
+                    entry => entry.Key,
+                    entry => new ContainerProjectCount(entry.Value.Total, entry.Value.Running),
+                    StringComparer.Ordinal),
+        };
     }
 
     /// <summary>

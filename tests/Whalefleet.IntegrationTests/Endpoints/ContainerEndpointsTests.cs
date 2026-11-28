@@ -337,6 +337,45 @@ public class ContainerEndpointsTests : IAsyncLifetime
         (list.Counts.Running + list.Counts.Stopped + list.Counts.Failed).Should().Be(list.Counts.All);
     }
 
+    [DockerFact]
+    public async Task 列表_按项目计数_各项目总数加起来等于全部()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/containers/list",
+            new { all = true, pageSize = 100 });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var list = await ReadDataAsync<ListWithCountsPayload>(response);
+
+        list.Counts.ByProject.Should().NotBeNull("列表接口必须给出按项目维度的计数");
+
+        // 组摘要与顶部筛选条是同一批数字的两种切法，加不到一起会被读成「界面算错了」
+        list.Counts.ByProject!.Values.Sum(count => count.Total).Should().Be(list.Counts.All);
+        list.Counts.ByProject.Values.Sum(count => count.Running).Should().Be(list.Counts.Running);
+    }
+
+    [DockerFact]
+    public async Task 列表_按项目计数_不受状态筛选影响()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/containers/list",
+            new { all = true, state = "running", pageSize = 100 });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var list = await ReadDataAsync<ListWithCountsPayload>(response);
+
+        // 组摘要回答的是「这个项目整体」，因此它的总数不能随状态筛选档跳变——
+        // 否则用户点一下「运行中」，所有项目的容器数都缩成运行中那部分。
+        list.Counts.ByProject.Should().NotBeNull();
+        list.Counts.ByProject!.Values.Sum(count => count.Total).Should().Be(list.Counts.All);
+    }
+
     [DockerImageFact]
     public async Task 列表_状态筛选_失败只返回非零退出的容器()
     {
@@ -864,7 +903,20 @@ public class ContainerEndpointsTests : IAsyncLifetime
     /// <summary>
     /// 四个状态桶的计数。
     /// </summary>
-    private sealed record CountsPayload(int All, int Running, int Stopped, int Failed);
+    /// <param name="ByProject">
+    /// 按 Compose 项目统计的计数；键为项目名（空串 = 不属于任何 Compose 项目）。
+    /// </param>
+    private sealed record CountsPayload(
+        int All,
+        int Running,
+        int Stopped,
+        int Failed,
+        Dictionary<string, ProjectCountsPayload>? ByProject);
+
+    /// <summary>
+    /// 单个 Compose 项目的容器计数。
+    /// </summary>
+    private sealed record ProjectCountsPayload(int Total, int Running);
 
     /// <summary>
     /// 带端口的容器列表投影（用于断言端口顺序）。
