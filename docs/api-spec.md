@@ -1106,7 +1106,7 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 | 操作 | 路径 | 阶段 | 说明 |
 |------|------|------|------|
 | **创建容器** | `POST /api/v1/hosts/{hostId}/containers/create` | 0.0.9 | Body: `{ image, name?, cmd?, entrypoint?, env?, labels?, ports?, volumes?, restartPolicy?, autoRemove?, network?, hostname?, workingDir?, tty?, stdinOpen? }`（**精选子集**，非全部 `CreateContainerParameters` 字段，理由见下文）。**0.3.0** 新增高级参数 `user?`、`capAdd?`、`capDrop?`、`healthCheck?`、`devices?`、`sysctls?`、`ulimits?`、`logDriver?`、`memoryLimitBytes?`、`nanoCpus?`（见下） |
-| 获取列表 | `POST /api/v1/hosts/{hostId}/containers/list` | 0.0.9 / **0.10.0** | Body: `{ all?, state?, search?, label?, project?, pageIndex?, pageSize?, unpaged?, sortBy?, sortDir? }`；分页在服务端**内存**完成（Docker 无分页参数），`pageSize` 上限 100；`state` / `search` / `project` 见下方说明。**0.10.0** 响应项新增 `composeService`（所属 Compose 服务名，非 Compose 容器为 `null`） |
+| 获取列表 | `POST /api/v1/hosts/{hostId}/containers/list` | 0.0.9 / **0.10.0** / **0.16.0** | Body: `{ all?, state?, search?, label?, project?, pageIndex?, pageSize?, unpaged?, sortBy?, sortDir? }`；分页在服务端**内存**完成（Docker 无分页参数），`pageSize` 上限 100；`state` / `search` / `label` / `project` 见下方说明。**0.10.0** 响应项新增 `composeService`（所属 Compose 服务名，非 Compose 容器为 `null`）。**0.16.0** 响应项新增 `composeProject`（所属 Compose 项目名）与 `exitCode`；响应新增 `counts`（分面计数，含 `byProject`）；`state` 新增 `failed` 档 |
 | 启动 | `POST /api/v1/hosts/{hostId}/containers/start` | 0.0.9 | Body: `{ containerId }` |
 | 停止 | `POST /api/v1/hosts/{hostId}/containers/stop` | 0.0.9 | Body: `{ containerId, waitSeconds? }`；`waitSeconds` 取值 0–300（默认 10，与 Docker 一致） |
 | 重启 | `POST /api/v1/hosts/{hostId}/containers/restart` | 0.0.9 | Body: `{ containerId }` |
@@ -1283,7 +1283,7 @@ Docker 的创建接口只有一个，差别只在界面上，因此不是两套�
   "items": [
     {
       "id": "3f2c…",                    // 完整容器 ID
-      "name": "nginx",                  // 已去掉 Docker 内部的前导斜杠（/nginx → nginx）
+      "name": "shop-web-1",              // 名称去掉 Docker 内部的前导斜杠
       "image": "nginx:latest",          // 镜像名；无名字时退化为容器短 ID
       "imageId": "sha256:…",
       "command": "nginx -g 'daemon off;'",
@@ -1291,16 +1291,45 @@ Docker 的创建接口只有一个，差别只在界面上，因此不是两套�
       "state": "running",               // Docker 原始状态文本
       "status": "Up 3 hours",
       "ports": [{ "privatePort": 80, "publicPort": 8080, "type": "tcp", "ip": "0.0.0.0" }],
-      "composeService": "api"            // 0.10.0：所属 Compose 服务名；非 Compose 容器为 null
+      "composeService": "api",          // 0.10.0：所属 Compose 服务名；非 Compose 容器为 null
+      "composeProject": "shop",         // 0.16.0：所属 Compose 项目名；非 Compose 容器为 null
+      "exitCode": null                  // 0.16.0：已退出容器的退出码；运行中 / 从未启动为 null
     }
   ],
-  "total": 7,        // 分页前的总数
+  "total": 1,        // 状态筛选后、分页前的总数
   "pageIndex": 0,    // 服务端实际使用的页码
-  "pageSize": 20      // 服务端实际使用的每页条数（夹紧后）
+  "pageSize": 20,    // 服务端实际使用的每页条数（夹紧后）
+  "counts": {        // 0.16.0：分面计数（界面状态筛选条与分组视图的组摘要靠它）
+    "all": 3, "running": 1, "stopped": 1, "failed": 1,
+    "byProject": {                   // 项目名 → 该项目的计数；键按序数升序
+      "shop": { "total": 3, "running": 1 }
+    }
+  }
 }
 ```
 
 > **`label`（容器标签，0.16.0）** 支持 `key` 或 `key=value`，区分大小写，在分页前按 Docker 标签筛选。
+
+> **`counts`（分面计数，0.16.0）**
+>
+> 运行中、已停止和失败三档互斥，三者之和为 `all`。
+>
+> ⚠️ **口径是「用户有权查看且符合项目、标签与搜索条件的容器」，不是「当前筛选结果」**：它在**状态筛选之前**统计，
+> 因此无论当前选中哪一档，其余三档的数字都还在（否则点一下「运行中」，
+> 另外三个数字全变成 0，筛选条就失去了对照的意义）。
+> `counts.all` 与 `total` 的区别：`total` 是状态筛选**之后**的命中数（分页要用它）。
+>
+> **`byProject`（按项目计数，0.16.0）**：分组视图里每个 Compose 项目有一行摘要，
+> 而**分页在服务端、分组在前端**——一个项目的容器可能跨页断开，
+> 只按当前页子行统计会得到「1 of 1」这种**看着正常、实则误导**的数字。
+> 它与状态计数同源（同一份内存集合、状态筛选之前），**零额外守护进程调用**。空串键表示独立容器。
+>
+> **`exitCode` 与「失败」的口径**：列表接口没有结构化退出码，
+> 它由服务端从 `status` 文本解析（`Exited (137) …` / `Dead (137) …`）。
+> ⚠️ **失败 = 已停止且退出码 ∉ {0, 143}**：0 是干净退出；
+> **143 是 `docker stop` 发的 SIGTERM（128 + 15）**，表示「被要求停下」而非自己崩——
+> 把 143 算成失败会让「失败」这一档收进每一个正常停过的容器。
+> 退出码解析不出来（`null`）按「已停止」处理：**宁可漏报失败，也不谎报失败**。
 
 > **`search`（关键字搜索，0.7.0）**
 >
@@ -1318,7 +1347,10 @@ Docker 的创建接口只有一个，差别只在界面上，因此不是两套�
 > |---|---|
 > | `all` | 全部容器（默认） |
 > | `running` | 仅运行类：`running` / `paused` / `restarting`（与 `docker ps` 一致） |
-> | `stopped` | 仅未运行类：`exited` / `dead` / `created`（**从未启动**也算） |
+> | `stopped` | 仅未运行类：`exited` / `dead` / `created`（**从未启动**也算），**不含失败容器** |
+> | `failed` | 仅失败容器：已停止且退出码 ∉ {0, 143}（0.16.0） |
+>
+> `stopped` 与 `failed` 分开统计，见上方 `counts`。
 >
 > 未知取值按 `all` 处理（不报错，与 `sortBy` 同策略）。
 > `state` **优先于** `all`：`all` 是旧契约（布尔开关表达不了「仅未运行」），

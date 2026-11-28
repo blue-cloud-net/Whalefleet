@@ -51,9 +51,9 @@
 | 0 | 技术预研：el-table 能不能做出 树形组行（6 条判据） | ✅ 已完成（结论：方案 A） |
 | 1 | 后端契约：`composeProject` / `exitCode` / 分面计数 / `state=failed` | ✅ 已完成 |
 | 1b | 前端契约同步 + mock 复刻（types/api / api / utils / mocks） | ✅ 已完成 |
-| 2 | 密度改版（令牌级） | ⬜ 未开始 |
-| 3 | 外壳（侧栏主机卡 + 底部状态栏 + 侧栏分组样式） | ⬜ 未开始 |
-| 4 | 容器页 改版（chips + 视图切换 + Compose 分组 + 偏好 + mock） | ⬜ 未开始 |
+| 2 | 密度改版（令牌级） | ✅ 已完成 |
+| 3 | 外壳（侧栏主机卡 + 底部状态栏 + 侧栏分组样式） | ✅ 已完成 |
+| 4 | 容器页 改版（chips + 视图切换 + Compose 分组 + 偏好 + mock） | 🔄 进行中（4a 契约已完成，见下） |
 | 5 | i18n 词条 + `ui-guidelines.md` + `AGENTS.md` | ⬜ 未开始 |
 | 6 | 全量校验与收尾 | ⬜ 未开始 |
 
@@ -183,6 +183,56 @@
 - **验证**：`vue-tsc` 仍为 **40 个错误**，与基线**逐文件一致** → 契约改动未引入新类型错误；
   `vitest run` **807 条全绿**（含 mock 契约测试）。
 
+### 阶段 2 · 密度改版（令牌级）
+
+- **做了什么**：
+  - `styles/main.css`：`--spacing-page` space-8→6、`--spacing-panel` 5→4、`--control-height` 2.25rem→2rem、
+    `--table-cell-padding` 3→2、`--header-h` 4rem→3.5rem；
+    EP 表格覆盖 `.el-table .cell{padding:0 8px}` 与 `.el-table .el-table__cell{padding-block:var(--table-cell-padding)}`；
+    对话框与 kv 表留白收窄。
+  - **顶栏高度三处硬编码改为令牌**：`AppLayout.vue` 用 `h-[var(--header-h)]`、`AppSidebar.vue` 用
+    `top-[var(--header-h)]` + `h-[var(--sidebar-h)]`；新增 `--statusbar-h` / `--sidebar-h`
+    （侧栏高度算式放令牌里：UnoCSS 多 `var()` 任意值容易生成失败）。
+  - `uno.config.ts`：`app-page` / `app-stat-tile` / `app-page-title` 收窄；
+    `SidebarNav.vue` 菜单项 `py-1.5`、分组标签 10px + `tracking-[0.14em]`；`PageHeader.vue` `mb-4 sm:mb-5`。
+- **验证**：`vite build` 成功（8.21s），**产物 CSS 确认三个布局类均生成**（UnoCSS 主题变量写错是编译期静默失败，
+  必须验产物）；实机截图 `density-containers.png` 通过；vitest 807 绿、lint OK、vue-tsc 与基线逐文件一致。
+
+### 阶段 3 · 外壳（主机卡 + 底栏）
+
+- **做了什么**：
+  - 新增 `layouts/HostStatusCard.vue`：主机名 + 状态点 + 运行 N/M + 核数 + **内存上限** + 查看状态 →；
+    离线显示「—」而不用 0；**全局作用域整卡不渲染**；路由参数用 `currentHost.id`。
+  - 新增 `layouts/AppStatusBar.vue`：左 mock 标记 / 中 主机·Docker 版本·运行/总数·核数 / 右空；
+    **不显示**应用版本、内存占用、后端连接状态（没有数据源）；`fixed inset-x-0 bottom-0 z-30 hidden lg:flex`。
+  - `AppLayout.vue` 挂载 `AppStatusBar`，内容区加 `lg:pb-[var(--statusbar-h)]` 让位
+    （根布局 `min-h-screen` 时内容一长就滚文档，flex 末位子元素会被推出视口 → 底栏必须 `fixed`）。
+  - `AppSidebar.vue` 挂载 `HostStatusCard`；词条新增 `sidebar.hostCard.*` 与 `statusbar.*`（中英两文件同步、行号对齐）。
+- **验证**：vitest 807 绿、lint OK、vue-tsc 逐文件一致；
+  实机截图 `shell-host-scope.png`（底栏 + 主机卡齐现）与 `shell-global-scope.png`（全局作用域正确隐藏）。
+
+### 阶段 4a · 后端 `counts.byProject`（D12）
+
+- **做了什么**：
+  - `ContainerListCounts` 增加 `ByProject`（`IReadOnlyDictionary<string, ContainerProjectCount>`，init 属性，
+    默认空字典 → 既有构造调用不受影响）；新增 `ContainerProjectCount(Total, Running)`。
+  - `ContainerService.CountFacets` **一趟循环**同时产出四档计数与按项目计数——
+    两者的口径必须完全一致（都在状态筛选之前），分成两遍统计迟早会漂；
+    不属于任何 Compose 项目的容器归到**空串键**；键按**序数升序**输出（接口输出必须稳定）。
+  - 前端契约同步：`types/api.ts` 加 `ContainerProjectCount` 与 `counts.byProject`；
+    `utils/container-status.ts` 新增 `countContainerProjects`（与后端同口径，供 mock 与界面共用）；
+    `mocks/handlers/containers.ts` 的 `counts` 补 `byProject`。
+  - `docs/api-spec.md`：补齐容器列表响应契约（`composeProject` / `exitCode` / `counts` / `byProject`）、
+    `state=failed` 档与「失败」口径——阶段 1 的字段此前**没有进文档**。
+  - **顺带修掉一个 mock 的既有缺陷**：容器列表排序排的是「搜索后」而不是「状态筛选后」的集合，
+    于是「选了状态档又点表头排序」会让状态筛选失效（列表里又冒出运行中的容器）。
+    后端的顺序是「项目范围 → 搜索 → 状态 → 排序 → 分页」——已按后端对齐并补了守卫用例。
+- **验证**：`dotnet build -c Release -t:Rebuild` **0 错**（40 个警告全部是既存 CA1014/CA1307/CA2208/CA2026/CA1861，
+  **无一条来自本次改动的文件**）；UnitTests **743 条全过**（新增 4 条）；
+  `vitest run` **814 条全绿 / 45 文件**（新增 7 条）；lint 退出码 0；
+  `vue-tsc` **40 错**，与基线**逐文件完全一致**。
+  ⚠️ 集成测试**未运行**（本机无 Docker，见 L5），新增断言已写入 `ContainerEndpointsTests.cs`。
+
 ---
 
 ## 6. 决策日志（被否决的方案 + 原因）
@@ -198,6 +248,9 @@
 | 2026-11-28 | 分组行实现 | **方案 A（el-table 树形数据）**（D9） | 六条判据 A/B 都达标；A 的折叠与缩进是 EP 原生，自造代码最少 → 不需要自研表格（用户审核前置条件未触发） |
 | 2026-11-28 | mock 的 `all=false` 口径 | 对齐后端（运行类含 paused / restarting），修正 mock 契约测试（D11） | mock 必须复刻后端；原写法比后端更严，与真实行为不符 |
 | 2026-11-28 | 组摘要跨页 | 后端追加 `counts.byProject`（D12） | 分组在前端、分页在服务端，组可能跨页；只按当前页统计会给出「1 of 1」这种误导数字 |
+| 2026-11-28 | `counts.byProject` 的键 | **项目名**；无项目的容器归到**空串键** | 空串与仓库既有约定一致（`el-option` 不接受 `null`，空串表达「无」）；不收录会让「未分组」那一组的摘要失去跨页真实性 |
+| 2026-11-28 | api-spec 的版本标记 | 容器列表的新字段标 **0.16.0**（路线图里的「列表与查询」） | 0.16.0 至今全是 ⬜ 未开始；本次改版就是「列表与查询」那一档的内容，标在它下面比新造一个版本号诚实 |
+| 2026-11-28 | `counts` 的统计位置 | 与四档计数**共用同一遍循环** | 两者口径必须完全一致（都在状态筛选之前）；分成两遍统计迟早会漂 |
 
 ---
 
@@ -210,8 +263,8 @@
 | L3 | 密度是否提供用户开关 | 已定（D8：不提供） |
 | L4 | 阶段 0 若判定 A/B 都不达标 → 自研表格方案需用户审核 | **未触发**（A/B 都达标） |
 | L5 | 集成测试未在本机运行 | ⚠️ **未决**：本机（Windows）无 `docker` 命令，集成测试需真实 Docker socket。候选路径：MyPC 上用 `mcr.microsoft.com/dotnet/sdk:10` 容器挂 `/var/run/docker.sock` 运行（镜像拉取受 docker.io 拉取问题影响） |
-| L6 | 阶段 0/1 的改动尚未提交 | 提交批次见 §9 |
-| L7 | 临时文件待清理 | `src/Whalefleet.UI/vite.spike.config.ts`（轮询监听）、worktree 根 `.vuetsc-baseline.txt` |
+| L6 | 阶段 0/1 的改动尚未提交 | ✅ 已提交（B1-1 ~ B1-4，见 §9） |
+| L7 | 临时文件待清理 | `src/Whalefleet.UI/vite.spike.config.ts`（轮询监听）、`src/Whalefleet.UI/public/__seed.html`（无头截图用种子页）、worktree 根 `.vuetsc-baseline.txt` / `.vuetsc-current.txt`——**阶段 6 收尾时删除**（前两个是走查工具，不进提交） |
 
 ---
 
@@ -224,11 +277,11 @@
 | 3 | 视图切换可切换且跨刷新记住；非法偏好回落默认 | ⬜ |
 | 4 | 分组视图：组可折叠、组摘要、组级三态复选框、组级「停止项目」带独立文案确认 | 🔄 机制已由阶段 0 预研验证；正式实现待阶段 4 |
 | 5 | 独立容器在分组视图下不被吞掉，仍可进详情 | 🔄 预研已验证（平铺置顶）；待阶段 4 |
-| 6 | 侧栏主机卡：名称 / 状态 / 运行 N·共 M / 核数 / 内存上限；无主机上下文时隐藏；离线显示「—」 | ⬜ |
-| 7 | 底部状态栏 lg+ 常驻，显示主机 Docker 版本与运行数；窄屏不显示、无横向滚动 | ⬜ |
-| 8 | 密度提升一档后亮/暗 × 三主题无破版，`pnpm build` 产物验证通过 | ⬜ |
-| 9 | 中英词条齐全、`i18n.spec.ts` 全绿、`render-smoke.spec.ts` 无模板告警 | ⬜ |
-| 10 | `dotnet build -t:Rebuild` 零警告 + `dotnet test` 全绿；新字段有集成断言 | 🔄 构建 0 错、单测绿；**集成测试未运行**（L5）、全量 Rebuild 待阶段 6 |
+| 6 | 侧栏主机卡：名称 / 状态 / 运行 N·共 M / 核数 / 内存上限；无主机上下文时隐藏；离线显示「—」 | ✅（阶段 3，实机截图 `shell-host-scope.png` / `shell-global-scope.png`） |
+| 7 | 底部状态栏 lg+ 常驻，显示主机 Docker 版本与运行数；窄屏不显示、无横向滚动 | ✅（阶段 3，同上） |
+| 8 | 密度提升一档后亮/暗 × 三主题无破版，`pnpm build` 产物验证通过 | ✅（阶段 2：`vite build` 成功 + 产物 CSS 确认三个布局类均生成 + 实机截图） |
+| 9 | 中英词条齐全、`i18n.spec.ts` 全绿、`render-smoke.spec.ts` 无模板告警 | 🔄 阶段 3 已加 `sidebar.hostCard.*` / `statusbar.*`；容器页词条待阶段 4d |
+| 10 | `dotnet build -t:Rebuild` 零警告 + `dotnet test` 全绿；新字段有集成断言 | 🔄 Rebuild **0 错**、警告全是既存项；UnitTests **743 绿**；**集成测试未运行**（L5） |
 | 11 | 窄屏 390px 自查：工具条仍是「筛选首行、动作次行」 | ⬜ |
 | 12 | 全部改动只在 `.worktrees/feat-console-redesign` + `feat/console-redesign`；主仓库 `dev` 干净 | ✅（主仓库全程未改） |
 | 13 | 本进度文档与代码状态一致 | ✅ |
@@ -242,7 +295,14 @@
 | B1-1 | 后端契约：项目名 / 退出码 / 分面计数 / `state=failed` + 单测与集成测试 | `src/Whalefleet.Application/Containers/*`、`tests/Whalefleet.UnitTests/Containers/*`、`tests/Whalefleet.IntegrationTests/Endpoints/ContainerEndpointsTests.cs` | `e3cc8da` |
 | B1-2 | 前端契约同步（类型 / 接口 / 纯函数 / 测试口径修正） | `src/Whalefleet.UI/src/{types,api,utils}/**`、`src/Whalefleet.UI/tests/*` | `a025526` |
 | B1-3 | mock 复刻分面计数与新字段 | `src/Whalefleet.UI/src/mocks/**` | `0d61fd8` |
-| B1-4 | 进度文档（阶段 -1 / 0 / 1 / 1b 的完整记录与决策日志） | `docs/console-redesign-progress.md` | 本提交 |
+| B1-4 | 进度文档（阶段 -1 / 0 / 1 / 1b 的完整记录与决策日志） | `docs/console-redesign-progress.md` | `61d0603` |
+| B2 | 密度令牌改版（令牌 + 三处硬编码收敛 + 产物 CSS 验证） | `src/Whalefleet.UI/src/{styles,layouts,components,uno.config.ts}` | `22a76b6` |
+| B3 | 外壳（侧栏主机卡 + 底部状态栏 + 词条） | `src/Whalefleet.UI/src/layouts/**`、`src/Whalefleet.UI/src/locales/**` | `43f7a32` |
+| B4-1 | 后端 `counts.byProject`（D12）+ 单测 + 集成断言 | `src/Whalefleet.Application/Containers/*`、`tests/**` | `c192b60` |
+| B4-2 | 前端契约同步（`byProject` 类型 + 纯函数 + 单测） | `src/Whalefleet.UI/src/{types,utils}/**`、`src/Whalefleet.UI/tests/container-status.spec.ts` | `a8cfc7f` |
+| B4-3 | mock 复刻按项目计数 | `src/Whalefleet.UI/src/mocks/**`、`src/Whalefleet.UI/tests/mock-contract.spec.ts` | `ad5af62` |
+| B4-4 | mock 排序改为排在状态筛选之后（既有缺陷） | `src/Whalefleet.UI/src/mocks/**`、`src/Whalefleet.UI/tests/mock-contract.spec.ts` | `17290db` |
+| B4-5 | 容器列表响应契约进 api-spec（补齐阶段 1 遗漏的字段）+ 进度记录 | `docs/api-spec.md`、`docs/console-redesign-progress.md` | 本提交 |
 
 **批次 B1 的验证结果**（提交前实测）：
 
@@ -256,4 +316,15 @@
 
 > ⚠️ **集成测试未运行**：本机（Windows）无 `docker` 命令，集成测试需要真实 Docker socket（见 §7 L5）。
 > 集成测试项目**编译通过**，新增断言已写入 `ContainerEndpointsTests.cs`，待在有 Docker 的环境里跑。
+
+**当前状态（阶段 4a 提交前实测）**：
+
+| 检查 | 结果 |
+|---|---|
+| `dotnet build -c Release --nologo -t:Rebuild` | **0 错 / 40 个警告**，全部是既存 CA1014 / CA1307 / CA2208 / CA2026 / CA1861，**无一条来自本次改动的文件** |
+| `dotnet test`（UnitTests） | **743 条全过**（新增 4 条：按项目分桶 / 各项目总数加起来等于全部 / 不受状态筛选影响 / 按搜索收敛） |
+| `vitest run` | **814 条全过 / 45 个文件**（新增 7 条：`countContainerFacets` 与 `countContainerProjects` 各 3 条 + mock 契约 1 条） |
+| `eslint . --max-warnings 0` | 退出码 0 |
+| `vue-tsc -p tsconfig.app.json --noEmit` | **40 错**，与基线**逐文件计数完全一致**（无新增） |
+
 
