@@ -383,7 +383,7 @@
 | L4 | 阶段 0 若判定 A/B 都不达标 → 自研表格方案需用户审核 | **未触发**（A/B 都达标） |
 | L5 | 集成测试未在本机运行 | ⚠️ **未决**：本机（Windows）无 `docker` 命令，集成测试需真实 Docker socket。候选路径：MyPC 上用 `mcr.microsoft.com/dotnet/sdk:10` 容器挂 `/var/run/docker.sock` 运行（镜像拉取受 docker.io 拉取问题影响） |
 | L6 | 阶段 0/1 的改动尚未提交 | ✅ 已提交（B1-1 ~ B1-4，见 §9） |
-| L7 | 临时文件待清理 | `src/Whalefleet.UI/vite.spike.config.ts`（轮询监听）、`src/Whalefleet.UI/public/__seed.html`（无头截图用种子页）、worktree 根 `.vuetsc-baseline.txt` / `.vuetsc-current.txt`——**阶段 6 收尾时删除**（前两个是走查工具，不进提交） |
+| L7 | 临时文件待清理 | ✅ 已清理（阶段 6 收尾）：`src/Whalefleet.UI/vite.spike.config.ts`（轮询监听）、`src/Whalefleet.UI/public/__seed.html`（无头截图用种子页）、worktree 根 `.vuetsc-baseline.txt` / `.vuetsc-current.txt`、空目录 `src/Whalefleet.UI/scripts/`。**worktree 已 `git status` 干净**（`git status --porcelain` 输出为空）；走查用的 `shot.ps1` 与两张截图留在 worktree 外的 `spike-shots/`，不进仓库 |
 
 ---
 
