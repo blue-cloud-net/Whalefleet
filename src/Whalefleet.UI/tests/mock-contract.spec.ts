@@ -331,7 +331,7 @@ describe('容器端点', () => {
     expect(data.total).toBeGreaterThan(0)
   })
 
-  it('all=false 只列运行中的容器', async () => {
+  it('all=false 只列运行类容器（running / paused / restarting）', async () => {
     const all = await post('/api/v1/hosts/local/containers/list', { all: true, pageSize: 100 })
     const runningOnly = await post('/api/v1/hosts/local/containers/list', {
       all: false,
@@ -344,7 +344,13 @@ describe('容器端点', () => {
     // 比 total 而不是 items.length：列表超过一页后 items.length 恒等于 pageSize，
     // 两个数字永远相等，这条断言就再也测不出东西了。
     expect(allData.total).toBeGreaterThan(runningData.total)
-    expect(runningData.items.every((item) => item.state === 'running')).toBe(true)
+    // ⚠️ 「运行中」是**运行类**：running / paused / restarting——
+    // 与后端 ContainerStatus.IsRunning 同口径（后端 ll=false → StateFilter.Running）。
+    // 断言写成 state === 'running' 会把 paused / restarting 判成「不是运行中」，
+    // 而后端本来就会把它们返回给这个请求：mock 必须复刻这一点，不能比后端更严。
+    expect(
+      runningData.items.every((item) => ['running', 'paused', 'restarting'].includes(item.state))
+    ).toBe(true)
     expect(runningData.total).toBeGreaterThan(0)
   })
 

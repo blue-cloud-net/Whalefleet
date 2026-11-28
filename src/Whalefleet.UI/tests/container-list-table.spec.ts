@@ -35,6 +35,8 @@ function container(overrides: Partial<ContainerSummary> = {}): ContainerSummary 
     status: 'Up 3 hours',
     ports: [{ privatePort: 80, publicPort: 8080, type: 'tcp', ip: '0.0.0.0' }],
     composeService: 'api',
+    composeProject: 'shop',
+    exitCode: null,
     ...overrides
   }
 }

@@ -79,10 +79,13 @@ export type ContainerSortField = 'name' | 'image' | 'state' | 'created'
 /**
  * 容器列表的状态筛选，与后端 `ContainerStateFilter` 常量一一对应。
  *
- * `stopped` 的口径是「**未运行**」：已退出 / 已死亡 / 从未启动都算，
- * 而已暂停与重启中仍算「还活着」（与 `docker ps` 一致）。
+ * 四档**互斥**：全部 = 运行中 + 已停止 + 失败。
+ *
+ * - `running`：运行中 / 已暂停 / 重启中（与 `docker ps` 一致，都算「还活着」）。
+ * - `stopped`：已退出 / 已死亡 / 从未启动，**且不是失败**。
+ * - `failed`：已退出 / 已死亡，且退出码表明它不是被正常停下的。
  */
-export type ContainerStateFilter = 'all' | 'running' | 'stopped'
+export type ContainerStateFilter = 'all' | 'running' | 'stopped' | 'failed'
 
 /** 排序方向。 */
 export type SortDirection = 'asc' | 'desc'

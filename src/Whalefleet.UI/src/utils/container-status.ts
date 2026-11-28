@@ -117,6 +117,111 @@ export function containerDisplayState(
   return 'unknown'
 }
 
+/**
+ * 「正常停止」的退出码：<c>docker stop</c> 发的 SIGTERM（128 + 15 = 143）。
+ */
+const GRACEFUL_STOP_EXIT_CODE = 143
+
+/**
+ * 列表 <c>Status</c> 文本 → 退出码。
+ *
+ * ⚠️ **只在 mock 与「按状态文本造数据」的地方需要**：真实后端已经把退出码
+ * 放进列表项（`exitCode` 字段）了，前端直接用那个即可。
+ * 这里保留一份实现，是为了让 mock 与真实后端**口径一致**——
+ * 两边的「失败」判定必须给出同样的答案，否则走查会得出「mock 里有、真实环境没有」。
+ *
+ * @param status 列表项的状态文本（如 `Exited (137) 2 hours ago`）
+ */
+export function parseExitCodeFromStatus(status?: string | null): number | null {
+  if (!status) return null
+
+  // Docker 的两种写法：`Exited (0) …` 与 `Dead (137) …`。
+  // ⚠️ 两者长度不同（8 与 6），因此这里直接返回「数字开始的位置」，
+  // 用括号位置 + 固定偏移会把 `Dead (137)` 解析成 `37`。
+  const exited = status.indexOf('Exited (')
+  const dead = status.indexOf('Dead (')
+
+  let start = -1
+
+  if (exited >= 0 && (dead < 0 || exited < dead)) {
+    start = exited + 'Exited ('.length
+  } else if (dead >= 0) {
+    start = dead + 'Dead ('.length
+  }
+
+  if (start < 0) return null
+
+  const end = status.indexOf(')', start)
+
+  if (end < 0) return null
+
+  const digits = status.slice(start, end).trim()
+
+  return /^-?\d+$/.test(digits) ? Number(digits) : null
+}
+
+/**
+ * 容器是否「失败」（已停止，且退出码表明它不是被正常停下的）。
+ *
+ * 与后端 `ContainerStatus.IsFailed` **同口径**：
+ * - 退出码未知（`null`）→ **不算失败**（宁可漏报，绝不谎报）；
+ * - 退出码 `0` → 干净退出，不算失败；
+ * - 退出码 `143`（SIGTERM，`docker stop`）→ 被要求停下，不算失败；
+ * - 其余非零退出码（含 OOM 的 137）→ 算失败。
+ *
+ * @param state Docker 原始状态文本（如 `exited`）
+ * @param exitCode 退出码；`null` 表示「不知道」
+ */
+export function isFailedContainer(state?: string | null, exitCode?: number | null): boolean {
+  const normalized = String(state ?? '').toLowerCase()
+
+  // 运行类（运行中 / 已暂停 / 重启中）即便带着退出码也不是失败。
+  if (normalized === 'running' || normalized === 'paused' || normalized === 'restarting') {
+    return false
+  }
+
+  if (exitCode === null || exitCode === undefined) return false
+  if (exitCode === 0) return false
+  if (exitCode === GRACEFUL_STOP_EXIT_CODE) return false
+
+  return true
+}
+
+/**
+ * 容器列表的**分面计数**（界面状态筛选条上那四个数字）。
+ *
+ * 与后端 `CountFacets` **同口径**：四档互斥，`all === running + stopped + failed`。
+ * mock 必须给出同样的数字，否则走查时「点一下 chip，行数与数字对不上」。
+ *
+ * ⚠️ 传入的必须是**状态筛选之前**的集合（已按项目范围与关键字收敛）。
+ *
+ * @param items 容器列表项
+ */
+export function countContainerFacets(items: {
+  state?: string | null
+  exitCode?: number | null
+}[]): { all: number; running: number; stopped: number; failed: number } {
+  let running = 0
+  let failed = 0
+
+  for (const item of items) {
+    const normalized = String(item.state ?? '').toLowerCase()
+
+    if (normalized === 'running' || normalized === 'paused' || normalized === 'restarting') {
+      running++
+      continue
+    }
+
+    if (isFailedContainer(item.state, item.exitCode)) {
+      failed++
+    }
+  }
+
+  const all = items.length
+
+  return { all, running, stopped: all - running - failed, failed }
+}
+
 /** 展示状态 → 语义色调 */
 export const CONTAINER_DISPLAY_TONE: Record<ContainerDisplayState, ContainerTone> = {
   healthy: 'ok',

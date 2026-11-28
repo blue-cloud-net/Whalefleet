@@ -598,6 +598,20 @@ export interface ContainerSummary {
    * 用户在 Compose 文件里写的是服务名，「哪个服务没起来」这个问题也要靠它才能问出口。
    */
   composeService: string | null
+  /**
+   * 所属的 Compose **项目名**；不属于任何 Compose 项目时为 `null`。
+   *
+   * ⚠️ 与 `composeService` 同源（守护进程写的 `com.docker.compose.*` 标签），
+   * 但它回答的是另一个问题：容器**属于哪个项目**——「按项目分组」靠它。
+   */
+  composeProject: string | null
+  /**
+   * 退出码；仍在运行或从未启动时为 `null`。
+   *
+   * ⚠️ 这是**列表**上的退出码（由服务端从状态文本解析），
+   * 与详情页那个来自 inspect 的 `exitCode` 是两个来源——列表页只用这一个。
+   */
+  exitCode: number | null
 }
 
 /** 容器列表的分页结果 */
@@ -609,6 +623,29 @@ export interface ContainerListResult {
   pageIndex: number
   /** 服务端实际使用的每页条数（**已夹紧**：请求 5000 会回 100） */
   pageSize: number
+  /** 分面计数：四个状态桶各自的数量（界面上的状态筛选条用它） */
+  counts: ContainerListCounts
+}
+
+/**
+ * 容器列表的**分面计数**：界面上状态筛选条上那四个数字。
+ *
+ * ⚠️ **四档互斥且可加**：`all === running + stopped + failed`。
+ * 它们是同一批容器的四种切法；只要有一对不互斥，界面上的数字就互相矛盾。
+ *
+ * ⚠️ **口径是「搜索命中集合」，不是「当前筛选结果」**：服务端在状态筛选**之前**统计，
+ * 因此无论当前选中哪一档，其余三档的数字都还在（否则点一下「运行中」，
+ * 另外三个数字全变成 0，筛选条就失去了对照的意义）。
+ */
+export interface ContainerListCounts {
+  /** 命中的全部容器数 */
+  all: number
+  /** 运行类容器数（运行中 / 已暂停 / 重启中） */
+  running: number
+  /** 已停止且**不是**失败的容器数 */
+  stopped: number
+  /** 失败容器数（已停止，且退出码表明它不是被正常停下的） */
+  failed: number
 }
 
 /** 容器启动配置（详情页用；列表项不带它——`env` 常含密码 / Token） */
