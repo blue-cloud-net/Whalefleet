@@ -1,0 +1,37 @@
+services:
+  edge:
+    profiles: [edge]
+    image: ${AGENT_IMAGE:-whalefleet-agent:local}
+    restart: unless-stopped
+    group_add:
+      - ${DOCKER_GID:-983}
+    environment:
+      Agent__Mode: edge
+      Agent__PlatformUrl: ${AGENT_PLATFORM_URL:-}
+      Agent__PairingCode: ${AGENT_PAIRING_CODE:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - agent-edge:/app/data
+
+  direct:
+    profiles: [direct]
+    image: ${AGENT_IMAGE:-whalefleet-agent:local}
+    restart: unless-stopped
+    group_add:
+      - ${DOCKER_GID:-983}
+    environment:
+      Agent__Mode: direct
+      Agent__DirectCredential: ${AGENT_DIRECT_CREDENTIAL:-}
+      ASPNETCORE_URLS: https://+:8443
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /run/tls/agent.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: ${AGENT_CERT_PASSWORD:-}
+    ports:
+      - "${AGENT_BIND:-127.0.0.1}:${AGENT_PORT:-8443}:8443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - agent-direct:/app/data
+      - ${AGENT_CERT_PATH:-./agent.pfx}:/run/tls/agent.pfx:ro
+
+volumes:
+  agent-edge:
+  agent-direct:

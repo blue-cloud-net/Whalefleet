@@ -30,7 +30,7 @@ public class DatabaseInitializerTests
     /// 0.15.0 新增 <c>0014_env_variables.sql</c>、<c>0015_container_webhooks.sql</c>
     /// 与 <c>0016_image_update_policies.sql</c>。
     /// </remarks>
-    private const int _expectedSchemaVersion = 16;
+    private const int _expectedSchemaVersion = 17;
 
     [Fact]
     public async Task 初始化_建出业务表并推进架构版本()
@@ -52,9 +52,9 @@ public class DatabaseInitializerTests
             + "AND name IN ('users', 'roles', 'hosts', 'refresh_tokens', 'user_role_assignments', "
             + "'host_tags', 'host_tag_assignments', 'composes', "
             + "'teams', 'team_members', 'team_role_assignments', 'security_settings', "
-            + "'env_variables', 'container_webhooks', 'image_update_policies')");
+            + "'env_variables', 'container_webhooks', 'image_update_policies', 'host_agents', 'host_engine_observations')");
 
-        tableCount.Should().Be("15");
+        tableCount.Should().Be("17");
     }
 
     [Fact]

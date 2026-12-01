@@ -1,3 +1,5 @@
+using Whalefleet.Application.Abstractions.Agents;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -111,6 +113,7 @@ public sealed class ImageUpdateScanWorker : BackgroundService
 
             var service = scope.ServiceProvider.GetRequiredService<ImageUpdateService>();
 
+            using var connectedOnly = AgentAccessContext.UseConnectedOnly();
             var summary = await service.ScanAsync(maxPolicies, stoppingToken).ConfigureAwait(false);
 
             _logger.LogInformation(

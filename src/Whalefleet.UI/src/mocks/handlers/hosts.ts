@@ -107,6 +107,8 @@ function segmentBefore(request: Request, action: string): string {
  */
 const createdHosts: AdminHostSummary[] = []
 const removedHosts = new Set<string>()
+const mockAgentHosts = new Map<string, AdminHostSummary>()
+const agentCandidates = new Map<string, 'edge' | 'direct'>()
 
 /** 会话内新建的分组。 */
 const createdGroups: HostGroup[] = []
@@ -130,6 +132,8 @@ const tagAssignments = new Map<string, Set<string>>()
 export function resetSessionHosts(): void {
   createdHosts.length = 0
   removedHosts.clear()
+  mockAgentHosts.clear()
+  agentCandidates.clear()
   createdGroups.length = 0
   removedGroups.clear()
   updatedGroups.clear()
@@ -167,7 +171,13 @@ export function hostHandlers(scenario: () => MockScenario) {
 
   /** 可见主机列表（叠加会话内的归属调整与标签）。 */
   const visibleHosts = (): HostOverview[] =>
-    hostsFor(scenario()).map((host) => {
+    [
+      ...hostsFor(scenario()).filter((host) => !mockAgentHosts.has(host.name)),
+      ...[...mockAgentHosts.values()].filter((host) => !removedHosts.has(host.id)).map((host): HostOverview => ({
+        ...host, id: host.name, groupId: host.groupId ?? undefined,
+        status: host.reachable === null ? 'unknown' : host.reachable ? 'online' : 'offline'
+      }))
+    ].map((host) => {
       const withGroup = groupAssignments.has(host.id)
         ? { ...host, groupId: groupAssignments.get(host.id) ?? undefined }
         : host
@@ -194,7 +204,7 @@ export function hostHandlers(scenario: () => MockScenario) {
   /** 管理端点的主机（主键 id + reachable，形状与展示列表不同）。 */
   const adminHosts = (): AdminHostSummary[] =>
     [
-      ...visibleHosts().map((host) => ({
+      ...visibleHosts().filter((host) => !mockAgentHosts.has(host.name)).map((host) => ({
         id: `00000000-0000-0000-0000-00000000000${
           host.id === 'local' ? 1 : host.id === 'prod-01' ? 2 : 3
         }`,
@@ -207,7 +217,8 @@ export function hostHandlers(scenario: () => MockScenario) {
         authKind: host.type === 'tcp' ? ('basic' as const) : ('none' as const),
         groupId: host.groupId ?? null
       })),
-      ...createdHosts
+      ...createdHosts.filter((host) => !mockAgentHosts.has(host.name)),
+      ...mockAgentHosts.values()
     ].filter((host) => !removedHosts.has(host.id))
 
   /** 全部分组（叠加会话内的增删改）。 */
@@ -488,6 +499,97 @@ export function hostHandlers(scenario: () => MockScenario) {
       return HttpResponse.json(ok(adminHosts()))
     }),
 
+    http.post('*/api/v1/admin/hosts/agent/create', async ({ request }) => {
+      const body = await readBody(request)
+      const connection = body.connection as { mode?: 'edge' | 'direct'; endpoint?: string } | undefined
+      const name = String(body.name ?? '').trim()
+      if (!name || !connection?.mode) {
+        return HttpResponse.json(fail(ErrorCode.ValidationFailed), { status: 400 })
+      }
+      if (adminHosts().some((host) => host.name.toLowerCase() === name.toLowerCase())) {
+        return HttpResponse.json(fail(ErrorCode.HostNameAlreadyExists), { status: 400 })
+      }
+
+      mockAgentHosts.set(name, {
+        id: crypto.randomUUID(), name, type: 'agent', endpoint: connection.endpoint ?? '',
+        agentMode: connection.mode, agentState: connection.mode === 'edge' ? 'unpaired' : 'connected',
+        agentVersion: '0.17.0', enabled: true, reachable: null, authKind: 'none', groupId: null
+      })
+      return HttpResponse.json(ok({ name }))
+    }),
+
+    http.post('*/api/v1/admin/hosts/:hostId/agent/migration/:action', async ({ request, params }) => {
+      const name = String(params.hostId)
+      const host = adminHosts().find((item) => item.name === name)
+      if (!host) return HttpResponse.json(fail(ErrorCode.HostNotFound), { status: 404 })
+
+      if (params.action === 'prepare') {
+        const body = await readBody(request)
+        agentCandidates.set(name, body.mode === 'direct' ? 'direct' : 'edge')
+      } else if (params.action === 'cancel') {
+        agentCandidates.delete(name)
+        return HttpResponse.json(ok(null))
+      } else if (params.action === 'confirm') {
+        const mode = agentCandidates.get(name)
+        if (!mode) return HttpResponse.json(fail(ErrorCode.ValidationFailed), { status: 400 })
+
+        mockAgentHosts.set(name, { ...host, type: 'agent', agentMode: mode, agentState: 'connected', agentVersion: '0.17.0' })
+        agentCandidates.delete(name)
+        return HttpResponse.json(ok({ mode, state: 'connected', version: '0.17.0' }))
+      }
+
+      const mode = host.agentMode ?? agentCandidates.get(name) ?? null
+      return HttpResponse.json(ok({
+        mode, state: host.agentState ?? (mode === 'edge' ? 'unpaired' : mode === 'direct' ? 'connected' : 'offline'),
+        version: host.agentVersion ?? null
+      }))
+    }),
+
+    http.post('*/api/v1/admin/hosts/:hostId/agent/pairing/create', ({ params }) => {
+      const name = String(params.hostId)
+      if (!mockAgentHosts.has(name) && !agentCandidates.has(name)) {
+        return HttpResponse.json(fail(ErrorCode.ValidationFailed), { status: 400 })
+      }
+      return HttpResponse.json(ok({
+        code: '0'.repeat(64), expiresAt: new Date(Date.now() + 600_000).toISOString()
+      }))
+    }),
+
+    http.post('*/api/v1/admin/hosts/:hostId/agent/pairing/revoke', ({ params }) => {
+      const name = String(params.hostId)
+      const host = mockAgentHosts.get(name)
+      if (!host) return HttpResponse.json(fail(ErrorCode.HostNotFound), { status: 404 })
+
+      const state = 'unpaired'
+      mockAgentHosts.set(name, { ...host, agentState: state, reachable: null })
+      return HttpResponse.json(ok({ mode: host.agentMode, state, version: host.agentVersion }))
+    }),
+
+    http.post('*/api/v1/admin/hosts/:hostId/agent/configure', async ({ request, params }) => {
+      const name = String(params.hostId)
+      const host = mockAgentHosts.get(name)
+      if (!host) return HttpResponse.json(fail(ErrorCode.HostNotFound), { status: 404 })
+
+      if (host.agentMode !== 'direct' || host.agentState !== 'unpaired') {
+        return HttpResponse.json(fail(ErrorCode.ValidationFailed), { status: 400 })
+      }
+
+      const body = await readBody(request)
+      mockAgentHosts.set(name, { ...host, endpoint: String(body.endpoint ?? ''), agentState: 'connected' })
+      return HttpResponse.json(ok({ mode: 'direct', state: 'connected', version: host.agentVersion }))
+    }),
+
+    http.post('*/api/v1/hosts/:hostId/agent/connect', ({ params }) => {
+      const name = String(params.hostId)
+      const host = mockAgentHosts.get(name)
+      if (!host) return HttpResponse.json(fail(ErrorCode.HostNotFound), { status: 404 })
+      if (!host.enabled || host.agentState === 'unpaired') {
+        return HttpResponse.json(fail(ErrorCode.HostUnreachable), { status: 502 })
+      }
+      mockAgentHosts.set(name, { ...host, agentState: 'connected', reachable: true })
+      return HttpResponse.json(ok({ mode: host.agentMode, state: 'connected', version: host.agentVersion }))
+    }),
+
     http.post('*/api/v1/admin/hosts/create', async ({ request }) => {
       await delay(delayFor(scenario()))
 
@@ -556,6 +658,11 @@ export function hostHandlers(scenario: () => MockScenario) {
 
       const index = createdHosts.findIndex((host) => host.id === target.id)
       if (index >= 0) createdHosts[index] = updated
+      if (mockAgentHosts.has(target.name)) {
+        mockAgentHosts.set(target.name, {
+          ...updated, agentState: updated.enabled ? target.agentState : 'disabled'
+        })
+      }
 
       return HttpResponse.json(ok(updated))
     }),

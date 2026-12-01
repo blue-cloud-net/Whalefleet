@@ -196,11 +196,21 @@ export const ErrorCode = {
 
 export type ErrorCodeValue = (typeof ErrorCode)[keyof typeof ErrorCode]
 
+export type AgentHostState = 'unpaired' | 'standby' | 'connecting' | 'connected' | 'offline'
+  | 'connectionError' | 'disabled' | 'revocationPending'
+
+export interface AgentHostFields {
+  agentMode?: 'direct' | 'edge' | null
+  agentState?: AgentHostState | null
+  agentVersion?: string | null
+  agentLastSeenAt?: string | null
+}
+
 /** 主机可见性字段（用于 HostStore） */
-export interface HostInfo {
+export interface HostInfo extends AgentHostFields {
   id: string
   name: string
-  type: 'socket' | 'tcp'
+  type: 'socket' | 'tcp' | 'agent'
   endpoint: string
   enabled: boolean
 }
@@ -309,7 +319,6 @@ export interface HostOverview extends HostInfo {
    * Agent 模式计划于 0.17.0 接入（见 docs/v0.17.0-agent-design.md），当前后端不返回该字段，
    * 因此 UI 在无值时**不渲染任何 Agent 相关元素**。
    */
-  agentVersion?: string
   /** 所属分组 id；undefined = 未分组 */
   groupId?: string
 }
@@ -1345,12 +1354,12 @@ export type HostAuthKind = 'none' | 'tls' | 'basic'
  * - `reachable` 是可空布尔：`null` = **未探测**（create / update 不探活，写操作不该被网络超时拖住）。
  *   把它当 `false` 会把「没测」显示成「离线」。
  */
-export interface AdminHostSummary {
+export interface AdminHostSummary extends AgentHostFields {
   /** 主键（Guid） */
   id: string
   /** 主机名——对外标识，也是路径里的 hostId */
   name: string
-  type: 'socket' | 'tcp'
+  type: 'socket' | 'tcp' | 'agent'
   endpoint: string
   enabled: boolean
   reachable: boolean | null

@@ -1,3 +1,5 @@
+using Whalefleet.Application.Abstractions.Agents;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -137,6 +139,8 @@ public sealed class TransferJobWorker : BackgroundService
 
         try
         {
+            using var hostWork = await HostWorkScope.BeginAsync(scope.ServiceProvider, request.HostId, CancellationToken.None)
+                .ConfigureAwait(false);
             var artifact = await this.RunExportAsync(scope.ServiceProvider, request).ConfigureAwait(false);
             var finished = _timeProvider.GetUtcNow().UtcDateTime;
 

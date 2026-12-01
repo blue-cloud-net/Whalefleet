@@ -30,4 +30,8 @@ public sealed record HostSummary(
     bool Enabled,
     bool? Reachable,
     DockerHostAuthKind AuthKind,
-    Guid? GroupId);
+    Guid? GroupId,
+    string? AgentMode = null,
+    string? AgentState = null,
+    string? AgentVersion = null,
+    DateTimeOffset? AgentLastSeenAt = null);

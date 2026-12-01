@@ -141,3 +141,54 @@ export function testHostConnection(payload: TestHostPayload): Promise<boolean> {
  * 而授权管的是**用户与角色的关系**。混在一起会让「改主机配置」与「给某人开权限」
  * 看起来像同一件事，而它们的权限要求、失败码与审计口径都不同。
  */
+
+export interface AgentHostConfiguration {
+  mode: 'direct' | 'edge'
+  endpoint?: string
+  credential?: string
+  authorityPem?: string
+}
+
+export interface AgentConnectionStatus {
+  mode: 'direct' | 'edge' | null
+  state: import('@/types/api').AgentHostState
+  version: string | null
+  lastSeenAt: string | null
+  dockerReachable: boolean | null
+}
+
+export function createAgentHost(name: string, connection: AgentHostConfiguration): Promise<{ name: string }> {
+  return request({ url: '/api/v1/admin/hosts/agent/create', method: 'post', data: { name, connection } })
+}
+
+export function manageAgentMigration(
+  hostId: string,
+  action: 'prepare' | 'status' | 'confirm' | 'cancel',
+  data?: AgentHostConfiguration
+): Promise<AgentConnectionStatus> {
+  return request({
+    url: `/api/v1/admin/hosts/${encodeURIComponent(hostId)}/agent/migration/${action}`,
+    method: 'post',
+    data
+  })
+}
+
+export function issueAgentPairingCode(hostId: string): Promise<{ code: string; expiresAt: string }> {
+  return request({ url: `/api/v1/admin/hosts/${encodeURIComponent(hostId)}/agent/pairing/create`, method: 'post' })
+}
+
+export function revokeAgentPairing(hostId: string): Promise<AgentConnectionStatus> {
+  return request({ url: `/api/v1/admin/hosts/${encodeURIComponent(hostId)}/agent/pairing/revoke`, method: 'post' })
+}
+
+export function connectAgentHost(hostId: string): Promise<AgentConnectionStatus> {
+  return request({ url: `/api/v1/hosts/${encodeURIComponent(hostId)}/agent/connect`, method: 'post' })
+}
+
+export function configureDirectAgent(
+  hostId: string, data: AgentHostConfiguration
+): Promise<AgentConnectionStatus> {
+  return request({
+    url: `/api/v1/admin/hosts/${encodeURIComponent(hostId)}/agent/configure`, method: 'post', data
+  })
+}

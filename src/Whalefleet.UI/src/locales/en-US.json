@@ -582,6 +582,37 @@
     }
   },
   "host": {
+    "agent": {
+      "mode": "Connection mode",
+      "direct": "Direct",
+      "edge": "Edge",
+      "add": "Add Agent",
+      "manage": "Agent management",
+      "migrate": "Switch to Agent",
+      "prepare": "Prepare migration",
+      "confirm": "Verify and switch",
+      "cancelMigration": "Cancel migration",
+      "credential": "Installation credential",
+      "ca": "Custom CA (PEM)",
+      "pair": "Issue pairing code",
+      "pairingCode": "One-time pairing code",
+      "expires": "Expires at {date}",
+      "connect": "Connect and check status",
+      "enable": "Enable",
+      "disable": "Disable",
+      "revoke": "Revoke pairing",
+      "revokeConfirm": "Revoking closes the session. A new credential is required to reconnect.",
+      "state": {
+        "unpaired": "Unpaired",
+        "standby": "Standby",
+        "connecting": "Connecting",
+        "connected": "Connected",
+        "offline": "Offline",
+        "connectionError": "Connection error",
+        "disabled": "Disabled",
+        "revocationPending": "Revocation pending"
+      }
+    },
     "action": {
       "create": "New host",
       "disable": "Disable",

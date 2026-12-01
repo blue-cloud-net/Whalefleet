@@ -44,7 +44,12 @@ public sealed record HostOverviewSummary(
     HostVersionDetail? Version,
     HostDaemonDetail? Daemon,
     IReadOnlyList<HostTagRef> Tags,
-    Guid? GroupId);
+    Guid? GroupId,
+    string? AgentMode = null,
+    string? AgentState = null,
+    string? AgentVersion = null,
+    DateTimeOffset? AgentLastSeenAt = null,
+    bool? Reachable = null);
 
 /// <summary>
 /// 主机连通状态。

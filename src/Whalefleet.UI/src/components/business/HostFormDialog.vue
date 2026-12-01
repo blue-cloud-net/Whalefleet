@@ -107,7 +107,7 @@ watch(visible, (open) => {
 
   if (props.host !== null) {
     name.value = props.host.name
-    type.value = props.host.type
+    type.value = props.host.type === 'agent' ? 'socket' : props.host.type
     endpoint.value = props.host.endpoint
     authKind.value = props.host.authKind
     enabled.value = props.host.enabled

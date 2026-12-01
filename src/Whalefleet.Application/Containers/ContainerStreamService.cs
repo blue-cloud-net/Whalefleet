@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Whalefleet.Application.Abstractions;
+using Whalefleet.Application.Abstractions.Agents;
 using Whalefleet.Application.Abstractions.Realtime;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.Docker;
@@ -39,6 +40,7 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
     private readonly IDockerHostAccessor _accessor;
     private readonly ILogger<ContainerStreamService> _logger;
     private readonly RealtimeOptions _options;
+    private readonly IAgentHostAccess? _agents;
 
     /// <summary>
     /// 初始化容器流服务。
@@ -50,7 +52,7 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
     public ContainerStreamService(
         IDockerHostAccessor accessor,
         ILogger<ContainerStreamService> logger,
-        IOptions<RealtimeOptions> options)
+        IOptions<RealtimeOptions> options, IAgentHostAccess? agents = null)
     {
         ArgumentNullException.ThrowIfNull(accessor);
         ArgumentNullException.ThrowIfNull(logger);
@@ -59,6 +61,7 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
         _accessor = accessor;
         _logger = logger;
         _options = options.Value;
+        _agents = agents;
     }
 
     /// <inheritdoc />
@@ -72,6 +75,8 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
         ArgumentException.ThrowIfNullOrWhiteSpace(containerId);
         ArgumentNullException.ThrowIfNull(options);
 
+        using var agentLease = _agents is null ? null
+            : _agents.Retain((await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false)).Id);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         var parameters = new ContainerLogsParameters
@@ -139,6 +144,8 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
         ArgumentException.ThrowIfNullOrWhiteSpace(hostId);
         ArgumentException.ThrowIfNullOrWhiteSpace(containerId);
 
+        using var agentLease = _agents is null ? null
+            : _agents.Retain((await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false)).Id);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         var parameters = new ContainerStatsParameters

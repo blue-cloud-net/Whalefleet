@@ -25,6 +25,16 @@
 
 ## [Unreleased]
 
+### 0.17.0 — Agent 代理管理（内部草稿）
+
+#### 新增
+
+- 通过直连 Agent 的常驻连接或 Edge Agent 的按需连接管理远程 Docker。两种模式都使用
+  SignalR，支持 WebSocket、SSE 和长轮询。
+- 支持创建与配对 Agent 主机、查看连接和 Docker 状态、撤销凭据，以及核对 Docker Engine
+  身份后原地切换已有主机。
+- 提供独立的 Agent 容器构建和 Compose 配置，见 [Agent 部署说明](docs/v0.17.0-agent-design.md#部署与验收)。
+
 ### 0.16.0 — 列表与查询（内部草稿）
 
 - 容器列表支持 Docker 标签过滤，搜索词与状态可通过链接分享。

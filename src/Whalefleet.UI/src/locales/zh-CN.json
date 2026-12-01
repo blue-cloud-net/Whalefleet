@@ -582,6 +582,37 @@
     }
   },
   "host": {
+    "agent": {
+      "mode": "连接模式",
+      "direct": "直连",
+      "edge": "Edge",
+      "add": "添加 Agent",
+      "manage": "Agent 管理",
+      "migrate": "切换到 Agent",
+      "prepare": "准备切换",
+      "confirm": "验证并切换",
+      "cancelMigration": "取消切换",
+      "credential": "安装凭据",
+      "ca": "自定义 CA（PEM）",
+      "pair": "签发配对码",
+      "pairingCode": "一次性配对码",
+      "expires": "有效期至 {date}",
+      "connect": "连接并检查状态",
+      "enable": "启用",
+      "disable": "停用",
+      "revoke": "撤销配对",
+      "revokeConfirm": "撤销后会关闭会话，重新接入需要新的配对凭据。",
+      "state": {
+        "unpaired": "待配对",
+        "standby": "待命",
+        "connecting": "连接中",
+        "connected": "已连接",
+        "offline": "离线",
+        "connectionError": "连接错误",
+        "disabled": "已停用",
+        "revocationPending": "等待撤销确认"
+      }
+    },
     "action": {
       "create": "新建主机",
       "disable": "停用",

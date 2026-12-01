@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 
 using Whalefleet.Application.Abstractions;
+using Whalefleet.Application.Abstractions.Agents;
 using Whalefleet.Application.Common;
 using Whalefleet.Core.Hosts;
 
@@ -27,6 +28,8 @@ public sealed class HostService
     private readonly IHostRepository _hosts;
     private readonly IDockerHostAccessor _accessor;
     private readonly ILogger<HostService> _logger;
+    private readonly IAgentHostAccess? _agents;
+    private readonly HostOperations? _operations;
 
     /// <summary>
     /// 初始化主机管理用例。
@@ -38,7 +41,7 @@ public sealed class HostService
     public HostService(
         IHostRepository hosts,
         IDockerHostAccessor accessor,
-        ILogger<HostService> logger)
+        ILogger<HostService> logger, IAgentHostAccess? agents = null, HostOperations? operations = null)
     {
         ArgumentNullException.ThrowIfNull(hosts);
         ArgumentNullException.ThrowIfNull(accessor);
@@ -47,6 +50,8 @@ public sealed class HostService
         _hosts = hosts;
         _accessor = accessor;
         _logger = logger;
+        _agents = agents;
+        _operations = operations;
     }
 
     /// <summary>
@@ -134,6 +139,19 @@ public sealed class HostService
         ArgumentNullException.ThrowIfNull(request);
 
         var host = await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false);
+        using var operation = _operations?.Begin(host.Id);
+        if (operation is not null)
+        {
+            host = await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false);
+        }
+
+
+        if (host.Type == DockerHostType.Agent
+            && (request.Endpoint is not null || request.BasicAuth is not null || request.TlsConfig is not null
+                || request.ClearCredentials == true))
+        {
+            throw BusinessException.Validation("Agent 端点及凭据由 Agent 配置管理");
+        }
 
         // 失效要用**变更前**的连接键：改完再算，算出来的是新键，旧条目会留在池里。
         var previousConnection = this.TryBuildConnection(host);
@@ -173,6 +191,10 @@ public sealed class HostService
         }
 
         await _hosts.UpdateAsync(host, cancellationToken).ConfigureAwait(false);
+        if (host.Type == DockerHostType.Agent)
+        {
+            _agents?.Invalidate(host.Id);
+        }
 
         if (previousConnection is not null)
         {
@@ -199,6 +221,12 @@ public sealed class HostService
     public async Task DeleteAsync(string hostId, CancellationToken cancellationToken = default)
     {
         var host = await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false);
+        using var operation = _operations?.Begin(host.Id);
+        if (operation is not null)
+        {
+            host = await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false);
+        }
+
 
         // 先失效再删：删除后按名字就解析不到了，池里的客户端会一直挂着。
         var connection = this.TryBuildConnection(host);
@@ -209,6 +237,10 @@ public sealed class HostService
         }
 
         await _hosts.RemoveByIdAsync(host.Id, cancellationToken).ConfigureAwait(false);
+        if (host.Type == DockerHostType.Agent)
+        {
+            _agents?.Invalidate(host.Id);
+        }
 
         _logger.LogInformation("已删除主机 {HostName}", host.Name);
     }
@@ -246,15 +278,14 @@ public sealed class HostService
     /// <param name="host">主机实体。</param>
     /// <param name="reachable">连通性探测结果；未探测时为 <see langword="null"/>。</param>
     /// <returns>主机摘要。</returns>
-    private static HostSummary Map(DockerHost host, bool? reachable) => new(
-        host.Id,
-        host.Name,
-        host.Type,
-        host.Endpoint.Value,
-        host.Enabled,
-        reachable,
-        host.Credentials.Kind,
-        host.GroupId);
+    private HostSummary Map(DockerHost host, bool? reachable)
+    {
+        var agent = host.Type == DockerHostType.Agent ? _agents?.GetStatus(host) : null;
+        return new(host.Id, host.Name, host.Type,
+            host.Endpoint.Value == "agent:edge" ? String.Empty : host.Endpoint.Value,
+            host.Enabled, agent is null ? reachable : agent.DockerReachable, host.Credentials.Kind,
+            host.GroupId, agent?.Mode, agent?.State, agent?.Version, agent?.LastSeenAt);
+    }
 
     /// <summary>
     /// 根据更新请求解析出主机凭据。
@@ -334,8 +365,13 @@ public sealed class HostService
     /// <param name="host">主机实体。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>连通时为 <see langword="true"/>。</returns>
-    private async Task<bool> ProbeAsync(DockerHost host, CancellationToken cancellationToken)
+    private async Task<bool?> ProbeAsync(DockerHost host, CancellationToken cancellationToken)
     {
+        if (host.Type == DockerHostType.Agent)
+        {
+            return _agents?.GetStatus(host).DockerReachable;
+        }
+
         // 停用的主机不去连：连不上不代表它坏了，只是管理员主动停用了。
         if (!host.Enabled)
         {

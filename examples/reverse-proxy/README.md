@@ -64,3 +64,23 @@
 #
 # ⚠️ 漏掉这两条的症状是「普通接口正常，但实时日志连不上」——
 # 因为 HTTP/1.1 的 Upgrade 头被静默丢弃，连接停在普通响应上。
+
+## Agent Edge
+
+Agent 以平台的 HTTPS 根地址为入口。已有 nginx 示例的 `/api/` 代理转发签到与配对，
+`location /` 转发 `/hubs/agent` 及其协商请求。两处共用 HTTP/1.1 代理参数，允许升级 WebSocket，
+关闭 SSE 的响应缓冲，并为长轮询留出 300 秒读取时间。
+
+Traefik 使用现有的平台域名路由处理这些路径。使用 WebSocket 升级，并保持平台路由的流式响应。
+SSE 响应会随会话持续打开，`websecure` 入口可保持默认的无限写超时。以下是对应的静态配置。
+[Traefik EntryPoints 文档](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/)
+
+```yaml
+entryPoints:
+  websecure:
+    transport:
+      respondingTimeouts:
+        writeTimeout: 0s
+```
+
+代理访问日志使用不含查询参数的路径字段，避免记录 SignalR 协商及连接请求中的数据。
