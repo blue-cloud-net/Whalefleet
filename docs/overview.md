@@ -154,6 +154,7 @@ socket-proxy 把 Docker API 权限限定到最小分区集。注意 `POST` 这�
 | [v0.17.0-agent-design.md](./v0.17.0-agent-design.md) | Agent 直连、Edge 和 Docker 数据转发设计 |
 | [api-spec.md](./api-spec.md) | RPC 风格 API 约定 + SignalR Hub + WebSocket 规范 |
 | [ui-guidelines.md](./ui-guidelines.md) | UI 布局规范（整体布局、断点、组件分层、交互约定） |
+| [brand/README.md](./brand/README.md) | 品牌标识规范（定稿方案、配色令牌、落点清单、使用规则） |
 | [README.md](../README.md) | 项目入口（英文，徽章、`docker run` 一键启动、文档链接） |
 | [README.zh-CN.md](../README.zh-CN.md) | 项目入口（中文，与上表内容一一对应） |
 | [CHANGELOG.md](../CHANGELOG.md) / [CHANGELOG.zh-CN.md](../CHANGELOG.zh-CN.md) | 变更记录（0.0.1 ~ 0.0.15 的双语版本） |
