@@ -8,13 +8,13 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import IconActionButton from '@/components/common/IconActionButton.vue'
 import ListPagination from '@/components/common/ListPagination.vue'
 import ListToolbar from '@/components/common/ListToolbar.vue'
 import CreateContainerDialog from '@/components/business/CreateContainerDialog.vue'
 import ContainerBatchActions from '@/components/business/ContainerBatchActions.vue'
 import ContainerListTable from '@/components/business/ContainerListTable.vue'
 import ContainerOperationDialogs from '@/components/business/ContainerOperationDialogs.vue'
+import ContainerRowActions from '@/components/business/ContainerRowActions.vue'
 import TransferExportDialog from '@/components/business/TransferExportDialog.vue'
 import { onActionRequest } from '@/composables/useActionBus'
 import { useListSearch } from '@/composables/useListSearch'
@@ -32,7 +32,8 @@ import {
   type ContainerStateFilter
 } from '@/api/container'
 import { ApiRequestError } from '@/api'
-import { canPerform, isActive, type ContainerAction } from '@/utils/container-actions'
+import { isActive, type ContainerAction } from '@/utils/container-actions'
+import type { ContainerRowActionKey } from '@/utils/container-row-actions'
 import { TIP_DELAY_MS } from '@/utils/tooltip'
 import { useContainerStatsBoard } from '@/composables/useContainerStatsBoard'
 import { subscribeContainerDied } from '@/realtime/notification'
@@ -876,23 +877,6 @@ function openInspect(container: ContainerSummary): void {
   })
 }
 
-/** 行内动作按钮的一行 */
-interface RowAction {
-  key: string
-  /** Carbon 图标类名（`i-carbon-*`） */
-  icon: string
-  /** tooltip 文案，同时作为无障碍标签 */
-  label: string
-  /** 仅删除用危险色，其余走默认色 */
-  tone?: 'danger'
-  /** 正在执行：主操作转圈，其余置灰 */
-  loading?: boolean
-  disabled?: boolean
-  /** 禁用原因（tooltip）；不写则用 `label` */
-  hint?: string
-  run: (container: ContainerSummary) => void
-}
-
 /**
  * 导出（0.14.0）。
  *
@@ -910,183 +894,72 @@ const exportDialogVisible = ref(false)
 const exportTarget = ref<ContainerSummary | null>(null)
 
 /**
- * 某一行当前可用的动作。
+ * 行内动作的**分发**（0.16.0）。
  *
- * ## 排列顺序：详情 → 日常操作 → 危险操作
- * 这不是随手排的，扫视一行时最先看到的按钮应当是**最常点且最无害**的那个：
- *  - 「详情」排最前：它无副作用，却是最高频入口（看一眼配置就回来）。
- *    放在末尾等于把最常用的按钮藏在最远端。
- *  - 「删除」排最后：破坏性操作与其它动作隔开，不会在横扫按钮时误触，
- *    也符合「危险操作远离主流程」的通行做法。
- * 中间三个（启停 / 重启 / 日志）按日常动线排：先改状态，再看输出。
+ * ## 为什么要拆成「组件画 / 页面执行」
+ * 行动作列的内容搬进了 `ContainerRowActions`（组件）：它只管**画**
+ * ——有哪些按钮、什么图标、什么时候禁用、文案是什么。
+ * 「点了之后做什么」留在这里：组件不认识路由、对话框与请求，
+ * 页面也不认识按钮的图标，两边只通过动作标识（`ContainerRowActionKey`）对齐。
  *
- * 按钮本身的 tooltip / 禁用态包裹 / 无障碍标签都在 `IconActionButton` 里，这里只负责
- * 「有哪些动作、什么图标、什么文案、点了干什么」。列成表而不是写死 5 段模板，是因为
- * 启停要按状态换图标与文案，再乘以其它动作，逐段展开就得在模板里散落着判断；
- * 列成表后一眼能看全，以后加动作（复制 ID / 交互式终端）只加一行。
- *
- * ⚠️ 新加图标必须同步写进 `uno.config.ts` 的 safelist（那里会校验图标在 Carbon 中真实存在）。
+ * ## 为什么不能把这段逻辑搬进组件
+ * 组件是被虚拟列表**复用**的：窗口滑动时同一个组件实例会拿到不同的行。
+ * 若把执行逻辑放进去，就得把页面的处理函数当 prop 传下去——
+ * 而那些函数每次渲染都是新引用 ⇒ props 比较永远不相等 ⇒
+ * **复用行也会整格重渲染**（0.16.0 之前的慢帧就是这么来的）。
+ * 现在组件的 props 只有 `row` 与 `busy` 两个稳定值 ⇒ 复用行整格跳过。
  */
-function rowActions(container: ContainerSummary): RowAction[] {
-  const busy = busyIds.value.has(container.id) || !container.effectivePermissions.includes('container.write')
-  const active = isActiveContainer(container)
-  const paused = isPaused(container)
-
-  return [
-    {
-      key: 'detail',
-      icon: 'i-carbon-document-view',
-      label: t('container.action.detail'),
-      run: openInspect
-    },
-    {
-      // ⚠️ **已暂停时主按钮是「继续」而不是「停止」**：暂停中的进程收不到 SIGTERM，
-      // 点「停止」会先等满超时（默认 10 秒）才 SIGKILL——界面看起来就像卡住了。
-      // 而「继续」是那个状态下唯一即时生效的动作。
-      key: 'power',
-      icon: paused ? 'i-carbon-play' : active ? 'i-carbon-stop' : 'i-carbon-play',
-      label: t(paused ? 'container.action.resume' : active ? 'container.action.stop' : 'container.action.start'),
-      loading: busy,
-      run: paused ? onResume : active ? onStop : onStart
-    },
-    {
-      // 用 restart 而非 renew：renew 是双箭头**对向**环绕，是「刷新 / 同步」的标准符号，
-      // 与页面右上角的刷新按钮（也是 renew）撞成同一个形状；restart 的两枚箭头同向，
-      // 才读得出「从头再跑一遍」。
-      key: 'restart',
-      icon: 'i-carbon-restart',
-      label: t('container.action.restart'),
-      disabled: busy || paused,
-      hint: paused ? t('container.action.disabled.restart') : undefined,
-      run: onRestart
-    },
-    {
-      key: 'logs',
-      icon: 'i-carbon-terminal',
-      label: t('container.action.logs'),
-      run: openLogs
-    },
-    {
-      // 导出（0.14.0）：只读动作，因此不吃 `busy`（写权限）——
-      // 只读用户同样该能把自己的容器带走。
-      key: 'export',
-      icon: 'i-carbon-download',
-      label: t('container.action.export'),
-      run: openExport
-    },
-    {
-      key: 'remove',
-      icon: 'i-carbon-trash-can',
-      label: t('container.action.remove'),
-      tone: 'danger',
-      disabled: busy,
-      run: onRemove
-    }
-  ]
-}
-
-/**
- * 0.3.0 新增的四个操作（重命名 / 热更新 / 复制 / 追加挂载）。
- *
- * ## 为什么收进「更多」下拉而不是继续平铺图标按钮
- * 平铺下去一行就是 9 个 24px 图标（当前 136px 的操作列要撑到 220px 以上），
- * 而这四个都是**低频**操作——「改了配置之后才会想用」。
- * 平铺的代价是：最常用的「启动 / 停止」被挤到离鼠标更远的位置，
- * 且扫视时难区分哪个是可逆的、哪个会重建容器。
- * 收进下拉后，平铺区只留高频与危险操作，而「会重建容器」的那一项
- * 也能在菜单里单独写上警告图标与副标题。
- *
- * ⚠️ 下拉项的图标也必须同步 safelist（与平铺区同一个坑）。
- */
-interface MoreAction {
-  key: string
-  icon: string
-  label: string
-  /** 副标题：用于把「会重建容器」这类后果直接写在菜单里 */
-  hint?: string
-  tone?: 'default' | 'warning'
-  disabled?: boolean
-  run: (container: ContainerSummary) => void
-}
-
-function moreActions(container: ContainerSummary): MoreAction[] {
-  const busy = busyIds.value.has(container.id) || !container.effectivePermissions.includes('container.write')
-
-  return [
-    {
-      key: 'pause',
-      icon: 'i-carbon-pause',
-      label: t('container.action.pause'),
-      disabled: busy || !canPerform('pause', container.state),
-      run: onPause
-    },
-    {
-      key: 'resume',
-      icon: 'i-carbon-play',
-      label: t('container.action.resume'),
-      disabled: busy || !canPerform('resume', container.state),
-      run: onResume
-    },
-    {
-      key: 'kill',
-      icon: 'i-carbon-warning',
-      label: t('container.action.kill'),
-      disabled: busy || !canPerform('kill', container.state),
-      run: onKill
-    },
-    {
-      key: 'rename',
-      icon: 'i-carbon-text-align-left',
-      label: t('container.action.rename'),
-      disabled: busy,
-      run: (c) => openOperation(c, () => operationDialogs.value?.openRename())
-    },
-    {
-      key: 'update',
-      icon: 'i-carbon-settings-adjust',
-      label: t('container.action.update'),
-      disabled: busy,
-      run: (c) => openOperation(c, () => operationDialogs.value?.openUpdate())
-    },
-    {
-      key: 'duplicate',
-      icon: 'i-carbon-copy',
-      label: t('container.action.duplicate'),
-      disabled: busy,
-      run: (c) => openOperation(c, () => operationDialogs.value?.openDuplicate())
-    },
-    {
-      key: 'recreate',
-      icon: 'i-carbon-renew',
-      label: t('container.action.recreate'),
-      // ⚠️ 危险色 + 副标题：它与「追加挂载」一样会**替换**容器，
-      // 而菜单里没有二次确认对话框的停留时间，必须一眼看出它不一样。
-      hint: t('container.recreate.warning'),
-      tone: 'warning',
-      disabled: busy,
-      run: (c) => openOperation(c, () => operationDialogs.value?.openRecreate())
-    },
-    {
-      key: 'edit',
-      icon: 'i-carbon-edit',
-      label: t('container.action.edit'),
-      hint: t('container.recreate.warning'),
-      tone: 'warning',
-      disabled: busy,
-      run: (c) => openOperation(c, () => operationDialogs.value?.openEdit())
-    },
-    {
-      key: 'add-volumes',
-      icon: 'i-carbon-add-alt',
-      label: t('container.action.addVolumes'),
-      // ⚠️ 危险色 + 副标题：它是本组里唯一会**替换**容器的操作，
-      // 而菜单里没有二次确认对话框的停留时间，必须一眼看出它不一样。
-      hint: t('container.addVolumes.warning'),
-      tone: 'warning',
-      disabled: busy,
-      run: (c) => openOperation(c, () => operationDialogs.value?.openAddVolumes())
-    }
-  ]
+function onRowAction(key: ContainerRowActionKey, container: ContainerSummary): void {
+  switch (key) {
+    case 'detail':
+      openInspect(container)
+      return
+    case 'power':
+      // ⚠️ **已暂停时是「继续」而不是「停止」**（暂停中的进程收不到 SIGTERM）。
+      if (isPaused(container)) onResume(container)
+      else if (isActiveContainer(container)) onStop(container)
+      else onStart(container)
+      return
+    case 'restart':
+      onRestart(container)
+      return
+    case 'logs':
+      openLogs(container)
+      return
+    case 'export':
+      openExport(container)
+      return
+    case 'remove':
+      onRemove(container)
+      return
+    case 'pause':
+      onPause(container)
+      return
+    case 'resume':
+      onResume(container)
+      return
+    case 'kill':
+      onKill(container)
+      return
+    case 'rename':
+      openOperation(container, () => operationDialogs.value?.openRename())
+      return
+    case 'update':
+      openOperation(container, () => operationDialogs.value?.openUpdate())
+      return
+    case 'duplicate':
+      openOperation(container, () => operationDialogs.value?.openDuplicate())
+      return
+    case 'recreate':
+      openOperation(container, () => operationDialogs.value?.openRecreate())
+      return
+    case 'edit':
+      openOperation(container, () => operationDialogs.value?.openEdit())
+      return
+    case 'add-volumes':
+      openOperation(container, () => operationDialogs.value?.openAddVolumes())
+      return
+  }
 }
 
 /**
@@ -1447,69 +1320,21 @@ onBeforeUnmount(() => {
               {{ t('container.imageUpdate.check') }}
             </el-button>
           </template>
+          <!--
+            ⚠️ **整格交给一个独立组件**（0.16.0），而不是在这里铺一串按钮。
+            原因见 `ContainerRowActions` 的注释：插槽是带作用域的
+            （FORWARDED）⇒ Vue 给它包一个 `patchFlag = BAIL` 的 Fragment ⇒
+            该子树的 `optimized` 变成 `false` ⇒ **带插槽子节点的组件一律重渲染**，
+            而「更多」下拉正好带插槽子节点 ⇒ 虚拟列表窗口每动一次，
+            复用的行里那个下拉（连同 floating-ui 的重新定位）也要整个重画一遍。
+            放进组件后它的 props 只有 `row` 与 `busy` 两个稳定值 ⇒ 复用行整格跳过。
+          -->
           <template #row-actions="{ row }">
-            <IconActionButton
-              v-for="action in rowActions(row)"
-              :key="action.key"
-              :icon="action.icon"
-              :label="action.label"
-              :tone="action.tone ?? 'default'"
-              :loading="action.loading"
-              :disabled="action.disabled"
-              size="medium"
-              @click="action.run(row)"
+            <ContainerRowActions
+              :row="row"
+              :busy="busyIds.has(row.id)"
+              @action="(key) => onRowAction(key, row)"
             />
-            <!--
-              ⚠️ **下拉的触发器必须是根节点为单一元素的组件**（这里用 `el-button`），
-              **不能直接放 `IconActionButton`**。
-
-              原因：EP 的 `el-dropdown` 把默认插槽交给 `ElOnlyChild`，
-              它对插槽里的第一个节点 `cloneVNode` 并挂上 **forwardRef 运行时指令**，
-              靠指令的 `mounted` 钩子拿到真正的 DOM 元素。
-              而 `IconActionButton` 的根是 `el-tooltip`（→ `ElPopper`）——
-              **多根的 fragment**。指令挂到组件上会告警
-              「Runtime directive used on component with non-element root node」，
-              并且**指令不生效** → 下拉拿不到触发元素 → **菜单永远点不开**。
-              （与 `el-popover` 的 reference 插槽是同一个坑，见 AGENTS.md 陷阱 49。）
-
-              `el-button` 的根是 `<button>`（单一元素），指令能正常落到 DOM 上。
-              tooltip 挂**按钮内部的图标**上，与本文件「显示列」按钮的写法一致。
-            -->
-            <el-dropdown trigger="click">
-              <el-button
-                text
-                circle
-                size="small"
-                class="!w-7 !h-7 !p-0 !text-base"
-                :aria-label="t('container.action.more')"
-                :disabled="busyIds.has(row.id)"
-              >
-                <el-tooltip
-                  :content="t('container.action.more')"
-                  placement="top"
-                  :show-after="TIP_DELAY_MS"
-                >
-                  <span class="i-carbon-overflow-menu-horizontal" />
-                </el-tooltip>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item
-                    v-for="action in moreActions(row)"
-                    :key="action.key"
-                    :disabled="action.disabled"
-                    @click="action.run(row)"
-                  >
-                    <span :class="action.icon" aria-hidden="true" />
-                    <span class="ml-2">{{ action.label }}</span>
-                    <span
-                      v-if="action.hint"
-                      class="ml-2 text-xs text-status-warn"
-                    >{{ action.hint }}</span>
-                  </el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
           </template>
         </ContainerListTable>
 

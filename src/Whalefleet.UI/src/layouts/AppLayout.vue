@@ -300,7 +300,14 @@ function goOverview() {
         <div class="app-page" :class="contentWidth">
           <RouterView v-slot="{ Component }">
             <Transition name="app-view" mode="out-in">
-              <component :is="Component" :key="route.fullPath" />
+              <!--
+                key 用 **path 而不是 fullPath**：query 变了不该把整页重新挂载。
+                fullPath 会让「改个筛选条件」也走一遍「旧组件离场 → 新组件入场」，
+                实测这一趟要 150 ms 上下（`app-view` 过渡的 out-in 等待），
+                正好把「筛选后首屏 < 200 ms」的预算吃掉一大半。
+                需要按 query 响应的页面自己 watch route.query（容器列表页就这么做）。
+              -->
+              <component :is="Component" :key="route.path" />
             </Transition>
           </RouterView>
         </div>

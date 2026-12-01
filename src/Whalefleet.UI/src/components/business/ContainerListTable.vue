@@ -106,12 +106,27 @@ const ROW_HEIGHT = 80
 const BODY_HEIGHT = 560
 const OVERSCAN = 3
 const WINDOW_STEP = 4
-const scrollTop = ref(0)
 const selection = computed(() => new Set(props.selectedRows?.map((row) => row.id)))
-const viewportStart = computed(() => Math.min(
-  Math.floor(scrollTop.value / (ROW_HEIGHT * WINDOW_STEP)) * WINDOW_STEP,
-  Math.max(0, props.containers.length - BODY_HEIGHT / ROW_HEIGHT)
-))
+
+/**
+ * 视口里第一行的下标。
+ *
+ * ⚠️ **按 `WINDOW_STEP`（4 行）取整**：窗口只在 4 行的整数倍上移动，
+ * 于是「滚过 320px」与「滚过 319px」渲染的是同一批行——
+ * 一次快速滚动里窗口变化的次数比按像素算少一个数量级。
+ *
+ * ⚠️ 末尾那行 `Math.min` 是**贴底**的钳制：列表只剩几行时窗口不能越过末尾，
+ * 否则会渲染出空行、底部出现一段空白。
+ */
+function viewportStartFor(top: number): number {
+  return Math.min(
+    Math.floor(top / (ROW_HEIGHT * WINDOW_STEP)) * WINDOW_STEP,
+    Math.max(0, props.containers.length - BODY_HEIGHT / ROW_HEIGHT)
+  )
+}
+
+const scrollTop = ref(0)
+const viewportStart = computed(() => viewportStartFor(scrollTop.value))
 const start = computed(() => Math.max(0, viewportStart.value - OVERSCAN))
 const end = computed(() => Math.min(
   props.containers.length, viewportStart.value + BODY_HEIGHT / ROW_HEIGHT + OVERSCAN + WINDOW_STEP
@@ -125,7 +140,27 @@ const windowStyle = computed(() => props.virtual ? {
 
 watch(displayed, (rows) => emit('visibleRows', rows), { immediate: true })
 
+/**
+ * 滚动处理：**只在窗口真的变了的时候**才动响应式状态（0.16.0）。
+ *
+ * ## 为什么不能每像素都重算
+ * `scrollTop` → `viewportStart` → `start`/`end` → `displayed` 是一条响应式链，
+ * 而 `displayed` 每次求值都 `slice` 出一个**新数组**：
+ * `:data` 的身份跟着变 → el-table 认为「数据换了」→ 重渲染整张表体
+ * （EP 内部是 `setData`：重排行、重算列宽、重新布局）。
+ * 于是「滚了 1px、窗口没变」也要把整张表重画一遍——
+ * 1000 行的表就是这么滚出慢帧的。
+ *
+ * ## 为什么不用 `requestAnimationFrame` 合并滚动事件
+ * ⚠️ 滚动事件是**异步**派发的（Chromium 的异步滚动：滚动发生在合成器线程，
+ * 事件在后续才送到主线程），放进 rAF 里就等于**晚一帧**处理：
+ * 快速滚动时新进入视口的行还没渲染，底部会闪出一段空白。
+ * 而这里的代价只是「每像素算一次下标」（一次除法，可忽略），
+ * 因此选择**同步算、但只在结果变了时才写状态**——
+ * Vue 的调度器本身会把一帧内的多次写入合并成一次渲染。
+ */
 function onScroll({ scrollTop: top }: { scrollTop: number }): void {
+  if (viewportStartFor(top) === viewportStart.value) return
   scrollTop.value = top
 }
 
