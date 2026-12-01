@@ -16,8 +16,12 @@ public sealed class ContainerAuthorizationService(
     public async Task<IReadOnlySet<string>> GetPermissionsAsync(string hostName, string containerId, CancellationToken cancellationToken = default)
     {
         var host = await accessor.ResolveAsync(hostName, cancellationToken).ConfigureAwait(false);
-        return await permissions.GetPermissionsAsync(currentUser.UserId ?? Guid.Empty, host.Id, containerId, cancellationToken).ConfigureAwait(false);
+        return await this.GetPermissionsAsync(host.Id, containerId, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>对已解析主机查询指定容器的权限。</summary>
+    internal Task<IReadOnlySet<string>> GetPermissionsAsync(Guid hostId, string containerId, CancellationToken cancellationToken) =>
+        permissions.GetPermissionsAsync(currentUser.UserId ?? Guid.Empty, hostId, containerId, cancellationToken);
 
     /// <summary>校验容器操作权限，并返回完整 ID。</summary>
     public async Task<string> EnsureAsync(string hostName, string containerId, string permission, CancellationToken cancellationToken = default) =>

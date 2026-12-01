@@ -2242,6 +2242,11 @@ export interface ImageUpdatePolicy {
 }
 
 /** 立即检查的结果。 */
+export interface ContainerImageUpdateResult {
+  containerId: string
+  state: 'available' | 'current' | 'failed'
+}
+
 export interface ImageUpdateCheckResult {
   policy: ImageUpdatePolicy
   recreatedContainers: number

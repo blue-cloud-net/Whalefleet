@@ -51,6 +51,8 @@ export interface ListContainersParams {
    * 在**服务端**过滤：分页也在服务端做，前端过滤只能筛到当前页。
    */
   search?: string
+  /** Docker 标签，格式为键名或键=值 */
+  label?: string
   /**
    * Compose 项目名过滤：只列属于该项目的容器。
    *

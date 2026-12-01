@@ -1,3 +1,4 @@
+import type { SortDirection } from '@/api/container'
 import { request } from '@/api'
 import type { NetworkDetail, NetworkListResult, NetworkSummary } from '@/types/api'
 
@@ -21,7 +22,7 @@ import type { NetworkDetail, NetworkListResult, NetworkSummary } from '@/types/a
  */
 export function listNetworks(
   hostId: string,
-  params: { search?: string; pageIndex?: number; pageSize?: number; unpaged?: boolean } = {}
+  params: { search?: string; pageIndex?: number; pageSize?: number; unpaged?: boolean; sortBy?: string; sortDir?: SortDirection } = {}
 ): Promise<NetworkListResult> {
   return request<NetworkListResult>({
     url: `/api/v1/hosts/${encodeURIComponent(hostId)}/networks/list`,

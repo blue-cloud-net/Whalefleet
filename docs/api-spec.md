@@ -1023,7 +1023,7 @@ flowchart LR
 | 操作 | 路径 | 阶段 | 说明 |
 |------|------|------|------|
 | **创建容器** | `POST /api/v1/hosts/{hostId}/containers/create` | 0.0.9 | Body: `{ image, name?, cmd?, entrypoint?, env?, labels?, ports?, volumes?, restartPolicy?, autoRemove?, network?, hostname?, workingDir?, tty?, stdinOpen? }`（**精选子集**，非全部 `CreateContainerParameters` 字段，理由见下文）。**0.3.0** 新增高级参数 `user?`、`capAdd?`、`capDrop?`、`healthCheck?`、`devices?`、`sysctls?`、`ulimits?`、`logDriver?`、`memoryLimitBytes?`、`nanoCpus?`（见下） |
-| 获取列表 | `POST /api/v1/hosts/{hostId}/containers/list` | 0.0.9 / **0.10.0** | Body: `{ all?, state?, search?, project?, pageIndex?, pageSize?, unpaged?, sortBy?, sortDir? }`；分页在服务端**内存**完成（Docker 无分页参数），`pageSize` 上限 100；`state` / `search` / `project` 见下方说明。**0.10.0** 响应项新增 `composeService`（所属 Compose 服务名，非 Compose 容器为 `null`） |
+| 获取列表 | `POST /api/v1/hosts/{hostId}/containers/list` | 0.0.9 / **0.10.0** | Body: `{ all?, state?, search?, label?, project?, pageIndex?, pageSize?, unpaged?, sortBy?, sortDir? }`；分页在服务端**内存**完成（Docker 无分页参数），`pageSize` 上限 100；`state` / `search` / `project` 见下方说明。**0.10.0** 响应项新增 `composeService`（所属 Compose 服务名，非 Compose 容器为 `null`） |
 | 启动 | `POST /api/v1/hosts/{hostId}/containers/start` | 0.0.9 | Body: `{ containerId }` |
 | 停止 | `POST /api/v1/hosts/{hostId}/containers/stop` | 0.0.9 | Body: `{ containerId, waitSeconds? }`；`waitSeconds` 取值 0–300（默认 10，与 Docker 一致） |
 | 重启 | `POST /api/v1/hosts/{hostId}/containers/restart` | 0.0.9 | Body: `{ containerId }` |
@@ -1216,6 +1216,8 @@ Docker 的创建接口只有一个，差别只在界面上，因此不是两套�
   "pageSize": 20      // 服务端实际使用的每页条数（夹紧后）
 }
 ```
+
+> **`label`（容器标签，0.16.0）** 支持 `key` 或 `key=value`，区分大小写，在分页前按 Docker 标签筛选。
 
 > **`search`（关键字搜索，0.7.0）**
 >
@@ -1741,6 +1743,7 @@ nginx: [emerg] …
 | 修改 | `POST /api/v1/hosts/{hostId}/images/update-policies/update` | `{ id, mode?, enabled? }` | `image.write`；**镜像引用不可改**（改引用等于换一条策略） |
 | 删除 | `POST /api/v1/hosts/{hostId}/images/update-policies/remove` | `{ id }` | `image.write` |
 | 立即检查 | `POST /api/v1/hosts/{hostId}/images/update-policies/check` | `{ id }` | `image.write`；`auto` 模式下会拉取并重建 |
+| 检查容器镜像更新 | `POST /api/v1/hosts/{hostId}/images/update-policies/probe-containers` | 0.16.0 | Body: `{ containerIds }`，每批 1–100 个容器，要求各容器的 `container.read`。响应为 `[{ containerId, state }]`，状态为 `available`、`current` 或 `failed`。仅比较实际运行镜像与远端标签摘要。 |
 
 响应形态：
 
@@ -1789,7 +1792,7 @@ nginx: [emerg] …
 
 | 操作 | 路径 | 说明 |
 |------|------|------|
-| 获取列表 | `POST /api/v1/hosts/{hostId}/volumes/list` | Body: `{ search?, pageIndex?, pageSize?, unpaged? }`；分页在服务端**内存**完成（Docker 无分页参数），`pageSize` 默认 20 / 上限 100；`search` 按**卷名 / 驱动 / 宿主挂载路径**模糊匹配（不区分大小写），在分页之前过滤 |
+| 获取列表 | `POST /api/v1/hosts/{hostId}/volumes/list` | Body: `{ search?, pageIndex?, pageSize?, unpaged?, sortBy?, sortDir? }`；分页在服务端**内存**完成（Docker 无分页参数），`pageSize` 默认 20 / 上限 100；`search` 按**卷名 / 驱动 / 宿主挂载路径**模糊匹配（不区分大小写），在分页之前过滤 | 排序字段支持 `name` 和 `driver`，`sortDir=asc` 为升序，其余为降序。
 | 创建 | `POST /api/v1/hosts/{hostId}/volumes/create` | Body: `{ name, driver?, driverOptions?, labels? }` |
 | 删除 | `POST /api/v1/hosts/{hostId}/volumes/remove` | Body: `{ name, force? }` |
 | **批量删除** | `POST /api/v1/hosts/{hostId}/volumes/batch-remove` | Body: `{ names: [...], force? }` |
@@ -1856,7 +1859,7 @@ nginx: [emerg] …
 
 | 操作 | 路径 | 说明 |
 |------|------|------|
-| 获取列表 | `POST /api/v1/hosts/{hostId}/networks/list` | Body: `{ search?, pageIndex?, pageSize?, unpaged? }`；分页在服务端**内存**完成，`pageSize` 默认 20 / 上限 100；`search` 按**网络名 / 网络 ID / 驱动**模糊匹配（不区分大小写），在分页之前过滤 |
+| 获取列表 | `POST /api/v1/hosts/{hostId}/networks/list` | Body: `{ search?, pageIndex?, pageSize?, unpaged?, sortBy?, sortDir? }`；分页在服务端**内存**完成，`pageSize` 默认 20 / 上限 100；`search` 按**网络名 / 网络 ID / 驱动**模糊匹配（不区分大小写），在分页之前过滤 | 排序字段支持 `name` 和 `driver`，`sortDir=asc` 为升序，其余为降序。
 | 创建 | `POST /api/v1/hosts/{hostId}/networks/create` | Body: `{ name, driver?, subnet?, gateway?, ipRange?, attachable?, labels? }` |
 | 删除 | `POST /api/v1/hosts/{hostId}/networks/remove` | Body: `{ networkId }` |
 | **接入网络** | `POST /api/v1/hosts/{hostId}/networks/connect` | Body: `{ containerId, networkId }`；容器已接入时**幂等返回成功**（服务端先读实际状态再决定要不要调守护进程）。容器须**运行中** |

@@ -116,7 +116,22 @@ export function imageUpdateHandlers(scenario: () => MockScenario) {
     return 0
   }
 
+  const probeCounts = new Map<string, number>()
   return [
+    http.post('*/api/v1/hosts/:hostId/images/update-policies/probe-containers', async ({ request, params }) => {
+      await delay(delayFor(scenario()))
+      const body = await readBody(request)
+      if (!Array.isArray(body.containerIds) || body.containerIds.length === 0 ||
+          body.containerIds.length > 100 || body.containerIds.some((id) => typeof id !== 'string' || !id.trim())) {
+        return HttpResponse.json(fail(ErrorCode.ValidationFailed), { status: 400 })
+      }
+      return HttpResponse.json(ok([...new Set<string>(body.containerIds)].map((containerId) => {
+        const key = `${String(params.hostId)}/${containerId}`
+        const count = (probeCounts.get(key) ?? 0) + 1
+        probeCounts.set(key, count)
+        return { containerId, state: scenario() === 'error' ? 'failed' : count % 2 ? 'current' : 'available' }
+      })))
+    }),
     http.post('*/api/v1/hosts/:hostId/images/update-policies/list', async () => {
       await delay(delayFor(scenario()))
 

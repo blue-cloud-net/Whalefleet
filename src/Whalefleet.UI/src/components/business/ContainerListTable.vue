@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { TableInstance } from 'element-plus'
 import ContainerStatusBadge from '@/components/business/ContainerStatusBadge.vue'
@@ -44,6 +44,9 @@ const props = withDefaults(
   defineProps<{
     /** 表格数据。 */
     containers: ContainerSummary[]
+    virtual?: boolean
+    showImageUpdate?: boolean
+    selectedRows?: ContainerSummary[]
     /** 容器 ID → 健康与退出原因；查不到的容器不出现。 */
     healthMap?: Record<string, ContainerHealthSummary>
     /** 容器 ID → 采样序列（指标列用）。 */
@@ -83,6 +86,7 @@ const emit = defineEmits<{
   openDetail: [container: ContainerSummary]
   /** 选择变化。 */
   selectionChange: [rows: ContainerSummary[]]
+  visibleRows: [rows: ContainerSummary[]]
   /** 表头排序（`prop` / `order` 与 EP 一致）。 */
   sortChange: [payload: { prop: string | null; order: string | null }]
 }>()
@@ -98,9 +102,81 @@ const { t } = useI18n()
  */
 const tableRef = ref<TableInstance | null>(null)
 
+const ROW_HEIGHT = 80
+const BODY_HEIGHT = 560
+const OVERSCAN = 3
+const WINDOW_STEP = 4
+const selection = computed(() => new Set(props.selectedRows?.map((row) => row.id)))
+
+/**
+ * 视口里第一行的下标。
+ *
+ * ⚠️ **按 `WINDOW_STEP`（4 行）取整**：窗口只在 4 行的整数倍上移动，
+ * 于是「滚过 320px」与「滚过 319px」渲染的是同一批行——
+ * 一次快速滚动里窗口变化的次数比按像素算少一个数量级。
+ *
+ * ⚠️ 末尾那行 `Math.min` 是**贴底**的钳制：列表只剩几行时窗口不能越过末尾，
+ * 否则会渲染出空行、底部出现一段空白。
+ */
+function viewportStartFor(top: number): number {
+  return Math.min(
+    Math.floor(top / (ROW_HEIGHT * WINDOW_STEP)) * WINDOW_STEP,
+    Math.max(0, props.containers.length - BODY_HEIGHT / ROW_HEIGHT)
+  )
+}
+
+const scrollTop = ref(0)
+const viewportStart = computed(() => viewportStartFor(scrollTop.value))
+const start = computed(() => Math.max(0, viewportStart.value - OVERSCAN))
+const end = computed(() => Math.min(
+  props.containers.length, viewportStart.value + BODY_HEIGHT / ROW_HEIGHT + OVERSCAN + WINDOW_STEP
+))
+const displayed = computed(() => props.virtual ? props.containers.slice(start.value, end.value) : props.containers)
+const windowStyle = computed(() => props.virtual ? {
+  '--container-row-height': `${ROW_HEIGHT}px`,
+  '--container-window-before': `${start.value * ROW_HEIGHT}px`,
+  '--container-window-after': `${(props.containers.length - end.value) * ROW_HEIGHT}px`
+} : undefined)
+
+watch(displayed, (rows) => emit('visibleRows', rows), { immediate: true })
+
+/**
+ * 滚动处理：**只在窗口真的变了的时候**才动响应式状态（0.16.0）。
+ *
+ * ## 为什么不能每像素都重算
+ * `scrollTop` → `viewportStart` → `start`/`end` → `displayed` 是一条响应式链，
+ * 而 `displayed` 每次求值都 `slice` 出一个**新数组**：
+ * `:data` 的身份跟着变 → el-table 认为「数据换了」→ 重渲染整张表体
+ * （EP 内部是 `setData`：重排行、重算列宽、重新布局）。
+ * 于是「滚了 1px、窗口没变」也要把整张表重画一遍——
+ * 1000 行的表就是这么滚出慢帧的。
+ *
+ * ## 为什么不用 `requestAnimationFrame` 合并滚动事件
+ * ⚠️ 滚动事件是**异步**派发的（Chromium 的异步滚动：滚动发生在合成器线程，
+ * 事件在后续才送到主线程），放进 rAF 里就等于**晚一帧**处理：
+ * 快速滚动时新进入视口的行还没渲染，底部会闪出一段空白。
+ * 而这里的代价只是「每像素算一次下标」（一次除法，可忽略），
+ * 因此选择**同步算、但只在结果变了时才写状态**——
+ * Vue 的调度器本身会把一帧内的多次写入合并成一次渲染。
+ */
+function onScroll({ scrollTop: top }: { scrollTop: number }): void {
+  if (viewportStartFor(top) === viewportStart.value) return
+  scrollTop.value = top
+}
+
+function selectRow(row: ContainerSummary, checked: boolean): void {
+  const rest = props.selectedRows?.filter((item) => item.id !== row.id) ?? []
+  emit('selectionChange', checked ? [...rest, row] : rest)
+}
+
+
 defineExpose({
   /** 清空选择（筛选变化、批量动作执行后由调用方调用）。 */
-  clearSelection: () => tableRef.value?.clearSelection()
+  clearSelection: () => tableRef.value?.clearSelection(),
+  scrollToTop: () => {
+    scrollTop.value = 0
+    tableRef.value?.setScrollTop(0)
+  }
 })
 
 /**
@@ -113,7 +189,7 @@ defineExpose({
 const portGroups = computed<Record<string, PortDisplay[]>>(() => {
   const map: Record<string, PortDisplay[]> = {}
 
-  for (const container of props.containers) {
+  for (const container of displayed.value) {
     map[container.id] = describePorts(container.ports)
   }
 
@@ -165,7 +241,7 @@ interface MetricCells {
 const metricViews = computed<Record<string, MetricCells | undefined>>(() => {
   const map: Record<string, MetricCells | undefined> = {}
 
-  for (const container of props.containers) {
+  for (const container of displayed.value) {
     const samples = props.series[container.id]
 
     if (!samples || samples.length === 0) continue
@@ -268,13 +344,34 @@ function formatRate(bytesPerSecond: number | null): string {
   <el-table
     ref="tableRef"
     v-loading="loading"
-    :data="containers"
+    :data="displayed"
+    :height="virtual ? BODY_HEIGHT + 40 : undefined"
+    :class="{ 'container-table-windowed': virtual }"
+    :style="windowStyle"
+    @scroll="onScroll"
     :row-key="(row: ContainerSummary) => row.id"
     empty-text=""
     @selection-change="emit('selectionChange', $event)"
     @sort-change="emit('sortChange', $event)"
   >
-    <el-table-column v-if="selectable" type="selection" width="44" reserve-selection />
+    <el-table-column v-if="selectable && virtual" width="44">
+      <template #header>
+        <el-checkbox
+          :model-value="containers.length > 0 && selection.size === containers.length"
+          :indeterminate="selection.size > 0 && selection.size < containers.length"
+          :aria-label="t('container.selectAll')"
+          @change="emit('selectionChange', $event ? containers : [])"
+        />
+      </template>
+      <template #default="{ row }">
+        <el-checkbox
+          :model-value="selection.has(row.id)"
+          :aria-label="row.name"
+          @change="selectRow(row, $event === true)"
+        />
+      </template>
+    </el-table-column>
+    <el-table-column v-else-if="selectable" type="selection" width="44" reserve-selection />
 
     <el-table-column prop="name" :label="t('container.col.name')" min-width="240" sortable="custom">
       <template #default="{ row }">
@@ -510,6 +607,11 @@ function formatRate(bytesPerSecond: number | null): string {
       </template>
     </el-table-column>
 
+    <el-table-column v-if="showImageUpdate" width="160">
+      <template #header><slot name="image-update-header" /></template>
+      <template #default="{ row }"><slot name="image-update" :row="row" /></template>
+    </el-table-column>
+
     <!--
       行动作列：内容由调用方给（`row-actions` 插槽）。
       宽度固定 180px：六个 28px 圆形按钮（`IconActionButton` 的 `medium` 尺寸）
@@ -524,3 +626,20 @@ function formatRate(bytesPerSecond: number | null): string {
     </el-table-column>
   </el-table>
 </template>
+
+
+<style scoped>
+.container-table-windowed :deep(.el-table__body-wrapper .el-scrollbar__view) {
+  padding-block: var(--container-window-before) var(--container-window-after);
+}
+
+.container-table-windowed :deep(.el-table__body td.el-table__cell) {
+  height: var(--container-row-height);
+  padding-block: 0;
+}
+
+.container-table-windowed :deep(.el-table__body td.el-table__cell > .cell) {
+  max-height: calc(var(--container-row-height) - 8px);
+  overflow: auto;
+}
+</style>

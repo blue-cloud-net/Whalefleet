@@ -41,6 +41,9 @@ public sealed record ListContainersRequest
     /// </remarks>
     public string? Search { get; init; }
 
+    /// <summary>Docker 标签，支持键名或键=值，区分大小写。</summary>
+    public string? Label { get; init; }
+
     /// <summary>
     /// Compose 项目名过滤：只列属于该项目的容器。
     /// </summary>

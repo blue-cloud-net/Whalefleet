@@ -57,6 +57,8 @@ const stream = useContainerLogStream({
   tail: () => tail.value
 })
 
+const keyword = ref('')
+const matchingOnly = ref(false)
 const lines = stream.lines
 const status = stream.status
 const error = stream.error
@@ -178,6 +180,18 @@ onMounted(load)
             </el-select>
           </label>
 
+          <el-input
+            v-model="keyword"
+            class="!w-40"
+            size="small"
+            clearable
+            :aria-label="t('container.logs.keyword')"
+            :placeholder="t('container.logs.keyword')"
+          />
+          <el-checkbox v-model="matchingOnly" size="small">
+            {{ t('container.logs.matchingOnly') }}
+          </el-checkbox>
+
           <el-checkbox v-model="follow" size="small" class="whitespace-nowrap">
             {{ t('container.logs.follow') }}
           </el-checkbox>
@@ -212,6 +226,8 @@ onMounted(load)
       <LogViewport
         v-else-if="hasLines"
         :lines="lines"
+        :keyword="keyword"
+        :matching-only="matchingOnly"
         :mutation="stream.mutation.value"
         :follow="follow"
         :paused="stream.paused.value"

@@ -22,6 +22,11 @@ namespace Whalefleet.Infrastructure.Permissions;
 /// （<c>team.write</c>）比系统管理员低得多，误操作完全可能发生。</para>
 /// <para><b>缓存是请求级的</b>：本类是 Scoped，一次请求内用惰性求值把结果钉住。
 /// 团队变更在<b>下一次</b>请求生效——与角色变更的生效口径一致。</para>
+/// <para><b>缓存分两层</b>：① <c>(用户, 主机, 容器)</c> → 上限集合；
+/// ② 与容器<b>无关</b>的授权事实——用户是不是内置全局管理员、用户属于哪些团队、
+/// 这些团队授了哪些角色、这些角色有哪些权限。第 ② 层是容器列表 N+1 的根源：
+/// 容器列表会逐容器问「这个人的团队上限是什么」，而答案的输入其实与容器无关。
+/// 把第 ② 层钉在请求内之后，逐容器的计算退化成纯内存过滤。</para>
 /// <para><b>为什么在 Infrastructure</b>：它是<b>仓储之上的只读适配器</b>
 /// （与 <see cref="PermissionChecker"/> 同层），不包含任何业务编排。</para>
 /// </remarks>
@@ -39,9 +44,42 @@ internal sealed class TeamPermissionResolver : ITeamPermissionResolver
     private readonly Dictionary<(Guid UserId, Guid? HostId, string? ContainerId), IReadOnlySet<string>?> _cache = [];
 
     /// <summary>
+    /// 请求内缓存：用户 → 是否持有内置 admin 的<b>全局</b>分配。
+    /// </summary>
+    /// <remarks>
+    /// 管理员判定只取决于「这个人有哪些分配」，与容器无关；
+    /// 不缓存的话，容器列表会把「查一次分配」变成 N 次。
+    /// </remarks>
+    private readonly Dictionary<Guid, bool> _administrators = [];
+
+    /// <summary>
+    /// 请求内缓存：用户 → 其所属团队主键。
+    /// </summary>
+    private readonly Dictionary<Guid, IReadOnlyList<Guid>> _teamIds = [];
+
+    /// <summary>
+    /// 请求内缓存：用户 → 其所属团队在<b>所有作用域</b>上的有效授权。
+    /// </summary>
+    /// <remarks>
+    /// 团队集合由用户唯一决定，因此「按团队集合缓存」与「按用户缓存」等价。
+    /// 授权一次取全，再按作用域在内存里过滤——逐容器查一次就是 N+1 的来源。
+    /// </remarks>
+    private readonly Dictionary<Guid, IReadOnlyList<TeamRoleAssignment>> _teamGrants = [];
+
+    /// <summary>
+    /// 请求内缓存：角色主键 → 该角色的权限集；角色不存在（已软删除）时值为 <see langword="null"/>。
+    /// </summary>
+    private readonly Dictionary<Guid, IReadOnlySet<string>?> _rolePermissions = [];
+
+    /// <summary>
     /// 内置 admin 角色主键（懒加载）。
     /// </summary>
     private Guid? _adminRoleId;
+
+    /// <summary>
+    /// 内置 admin 角色是否已经查过（角色被删时也要只查一次）。
+    /// </summary>
+    private bool _adminRoleLoaded;
 
     /// <summary>
     /// 初始化解析器。
@@ -94,25 +132,18 @@ internal sealed class TeamPermissionResolver : ITeamPermissionResolver
 
         if (!await this.IsGlobalAdministratorAsync(userId, cancellationToken).ConfigureAwait(false))
         {
-            var teamIds = await _members
-                .ListTeamIdsByUsersAsync([userId], cancellationToken)
-                .ConfigureAwait(false);
+            // 团队授权一次性取全（请求内缓存），再按作用域在内存里过滤。
+            var grants = await this.GetTeamGrantsAsync(userId, cancellationToken).ConfigureAwait(false);
 
-            if (teamIds.Count > 0)
+            var scoped = grants
+                .Where(assignment => AppliesTo(assignment, hostId, containerId))
+                .ToArray();
+
+            // 一条都不生效时上限为 null（= 不收窄）——与「没有团队授权」同义。
+            if (scoped.Length > 0)
             {
-                var assignments = await _teamAssignments
-                    .ListByTeamsAsync(teamIds.Distinct().ToArray(), cancellationToken)
+                result = await this.BuildCeilingAsync(scoped, hostId, containerId, cancellationToken)
                     .ConfigureAwait(false);
-
-                var scoped = assignments
-                    .Where(assignment => AppliesTo(assignment, hostId, containerId))
-                    .ToArray();
-
-                if (scoped.Length > 0)
-                {
-                    result = await this.BuildCeilingAsync(scoped, hostId, containerId, cancellationToken)
-                        .ConfigureAwait(false);
-                }
             }
         }
 
@@ -168,13 +199,20 @@ internal sealed class TeamPermissionResolver : ITeamPermissionResolver
         CancellationToken cancellationToken)
     {
         var roleIds = assignments.Select(assignment => assignment.RoleId).Distinct().ToArray();
-        var roles = await _roles.QueryListByIdsAsync(roleIds, cancellationToken).ConfigureAwait(false);
+
+        await this.LoadRolePermissionsAsync(roleIds, cancellationToken).ConfigureAwait(false);
 
         var permissions = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var role in roles)
+        foreach (var roleId in roleIds)
         {
-            var granted = await _roles.GetPermissionsAsync(role.Id, cancellationToken).ConfigureAwait(false);
+            // 角色不存在（已软删除）时权限集为 null——它不贡献任何权限，
+            // 与「查不到角色就不计它的权限」一致。
+            var granted = _rolePermissions[roleId];
+            if (granted is null)
+            {
+                continue;
+            }
 
             foreach (var permission in granted)
             {
@@ -188,6 +226,41 @@ internal sealed class TeamPermissionResolver : ITeamPermissionResolver
         return permissions.Count == 0
             ? FrozenSet<string>.Empty
             : permissions.ToFrozenSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// 把这些角色的权限集读进请求内缓存（每个角色只查一次）。
+    /// </summary>
+    /// <param name="roleIds">角色主键（已去重）。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <remarks>
+    /// 角色权限与容器无关，因此跨容器复用；角色不存在（已软删除）时记成
+    /// <see langword="null"/>，免得每个容器再查一次。
+    /// </remarks>
+    private async Task LoadRolePermissionsAsync(IReadOnlyList<Guid> roleIds, CancellationToken cancellationToken)
+    {
+        var unknown = roleIds.Where(roleId => !_rolePermissions.ContainsKey(roleId)).ToArray();
+        if (unknown.Length == 0)
+        {
+            return;
+        }
+
+        var roles = await _roles.QueryListByIdsAsync(unknown, cancellationToken).ConfigureAwait(false);
+        var existing = roles.Select(role => role.Id).ToHashSet();
+
+        foreach (var roleId in unknown)
+        {
+            if (!existing.Contains(roleId))
+            {
+                _rolePermissions[roleId] = null;
+                continue;
+            }
+
+            var granted = await _roles.GetPermissionsAsync(roleId, cancellationToken).ConfigureAwait(false);
+            _rolePermissions[roleId] = granted.Count == 0
+                ? FrozenSet<string>.Empty
+                : granted.ToFrozenSet(StringComparer.Ordinal);
+        }
     }
 
     /// <summary>
@@ -224,21 +297,85 @@ internal sealed class TeamPermissionResolver : ITeamPermissionResolver
     /// <returns>是全局管理员返回 <see langword="true"/>。</returns>
     private async Task<bool> IsGlobalAdministratorAsync(Guid userId, CancellationToken cancellationToken)
     {
-        if (_adminRoleId is null)
+        if (_administrators.TryGetValue(userId, out var cached))
+        {
+            return cached;
+        }
+
+        if (!_adminRoleLoaded)
         {
             _adminRoleId = (await _roles.FindByNameAsync(Role.AdminName, cancellationToken).ConfigureAwait(false))?.Id;
+            _adminRoleLoaded = true;
+        }
 
-            if (_adminRoleId is null)
-            {
-                // 角色被删了（不该发生）：此时没有 admin，也就没有豁免。
-                return false;
-            }
+        if (_adminRoleId is null)
+        {
+            // 角色被删了（不该发生）：此时没有 admin，也就没有豁免。
+            _administrators[userId] = false;
+            return false;
         }
 
         var assignments = await _userAssignments
             .ListByUserAsync(userId, cancellationToken)
             .ConfigureAwait(false);
 
-        return assignments.Any(assignment => assignment.IsGlobal && assignment.RoleId == _adminRoleId.Value);
+        var isAdministrator = assignments.Any(assignment => assignment.IsGlobal && assignment.RoleId == _adminRoleId.Value);
+        _administrators[userId] = isAdministrator;
+
+        return isAdministrator;
+    }
+
+    /// <summary>
+    /// 取该用户所属团队的全部有效授权（请求内只查一次）。
+    /// </summary>
+    /// <param name="userId">用户主键。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>全部团队授权（跨作用域）；用户不属于任何团队时是空列表。</returns>
+    private async Task<IReadOnlyList<TeamRoleAssignment>> GetTeamGrantsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (_teamGrants.TryGetValue(userId, out var cached))
+        {
+            return cached;
+        }
+
+        var teamIds = await this.GetTeamIdsAsync(userId, cancellationToken).ConfigureAwait(false);
+
+        IReadOnlyList<TeamRoleAssignment> grants;
+        if (teamIds.Count == 0)
+        {
+            // 没有团队就没有上限，也不必查授权表。
+            grants = [];
+        }
+        else
+        {
+            grants = await _teamAssignments.ListByTeamsAsync(teamIds, cancellationToken).ConfigureAwait(false);
+        }
+
+        _teamGrants[userId] = grants;
+
+        return grants;
+    }
+
+    /// <summary>
+    /// 取该用户所属的团队主键（请求内只查一次）。
+    /// </summary>
+    /// <param name="userId">用户主键。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>团队主键列表（已去重）。</returns>
+    private async Task<IReadOnlyList<Guid>> GetTeamIdsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (_teamIds.TryGetValue(userId, out var cached))
+        {
+            return cached;
+        }
+
+        var teamIds = await _members
+            .ListTeamIdsByUsersAsync([userId], cancellationToken)
+            .ConfigureAwait(false);
+
+        var distinct = teamIds.Distinct().ToArray();
+        _teamIds[userId] = distinct;
+
+        return distinct;
     }
 }

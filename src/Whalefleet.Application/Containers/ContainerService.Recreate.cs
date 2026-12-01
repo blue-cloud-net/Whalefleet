@@ -267,6 +267,9 @@ public sealed partial class ContainerService
             $"容器 {sourceId} 的副本",
             cancellationToken).ConfigureAwait(false);
 
+        // 容器列表变了：快照立刻作废，否则新容器要等一个 TTL 才出现在列表里
+        _snapshots.Invalidate(hostId);
+
         var warnings = created.Warnings is null ? [] : (IReadOnlyList<string>)[.. created.Warnings];
         var start = request.Start ?? false;
 
@@ -730,6 +733,9 @@ public sealed partial class ContainerService
         }
         catch (BusinessException)
         {
+            // 容器列表变了（旧容器已改名让位）：快照立刻作废
+            _snapshots.Invalidate(hostId);
+
             // 回滚：把旧容器改回原名并恢复运行状态。回滚本身失败时**不**掩盖原始异常——
             // 用户需要看到的是「重建为什么失败」，而旧容器改名失败是另一个需要单独排查的问题。
             await this.RestoreParkedContainerAsync(
@@ -742,6 +748,9 @@ public sealed partial class ContainerService
 
             throw;
         }
+
+        // 容器列表变了（多了新容器）：快照立刻作废
+        _snapshots.Invalidate(hostId);
 
         var start = requestedStart ?? wasRunning;
         try
@@ -757,6 +766,9 @@ public sealed partial class ContainerService
         }
         catch
         {
+            // 容器列表变了（新容器被删掉、旧容器恢复原名）：快照立刻作废
+            _snapshots.Invalidate(hostId);
+
             try
             {
                 await DockerErrorTranslator.ExecuteAsync(

@@ -79,6 +79,7 @@ public sealed partial class ContainerService
     private readonly ContainerAuthorizationService _authorization;
     private readonly ContainerAssignmentCoordinator _coordinator;
     private readonly IContainerAssignmentStore _assignmentStore;
+    private readonly ContainerSnapshotCache _snapshots;
     private readonly IAuditLogger _audit;
     private readonly ILogger<ContainerService> _logger;
 
@@ -88,20 +89,24 @@ public sealed partial class ContainerService
     /// <param name="accessor">主机访问器（解析主机并取得 Docker 客户端）。</param>
     /// <param name="audit">审计日志（活动日志的数据源）。</param>
     /// <param name="logger">日志。</param>
+    /// <param name="snapshots">容器列表快照缓存（复用短窗口内的守护进程列表，避免每次筛选都重拉全量）。</param>
     /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
     public ContainerService(
         IDockerHostAccessor accessor,
         IAuditLogger audit,
         ILogger<ContainerService> logger,
-        ContainerAuthorizationService authorization, ContainerAssignmentCoordinator coordinator, IContainerAssignmentStore assignmentStore)
+        ContainerAuthorizationService authorization, ContainerAssignmentCoordinator coordinator, IContainerAssignmentStore assignmentStore,
+        ContainerSnapshotCache snapshots)
     {
         ArgumentNullException.ThrowIfNull(accessor);
         ArgumentNullException.ThrowIfNull(audit);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(snapshots);
 
         _authorization = authorization;
         _coordinator = coordinator;
         _assignmentStore = assignmentStore;
+        _snapshots = snapshots;
         _accessor = accessor;
         _audit = audit;
         _logger = logger;
@@ -136,33 +141,54 @@ public sealed partial class ContainerService
         var filter = ResolveStateFilter(request);
         var project = ResolveProject(request.Project);
 
-        var containers = await DockerErrorTranslator.ExecuteAsync(
-            () => client.Containers.ListContainersAsync(
-                new ContainersListParameters
-                {
-                    All = filter.IncludeStopped,
-                    Filters = BuildFilters(project)
-                },
-                cancellationToken),
-            "容器列表",
+        // 守护进程的全量列表是这条链路上最贵的一步（实测 514 个容器要 0.53~1.05 秒），
+        // 而它只取决于「主机 + 是否含已停止容器 + 项目」——与筛选、搜索、排序、分页都无关。
+        // 因此这里改成取快照：短窗口内复用同一份列表，筛选仍在内存里做，口径不变。
+        //
+        // ⚠️ 客户端仍然要先取：主机不存在（1300）与主机已停用（1302）都由它判定，
+        // 命中快照时也不能绕过。
+        var containers = await _snapshots.GetOrFetchAsync(
+            hostId,
+            filter.IncludeStopped,
+            project,
+            async token =>
+            {
+                var list = await DockerErrorTranslator.ExecuteAsync(
+                    () => client.Containers.ListContainersAsync(
+                        new ContainersListParameters
+                        {
+                            All = filter.IncludeStopped,
+                            Filters = BuildFilters(project),
+                        },
+                        token),
+                    "容器列表",
+                    token).ConfigureAwait(false);
+
+                // 复制一份：缓存持有的是独立快照，不能跟着本次调用的产物一起被改
+                return [.. list];
+            },
             cancellationToken).ConfigureAwait(false);
 
         // 过滤 → 排序 → 分页，顺序不能换：
         // 先分页再过滤会让 total 与实际命中数不一致（页脚说 100 个、翻过去只有 3 个）。
+        var filtered = Filter(containers, request.Search, filter, project, request.Label);
+        var host = await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false);
         var visible = new List<ContainerListResponse>();
         var effectivePermissions = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
-        foreach (var container in containers)
+        foreach (var container in filtered)
         {
-            var effective = await _authorization.GetPermissionsAsync(hostId, container.ID, cancellationToken).ConfigureAwait(false);
-            effectivePermissions[container.ID] = effective;
-            if (effective.Contains(Permission.ContainerRead)) visible.Add(container);
+            var effective = await _authorization.GetPermissionsAsync(host.Id, container.ID, cancellationToken).ConfigureAwait(false);
+            if (effective.Contains(Permission.ContainerRead))
+            {
+                effectivePermissions[container.ID] = effective;
+                visible.Add(container);
+            }
         }
-        var filtered = Filter(visible, request.Search, filter, project);
 
         // 客户端**显式**指定排序字段时才重排：那时顺序是用户要的；没指定就保持守护进程
         // 返回的顺序（创建时间降序），它本来就是稳定的，额外重排只会让「翻页时看到的东西变了」
         // 更难解释。排序必须在分页之前，否则 total 不变而每页内容错位。
-        var ordered = Sort(filtered, request.SortBy, request.SortDir);
+        var ordered = Sort(visible, request.SortBy, request.SortDir);
 
         var pageIndex = request.Unpaged ? 0 : Math.Max(request.PageIndex ?? 0, 0);
         var pageSize = request.Unpaged ? ordered.Count : Math.Clamp(request.PageSize ?? _defaultPageSize, 1, _maxPageSize);
@@ -346,19 +372,29 @@ public sealed partial class ContainerService
     /// <param name="containers">守护进程返回的容器。</param>
     /// <param name="search">搜索关键字；为空时不做关键字过滤。</param>
     /// <param name="filter">状态筛选。</param>
-    /// <param name="project">Compose 项目名；非空时剔除一次性容器（见 <see cref="IsOneOff"/>）。</param>
+    /// <param name="project">Compose 项目名；非空时只保留该项目下的容器，并剔除一次性容器（见 <see cref="IsOneOff"/>）。</param>
     /// <returns>命中的容器。</returns>
     /// <remarks>
     /// <b>必须在分页之前</b>：分页也在服务端内存里做，先分页再过滤会让
     /// <c>total</c> 与实际命中数对不上（页脚说 100 个，翻过去却只有 3 个）。
     /// </remarks>
+    /// <param name="label">Docker 标签。</param>
     private static IReadOnlyList<ContainerListResponse> Filter(
-        IList<ContainerListResponse> containers,
+        IReadOnlyList<ContainerListResponse> containers,
         string? search,
         StateFilter filter,
-        string? project)
+        string? project,
+        string? label)
     {
         var query = containers.Where(c => filter.Matches(c.State));
+        if (!String.IsNullOrWhiteSpace(label))
+        {
+            var parts = label.Trim().Split('=', 2);
+            query = query.Where(container =>
+                container.Labels is not null
+                && container.Labels.TryGetValue(parts[0], out var value)
+                && (parts.Length == 1 || String.Equals(value, parts[1], StringComparison.Ordinal)));
+        }
 
         if (!String.IsNullOrWhiteSpace(search))
         {
@@ -370,18 +406,27 @@ public sealed partial class ContainerService
                 || Contains(container.ID, keyword));
         }
 
-        // ⚠️ **一次性容器只在按项目过滤时剔除**。
+        // ⚠️ **项目过滤在内存里做**（快照取的是整机列表，守护进程侧不再按项目下推）。
         //
-        // `docker compose run` 产生的容器带 `com.docker.compose.oneoff=True`，
-        // 它跑完就退出、随即被删掉——但在那之前它确实存在，
-        // 因此**普通的容器列表照常显示它**（那是用户自己起的容器）。
-        // 而在编排详情页里，它不是「某个服务」，
-        // 混进去会让「服务数」与实际声明的服务数对不上。
-        //
-        // 剔除放在内存里而不是守护进程的过滤串：
-        // Docker 的 label 过滤器表达不了「标签值不等于某值」。
+        // 口径与守护进程的 `label=com.docker.compose.project=<name>` 一致：
+        // 标签值必须**恰好**等于项目名（序数比较），只有标签名没有值不算命中。
         if (project is not null)
         {
+            query = query.Where(container =>
+                container.Labels is not null
+                && container.Labels.TryGetValue(ComposeLabels.Project, out var value)
+                && String.Equals(value, project, StringComparison.Ordinal));
+
+            // ⚠️ **一次性容器只在按项目过滤时剔除**。
+            //
+            // `docker compose run` 产生的容器带 `com.docker.compose.oneoff=True`，
+            // 它跑完就退出、随即被删掉——但在那之前它确实存在，
+            // 因此**普通的容器列表照常显示它**（那是用户自己起的容器）。
+            // 而在编排详情页里，它不是「某个服务」，
+            // 混进去会让「服务数」与实际声明的服务数对不上。
+            //
+            // 剔除放在内存里而不是守护进程的过滤串：
+            // Docker 的 label 过滤器表达不了「标签值不等于某值」。
             query = query.Where(container => !IsOneOff(container));
         }
 
@@ -650,6 +695,9 @@ public sealed partial class ContainerService
             $"镜像 {parameters.Image}",
             cancellationToken).ConfigureAwait(false);
 
+        // 容器列表变了：快照立刻作废，否则新容器要等一个 TTL 才出现在列表里
+        _snapshots.Invalidate(hostId);
+
         _logger.LogInformation(
             "主机 {HostId} 创建容器 {ContainerId}（镜像={Image}，名称={Name}）",
             hostId,
@@ -694,6 +742,8 @@ public sealed partial class ContainerService
             "启动",
             cancellationToken).ConfigureAwait(false);
 
+        _snapshots.Invalidate(hostId);
+
         _logger.LogInformation("主机 {HostId} 启动容器 {ContainerId}", hostId, containerId);
 
         await this.RecordContainerActivityAsync(
@@ -736,6 +786,8 @@ public sealed partial class ContainerService
             "停止",
             cancellationToken).ConfigureAwait(false);
 
+        _snapshots.Invalidate(hostId);
+
         _logger.LogInformation(
             "主机 {HostId} 停止容器 {ContainerId}（等待={WaitSeconds}）",
             hostId,
@@ -776,6 +828,8 @@ public sealed partial class ContainerService
             containerId,
             "重启",
             cancellationToken).ConfigureAwait(false);
+
+        _snapshots.Invalidate(hostId);
 
         _logger.LogInformation("主机 {HostId} 重启容器 {ContainerId}", hostId, containerId);
 
@@ -835,6 +889,8 @@ public sealed partial class ContainerService
             () => client.Containers.KillContainerAsync(containerId, parameters, cancellationToken),
             $"容器 {containerId}",
             cancellationToken).ConfigureAwait(false);
+
+        _snapshots.Invalidate(hostId);
 
         _logger.LogInformation(
             "主机 {HostId} 终止容器 {ContainerId}（信号={Signal}）",
@@ -900,6 +956,8 @@ public sealed partial class ContainerService
             $"容器 {containerId}",
             cancellationToken).ConfigureAwait(false);
 
+        _snapshots.Invalidate(hostId);
+
         _logger.LogInformation("主机 {HostId} 暂停容器 {ContainerId}", hostId, containerId);
 
         await this.RecordContainerActivityAsync(
@@ -960,6 +1018,8 @@ public sealed partial class ContainerService
             $"容器 {containerId}",
             cancellationToken).ConfigureAwait(false);
 
+        _snapshots.Invalidate(hostId);
+
         _logger.LogInformation("主机 {HostId} 恢复容器 {ContainerId}", hostId, containerId);
 
         await this.RecordContainerActivityAsync(
@@ -1005,6 +1065,8 @@ public sealed partial class ContainerService
             .ConfigureAwait(false);
 
         await this.RemoveAsync(client, containerId, force, hostId, cancellationToken).ConfigureAwait(false);
+
+        _snapshots.Invalidate(hostId);
 
         await this.RecordContainerActivityAsync(
             AuditActions.ContainerRemove,

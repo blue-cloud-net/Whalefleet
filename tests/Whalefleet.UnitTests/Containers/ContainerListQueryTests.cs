@@ -37,7 +37,8 @@ public class ContainerListQueryTests
             new NoopAuditLogger(),
             NullLogger<ContainerService>.Instance,
             TestContainerAuthorization.Create(new StubDockerHostAccessor(daemon.Endpoint)),
-            new ContainerAssignmentCoordinator(), new TestContainerAuthorization());
+            new ContainerAssignmentCoordinator(), new TestContainerAuthorization(),
+            new ContainerSnapshotCache(TimeProvider.System));
 
     [Fact]
     public async Task 端口顺序_守护进程返回的顺序随机时_对外结果始终一致()

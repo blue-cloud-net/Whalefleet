@@ -190,6 +190,16 @@
     "operationFailed": "Operation failed"
   },
   "container": {
+    "imageUpdate": {
+      "title": "Image update",
+      "checkAll": "Check all",
+      "check": "Check",
+      "unchecked": "Unchecked",
+      "available": "Update available",
+      "current": "Up to date",
+      "failed": "Check failed"
+    },
+    "selectAll": "Select all containers",
     "action": {
       "addVolumes": "Add volumes",
       "create": "Create container",
@@ -436,6 +446,7 @@
       "title": "No containers"
     },
     "filter": {
+      "label": "Docker label (key or key=value)",
       "all": "All",
       "placeholder": "Filter by status",
       "running": "Running only",
@@ -468,6 +479,10 @@
       "signalHint": "A signal name (SIGTERM) or number (15). Leave empty to let the daemon pick the default (SIGKILL)."
     },
     "logs": {
+      "keyword": "Find in logs",
+      "matchingOnly": "Matching lines only",
+      "loadOlder": "Load earlier logs",
+      "noMatches": "No matching log lines",
       "backToBottom": "Back to bottom",
       "download": "Download logs",
       "dropped": "{count} lines dropped (server pushed too fast)",

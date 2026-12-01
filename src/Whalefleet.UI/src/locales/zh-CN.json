@@ -190,6 +190,16 @@
     "operationFailed": "操作失败"
   },
   "container": {
+    "imageUpdate": {
+      "title": "镜像更新",
+      "checkAll": "全部检查",
+      "check": "检查",
+      "unchecked": "未检查",
+      "available": "可更新",
+      "current": "已是最新",
+      "failed": "检查失败"
+    },
+    "selectAll": "选择全部容器",
     "action": {
       "addVolumes": "追加挂载",
       "create": "新建容器",
@@ -436,6 +446,7 @@
       "title": "没有容器"
     },
     "filter": {
+      "label": "Docker 标签（键或键=值）",
       "all": "全部",
       "placeholder": "筛选状态",
       "running": "仅运行中",
@@ -468,6 +479,10 @@
       "signalHint": "可填信号名（SIGTERM）或信号号（15）。留空则由守护进程取默认值（SIGKILL）。"
     },
     "logs": {
+      "keyword": "查找日志",
+      "matchingOnly": "仅显示匹配行",
+      "loadOlder": "加载更早的日志",
+      "noMatches": "没有匹配的日志行",
       "backToBottom": "回到底部",
       "download": "下载日志",
       "dropped": "已丢弃 {count} 行（服务端推送过快）",

@@ -401,10 +401,23 @@ export function containerHandlers(scenario: () => MockScenario) {
       // 匹配名称 / 镜像 / ID，不匹配启动命令。
       const search = String(body.search ?? '').trim().toLowerCase()
 
+      const label = String(body.label ?? '').trim()
+      const separator = label.indexOf('=')
+      const labeled = label
+        ? scoped.filter((item) => {
+            const labels = MOCK_CONTAINER_DETAILS.find((detail) => detail.id === item.id)?.config.labels
+            const key = separator === -1 ? label : label.slice(0, separator)
+            const value = key === 'com.docker.compose.project'
+              ? MOCK_COMPOSE_PROJECT_BY_ID[item.id]
+              : labels?.[key]
+            return value !== undefined && (separator === -1 || value === label.slice(separator + 1))
+          })
+        : scoped
+
       const searched =
         search.length === 0
-          ? scoped
-          : scoped.filter(
+          ? labeled
+          : labeled.filter(
               (item) =>
                 item.name.toLowerCase().includes(search) ||
                 item.image.toLowerCase().includes(search) ||
