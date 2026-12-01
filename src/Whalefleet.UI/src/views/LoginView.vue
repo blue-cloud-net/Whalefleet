@@ -8,6 +8,7 @@ import { useAuthStore } from '@/stores/auth'
 import { setLocale, type AppLocale } from '@/locales'
 import { ErrorCode } from '@/types/api'
 import LangSwitcher from '@/components/common/LangSwitcher.vue'
+import BrandMark from '@/components/common/BrandMark.vue'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -92,10 +93,14 @@ function describeLoginError(error: unknown): string {
     <div class="w-full max-w-sm relative">
       <!-- 品牌区 -->
       <div class="flex flex-col items-center gap-3 mb-8">
+        <!--
+          品牌位：56px 瓦片内放 32px 品牌标（正方形徽章 + 白鲸 + 体内 W 镂空）。
+          底板色跟随主题（`--brand-500`），切蓝/绿/紫时整块标记一起变。
+        -->
         <span
-          class="w-14 h-14 rounded-2xl grid place-items-center text-brand-500 shadow-brand bg-brand-500/10 ring-1 ring-brand-500/20"
+          class="w-14 h-14 rounded-2xl grid place-items-center shadow-brand bg-brand-500/10 ring-1 ring-brand-500/20"
         >
-          <span class="i-carbon-cube text-8" />
+          <BrandMark :size="32" />
         </span>
         <div class="text-center">
           <h1 class="text-xl font-semibold tracking-tight text-content-strong">

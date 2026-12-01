@@ -14,6 +14,7 @@ import ShortcutHelpDialog from '@/components/common/ShortcutHelpDialog.vue'
 import ThemeSwitcher from '@/components/common/ThemeSwitcher.vue'
 import MockBadge from '@/components/common/MockBadge.vue'
 import NotificationBell from '@/components/common/NotificationBell.vue'
+import BrandMark from '@/components/common/BrandMark.vue'
 import HostSelector from '@/components/business/HostSelector.vue'
 
 /**
@@ -202,6 +203,11 @@ function goOverview() {
 
           <!-- Logo / 标题（点击回全局总览） -->
           <!--
+            品牌位用 `BrandMark` 组件（正方形徽章 + 白鲸 + 体内 W 镂空）。
+            ⚠️ 这里的 `i-carbon-cube` **不是**资源图标，而是产品图标——2026-12 才换成品牌标。
+            资源位（容器 / 镜像 / 卷 / 网络）的 `i-carbon-cube` 一律保持不变，
+            换品牌时别误伤（守卫见 tests/brand-mark.spec.ts）。
+
             `-ml-1` 已去掉：它原本用来抵消自身 `px-1.5` 的内边距，让立方体贴齐顶栏左缘，
             但折叠按钮改成 32×32 方形后，这个负边距会啃掉组内间距——
             实测两个按钮的盒子重叠了 2px（折叠 28–60 / Logo 58–190），
@@ -211,8 +217,9 @@ function goOverview() {
             class="flex items-center gap-2 min-w-0 group rounded-md px-1.5 py-1 transition-colors hover:bg-surface-hover"
             @click="goOverview"
           >
-            <span
-              class="i-carbon-cube text-2xl text-brand-500 shrink-0 transition-transform duration-300 group-hover:scale-110"
+            <BrandMark
+              :size="24"
+              class="shrink-0 transition-transform duration-300 group-hover:scale-110"
             />
             <span
               class="font-semibold tracking-tight text-content-strong transition-colors group-hover:text-brand-600 dark:group-hover:text-brand-400 app-truncate"
