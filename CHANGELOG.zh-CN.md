@@ -133,6 +133,29 @@
   同步到 `<html>`（此前要等 Vue 挂载才生效，暗色用户会先看到一帧白底），
   `<meta name="theme-color">` 也跟着明暗与品牌色切换。
 
+### 未分版本——品牌标识（内部草稿）
+
+#### 新增
+
+- **真正的品牌标**：产品图标不再是借用的 Carbon 立方体（那是容器的图标）。新标记是
+  **超椭圆徽章**（n=3.4）+ 一条白鲸，鲸身里的字母 **W 是真镂空**
+  （`fill-rule="evenodd"`，W 作为第二个子路径，因此 W 透出的是徽章底色）。
+  轮廓从 `docs/brand/candidates/brand-F-1.png` **逐像素**提取：有向边追踪 → 等弧长重采样
+  → 环形高斯平滑 → RDP 精简 → Catmull-Rom 转闭合三次贝塞尔。徽章用超椭圆而不是圆角矩形，
+  因为原图是 squircle。
+- **所有品牌位共用一个组件**：`BrandMark` 用 `currentColor` 填徽章底板，因此自动跟随主题色
+  （蓝 / 绿 / 紫），不必为每个主题各画一版。几何数据只有一份
+  （`src/Whalefleet.UI/src/utils/brand-mark.ts`），改造型是一处改动，而不是三份 7KB 路径的副本。
+- **给文档用的静态资产**：`docs/brand/logo.svg`（定稿的 J2 渐变 `#245B99 → #4FA3FF`）
+  是 README 与文档里引用的那份；浏览器标签页图标（`public/favicon.svg`）与它同源。
+
+#### 变更
+
+- **顶栏与登录页**改用 `BrandMark`，不再用 `i-carbon-cube`。资源图标保持不变——立方体在别处
+  仍然表示「容器」——并且有守卫测试（`tests/brand-mark.spec.ts`）拦「全局替换图标误伤资源位」。
+- **文档**：`docs/brand/README.md` 是品牌标的唯一口径（构成、颜色令牌、落点、再生成方式）；
+  `docs/ui-guidelines.md` 不再把品牌位列成 Carbon 图标。
+
 ### 0.13.0 — 账号、团队与安全（内部草稿）
 
 #### 新增

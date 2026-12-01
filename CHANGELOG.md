@@ -160,6 +160,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mount, so dark-mode users saw a white frame first), and `<meta name="theme-color">` follows
   the light/dark mode and the brand colour.
 
+### Unassigned — Brand identity (internal draft)
+
+#### Added
+
+- **A real brand mark**: the product icon is no longer a Carbon cube borrowed from the
+  container icon. The mark is a **squircle badge** (superellipse, n=3.4) carrying a white
+  whale whose body has the letter **W cut out** — a real cut-out (`fill-rule="evenodd"`, with
+  the W as a second sub-path), so the letter shows the badge colour. The outline was extracted
+  **pixel by pixel** from `docs/brand/candidates/brand-F-1.png`: edge tracing → equal-arc
+  resampling → Gaussian smoothing → RDP simplification → Catmull-Rom to cubic Bézier. The
+  badge is a superellipse rather than a rounded rectangle because the source artwork is a
+  squircle.
+- **One component for every brand slot**: `BrandMark` fills the badge with `currentColor`, so
+  it follows the theme colour (blue / green / purple) automatically — no second drawing per
+  theme. The geometry lives in one place (`src/Whalefleet.UI/src/utils/brand-mark.ts`), so a
+  shape change is a single edit instead of three copies of a 7 KB path.
+- **A static asset for documents**: `docs/brand/logo.svg` (final J2 gradient
+  `#245B99 → #4FA3FF`) is what the README and the docs embed; the browser tab icon
+  (`public/favicon.svg`) shares the same geometry.
+
+#### Changed
+
+- **Top bar and login page** render `BrandMark` instead of `i-carbon-cube`. Resource icons are
+  untouched — the cube still means "container" everywhere else — and a guard test
+  (`tests/brand-mark.spec.ts`) fails if a global icon replacement ever reaches them.
+- **Documentation**: `docs/brand/README.md` is the single source of truth for the mark
+  (composition, colour tokens, where it is used, how to regenerate it);
+  `docs/ui-guidelines.md` no longer lists the brand slot as a Carbon icon.
+
 ### 0.13.0 — Accounts, teams and security (internal draft)
 
 #### Added
