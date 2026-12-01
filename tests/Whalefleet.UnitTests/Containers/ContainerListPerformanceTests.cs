@@ -66,12 +66,14 @@ public class ContainerListPerformanceTests
     {
         await using var daemon = new FakeDockerDaemon(BuildContainersJson(100));
 
+        var snapshots = new ContainerSnapshotCache(TimeProvider.System);
         var service = new ContainerService(
             new StubDockerHostAccessor(daemon.Endpoint),
             new NoopAuditLogger(),
             NullLogger<ContainerService>.Instance,
             TestContainerAuthorization.Create(new StubDockerHostAccessor(daemon.Endpoint)),
-            new ContainerAssignmentCoordinator(), new TestContainerAuthorization());
+            new ContainerAssignmentCoordinator(), new TestContainerAuthorization(),
+            snapshots);
 
         var request = new ListContainersRequest { All = true, PageSize = 100 };
 
@@ -84,6 +86,10 @@ public class ContainerListPerformanceTests
         var samples = new long[_measuredIterations];
         for (var i = 0; i < _measuredIterations; i++)
         {
+            // 每次都让快照失效：这条基线量的是「拿到 100 条 JSON → 反序列化 → 投影」，
+            // 快照命中会把最贵的一段（HTTP 往返与反序列化）从测量里抹掉
+            snapshots.Invalidate("perf-host");
+
             var stopwatch = Stopwatch.StartNew();
             var result = await service.ListAsync("perf-host", request);
             stopwatch.Stop();
@@ -120,16 +126,21 @@ public class ContainerListPerformanceTests
         // 若将来有人改成先投影再分页，或漏了 Skip/Take 而每次全量投影，这里会先红。
         await using var daemon = new FakeDockerDaemon(BuildContainersJson(100));
 
+        var snapshots = new ContainerSnapshotCache(TimeProvider.System);
         var service = new ContainerService(
             new StubDockerHostAccessor(daemon.Endpoint),
             new NoopAuditLogger(),
             NullLogger<ContainerService>.Instance,
             TestContainerAuthorization.Create(new StubDockerHostAccessor(daemon.Endpoint)),
-            new ContainerAssignmentCoordinator(), new TestContainerAuthorization());
+            new ContainerAssignmentCoordinator(), new TestContainerAuthorization(),
+            snapshots);
 
         var full = await service.ListAsync(
             "perf-host",
             new ListContainersRequest { All = true, PageSize = 100 });
+
+        snapshots.Invalidate("perf-host");
+
         var paged = await service.ListAsync(
             "perf-host",
             new ListContainersRequest { All = true, PageIndex = 5, PageSize = 10 });

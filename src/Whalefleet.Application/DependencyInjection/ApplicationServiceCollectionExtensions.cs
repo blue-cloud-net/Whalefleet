@@ -109,6 +109,11 @@ public static class ApplicationServiceCollectionExtensions
         // 它的全部价值就是在多个请求之间复用一次几秒钟的 /system/df。
         services.AddSingleton<VolumeUsageCache>();
 
+        // 容器列表的短时快照（见 ContainerSnapshotCache 的说明）：必须 **Singleton**——
+        // 它的全部价值就是在多个请求之间复用同一份守护进程列表，
+        // 切筛选条件时不必再回守护进程拉一次全量。
+        services.AddSingleton<ContainerSnapshotCache>();
+
         // 网络用例（0.2.0）。Scoped：同上。
         services.AddScoped<NetworkService>();
 
