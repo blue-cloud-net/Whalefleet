@@ -51,6 +51,8 @@ public class ContainerEndpointsTests : IAsyncLifetime
 
     private static readonly string[] _noEqualsSignEnv = ["NO_EQUALS_SIGN"];
     private static readonly string[] _sleepCommand = ["sleep", "60"];
+    private static readonly string[] _shellEntrypoint = ["/bin/sh", "-c"];
+    private static readonly string[] _failedCommand = ["exit 3"];
 
     private ApiFactory _factory = null!;
 
@@ -262,22 +264,32 @@ public class ContainerEndpointsTests : IAsyncLifetime
         all.Total.Should().BeGreaterThanOrEqualTo(runningOnly.Total);
     }
 
-    [DockerFact]
+    [DockerImageFact]
     public async Task 列表_状态筛选_仅未运行不含运行中的容器()
     {
         using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+        var name = $"wf-stopped-{Guid.NewGuid():N}";
+        var stopped = await PostDataAsync<CreatedPayload>(client, "create",
+            new { image = DockerAvailability.ImageReference!, name });
+        string? runningId = null;
+        try
+        {
+            var running = await PostDataAsync<CreatedPayload>(client, "create",
+                new { image = DockerAvailability.ImageReference!, name = $"{name}-running", cmd = _sleepCommand });
+            runningId = running.ContainerId;
+            await PostOkAsync(client, "start", new { containerId = runningId });
 
-        using var response = await client.PostAsJsonAsync(
-            $"/api/v1/hosts/{_localHost}/containers/list",
-            new { all = true, state = "stopped", pageSize = 100 });
+            var result = await PostDataAsync<ListPayload>(client, "list",
+                new { all = true, state = "stopped", search = name });
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-
-        var list = await ReadDataAsync<ListPayload>(response);
-
-        // 「未运行」= 已退出 / 已死亡 / 从未启动；已暂停与重启中仍算「还活着」
-        list.Items.Should().OnlyContain(item =>
-            item.State != "running" && item.State != "paused" && item.State != "restarting");
+            result.Items.Should().ContainSingle().Which.Id.Should().Be(stopped.ContainerId);
+        }
+        finally
+        {
+            if (runningId is not null)
+                await PostOkAsync(client, "remove", new { containerId = runningId, force = true });
+            await PostOkAsync(client, "remove", new { containerId = stopped.ContainerId, force = true });
+        }
     }
 
     [DockerFact]
@@ -376,7 +388,7 @@ public class ContainerEndpointsTests : IAsyncLifetime
         list.Counts.ByProject!.Values.Sum(count => count.Total).Should().Be(list.Counts.All);
     }
 
-    [DockerImageFact]
+    [DockerShellImageFact]
     public async Task 列表_状态筛选_失败只返回非零退出的容器()
     {
         using var client = await this.CreateAuthenticatedClientAsync(_adminName);
@@ -386,7 +398,7 @@ public class ContainerEndpointsTests : IAsyncLifetime
 
         using var create = await client.PostAsJsonAsync(
             $"/api/v1/hosts/{_localHost}/containers/create",
-            new { image = "alpine:3.20", name, cmd = new[] { "sh", "-c", "exit 3" } });
+            new { image = DockerAvailability.ShellImageReference!, name, entrypoint = _shellEntrypoint, cmd = _failedCommand });
 
         create.StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -394,32 +406,25 @@ public class ContainerEndpointsTests : IAsyncLifetime
 
         try
         {
-            // 退出之前它是「运行中」，不进「失败」这一档——先等它真的退出
-            var exited = false;
+            await PostOkAsync(client, "start", new { containerId = created.ContainerId });
 
-            for (var attempt = 0; attempt < 30 && !exited; attempt++)
+            // 用 inspect 确认测试夹具已经退出，再单独验证列表契约。
+            ContainerStatePayload? state = null;
+            for (var attempt = 0; attempt < 30; attempt++)
             {
-                using var probe = await client.PostAsJsonAsync(
-                    $"/api/v1/hosts/{_localHost}/containers/list",
-                    new { all = true, pageSize = 100 });
-
-                var current = await ReadDataAsync<ListWithCountsPayload>(probe);
-                var item = current.Items.FirstOrDefault(i => i.Id == created.ContainerId);
-
-                if (item is not null && item.State is not ("running" or "paused" or "restarting"))
-                {
-                    exited = true;
-                    break;
-                }
+                var detail = await PostDataAsync<ContainerExitPayload>(client, "inspect",
+                    new { containerId = created.ContainerId });
+                state = detail.State;
+                if (state.Status == "exited") break;
 
                 await Task.Delay(200);
             }
 
-            exited.Should().BeTrue("容器应当在这段时间内退出");
+            state.Should().Be(new ContainerStatePayload("exited", 3));
 
             using var response = await client.PostAsJsonAsync(
                 $"/api/v1/hosts/{_localHost}/containers/list",
-                new { all = true, state = "failed", pageSize = 100 });
+                new { all = true, state = "failed", search = name });
 
             response.StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -946,6 +951,10 @@ public class ContainerEndpointsTests : IAsyncLifetime
     private sealed record ContainerPayload(string Id, string Name, string Image, string State, string Status);
 
     private sealed record CreatedPayload(string ContainerId, List<string> Warnings);
+
+    private sealed record ContainerExitPayload(ContainerStatePayload State);
+
+    private sealed record ContainerStatePayload(string Status, long? ExitCode);
 
     private sealed record DetailPayload(string Id, string Name, string Image);
 
