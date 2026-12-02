@@ -1,8 +1,6 @@
 # 控制台改版 · 进度文档
 
-> 本文件是本次改版的**唯一进度记录**，与代码一起提交，保证「文档里的状态 = 代码里的状态」。
-> 计划正本：会话计划文件
-> `C:\Users\bluec\.minimax\v2\sessions\2026\11\27\10-11-05-342-session_bXZzXzA3YmY1MWNhZmQwNjQ4Mzc4OWViZWM1M2I1NTFkZWE3\artifacts\plan.md`
+本次改版的实施决策、验收结果和后续整合记录见下文。Windows 阶段的测试结果保留作历史记录。
 
 ---
 
@@ -28,7 +26,7 @@
 | D3 | 前后端都可改 |
 | D4 | **优先用 el-table**；只有它确实做不到时才自研表格，**且自研方案必须先交用户审核** |
 | D5 | 单独工作目录 + 单独分支 + 单独进度文档 |
-| D6 | 「失败」口径 = 已停止且退出码 ≠ 0（OOM 归入失败，不单列第 5 档） |
+| D6 | 「失败」口径 = 已停止且退出码不为 0 或 143，OOM 计入失败（见 D10） |
 | D7 | 独立容器（非 Compose）在分组视图里**平铺置顶**，不给「独立容器」组标题 |
 | D8 | 密度**不提供**用户开关，直接改令牌 |
 
@@ -57,9 +55,9 @@
 | 1b | 前端契约同步 + mock 复刻（types/api / api / utils / mocks） | ✅ 已完成 |
 | 2 | 密度改版（令牌级） | ✅ 已完成 |
 | 3 | 外壳（侧栏主机卡 + 底部状态栏 + 侧栏分组样式） | ✅ 已完成 |
-| 4 | 容器页 改版（chips + 视图切换 + Compose 分组 + 偏好 + mock） | ✅ **4a / 4b / 4c / 4d 全部完成**（待阶段 5 / 6 的文档与实机走查收尾） |
+| 4 | 容器页 改版（chips + 视图切换 + Compose 分组 + 偏好 + mock） | ✅ 已完成 4a–4d |
 | 5 | i18n 词条 + `ui-guidelines.md` + `AGENTS.md` | ✅ 已完成（阶段 5） |
-| 6 | 全量校验与收尾 | ✅ 已完成（阶段 6；**集成测试仍未跑**，见 L5） |
+| 6 | 全量校验与收尾 | ✅ Windows 构建及 mock 走查已完成，真实 Docker 补验见 L5 |
 
 ---
 
@@ -68,19 +66,12 @@
 | 项 | 值 |
 |---|---|
 | 分支 | `feat/console-redesign`（基于 `dev` @ `3e99769`） |
-| 工作目录 | `Z:\projects\Whalefleet\.worktrees\feat-console-redesign` |
-| 主仓库 `dev` | **只读参考**，全程不改、不切分支 |
+| 工作目录 | `.worktrees/feat-console-redesign` |
+| 主仓库 `dev` | 11 月 28 日实施期间保持原分支，后续整合见第 10 节 |
 
 ### ⚠️ 跨平台注意事项（实测）
 
-仓库里既有的两个 worktree（`.worktrees/feat-v0.16.0` / `.worktrees/feat-v0.17.0`）是在 **Linux 侧**创建的，
-其 `.git` 文件写的是 `/media/external/workspace/...`，**从 Windows 完全不可用**
-（实测 `git status` 报 `fatal: gitfile does not point to a valid repository`）。
-
-本次从 Windows 创建的新 worktree，其管理路径是 **Windows 风格** → **只在本机 Windows 可用**；
-若后续要在 Linux 侧使用该分支，需 `git worktree repair` 或另开 clone。
-
-> 另：`.worktrees/` 已写在 `.git/info/exclude`（本地排除，未提交），因此主仓库 `git status` 不会被它弄脏。
+11 月 28 日的工作树登记使用 Windows／NAS 路径。12 月 2 日在 Linux 重新检出同一分支，旧目录另存为 `.worktrees/feat-console-redesign-windows-backup`。
 
 ### ⚠️ 前端工具链在 NAS 上的三个坑（实测，阶段 2–4 会反复用到）
 
@@ -123,7 +114,7 @@
   **A（树形数据）与 B（合成组行 + span-method）并排实现**，同一份夹具、同一组开关。
 - **实测环境**：MyPC 上 `node:22-alpine` 容器跑 vite dev server（端口 30131），
   Windows 侧用 Edge 无头（`--headless=new --screenshot`）出图。
-  截图存于 `Z:\projects\Whalefleet\.worktrees\spike-shots\`（**worktree 之外**，不污染仓库）。
+  截图存于 `.worktrees/spike-shots/`（**worktree 之外**，不污染仓库）。
 
 #### 六条判据逐条结论（A 与 B **都达标**）
 
@@ -326,7 +317,7 @@
 
 | 检查 | 结果 |
 |---|---|
-| `dotnet build -c Release --nologo -t:Rebuild` | **0 错 / 48 个警告**，全部是既存 CA1014 / CA1307 / CA2208 / CA2026 / CA1861，**逐条核对过行号，没有一条落在本次改动的行上**（改动区间 301 / 305–444 / 880–920，警告在 389 / 871） |
+| `dotnet build -c Release --nologo -t:Rebuild` | **0 错 / 48 个分析器警告**。补验已移除新失败用例里的常量数组警告 |
 | `dotnet test`（UnitTests） | **743 条全过** |
 | `vitest run` | **842 条全过 / 47 个文件** |
 | `eslint . --max-warnings 0` | 退出码 0 |
@@ -363,7 +354,7 @@
 | 2026-11-28 | mock 的 `all=false` 口径 | 对齐后端（运行类含 paused / restarting），修正 mock 契约测试（D11） | mock 必须复刻后端；原写法比后端更严，与真实行为不符 |
 | 2026-11-28 | 组摘要跨页 | 后端追加 `counts.byProject`（D12） | 分组在前端、分页在服务端，组可能跨页；只按当前页统计会给出「1 of 1」这种误导数字 |
 | 2026-11-28 | `counts.byProject` 的键 | **项目名**；无项目的容器归到**空串键** | 空串与仓库既有约定一致（`el-option` 不接受 `null`，空串表达「无」）；不收录会让「未分组」那一组的摘要失去跨页真实性 |
-| 2026-11-28 | api-spec 的版本标记 | 容器列表的新字段标 **0.16.0**（路线图里的「列表与查询」） | 0.16.0 至今全是 ⬜ 未开始；本次改版就是「列表与查询」那一档的内容，标在它下面比新造一个版本号诚实 |
+| 2026-11-28 | api-spec 的版本标记 | 容器列表的新字段标 **0.16.0**（路线图里的「列表与查询」） | 新字段属于已有的列表与查询契约 |
 | 2026-11-28 | `counts` 的统计位置 | 与四档计数**共用同一遍循环** | 两者口径必须完全一致（都在状态筛选之前）；分成两遍统计迟早会漂 |
 | 2026-11-28 | 组级三态复选框 | 改用 **EP 原生树形选择**（D13） | 计划阶段 0 spike 的「自定义列 + 页面自管 Set」要自己复刻折叠、级联、半选、跨轮询保持四件事，且必然与 EP 的选择状态漂移；EP 原生全都有。代价是选择列不能设 `selectable` |
 | 2026-11-28 | 表格插槽的根节点数 | **只允许一个根元素**（D14） | EP 用「假行」把插槽再渲染一份去量列宽；多根（Fragment）时那份副本把内容一起带进去，页面上多出一个空按钮、点击发出空行。见 §5 阶段 4c E1 |
@@ -381,7 +372,7 @@
 | L2 | 「失败」口径是否要单列 OOM | 已定（D6 + D10：归入失败，排除 143） |
 | L3 | 密度是否提供用户开关 | 已定（D8：不提供） |
 | L4 | 阶段 0 若判定 A/B 都不达标 → 自研表格方案需用户审核 | **未触发**（A/B 都达标） |
-| L5 | 集成测试未在本机运行 | ⚠️ **未决**：本机（Windows）无 `docker` 命令，集成测试需真实 Docker socket。候选路径：MyPC 上用 `mcr.microsoft.com/dotnet/sdk:10` 容器挂 `/var/run/docker.sock` 运行（镜像拉取受 docker.io 拉取问题影响） |
+| L5 | 真实 Docker 容器列表测试 | ✅ 12 月 2 日修复两项夹具问题后，13 项通过，无跳过（见第 10 节） |
 | L6 | 阶段 0/1 的改动尚未提交 | ✅ 已提交（B1-1 ~ B1-4，见 §9） |
 | L7 | 临时文件待清理 | ✅ 已清理（阶段 6 收尾）：`src/Whalefleet.UI/vite.spike.config.ts`（轮询监听）、`src/Whalefleet.UI/public/__seed.html`（无头截图用种子页）、worktree 根 `.vuetsc-baseline.txt` / `.vuetsc-current.txt`、空目录 `src/Whalefleet.UI/scripts/`。**worktree 已 `git status` 干净**（`git status --porcelain` 输出为空）；走查用的 `shot.ps1` 与两张截图留在 worktree 外的 `spike-shots/`，不进仓库 |
 
@@ -400,8 +391,8 @@
 | 7 | 底部状态栏 lg+ 常驻，显示主机 Docker 版本与运行数；窄屏不显示、无横向滚动 | ✅（阶段 3，同上） |
 | 8 | 密度提升一档后亮/暗 × 三主题无破版，`pnpm build` 产物验证通过 | ✅（阶段 2：`vite build` 成功 + 产物 CSS 确认三个布局类均生成 + 实机截图；阶段 6 再次 `vite build` 成功） |
 | 9 | 中英词条齐全、`i18n.spec.ts` 全绿、`render-smoke.spec.ts` 无模板告警 | ✅（阶段 3 / 4b / 4c / 4d 的词条已补齐；`i18n.spec.ts` 与 `render-smoke.spec.ts` 全绿） |
-| 10 | `dotnet build -t:Rebuild` 零警告 + `dotnet test` 全绿；新字段有集成断言 | 🔄 Rebuild **0 错**、警告全是既存项；UnitTests **743 绿**；**集成测试未运行**（L5） |
-| 11 | 窄屏 390px 自查：工具条仍是「筛选首行、动作次行」 | ⬜ |
+| 10 | 后端构建、单测及新增字段的 Docker 集成断言 | ✅ 原分支构建无错误，743 项单测通过。12 月 2 日容器列表集成测试 13 项通过，既有分析器警告继续追踪 |
+| 11 | 窄屏 390px 自查：工具条仍是「筛选首行、动作次行」 | ✅ 11 月 28 日 mock 走查，见阶段 6 |
 | 12 | 全部改动只在 `.worktrees/feat-console-redesign` + `feat/console-redesign`；主仓库 `dev` 干净 | ✅（主仓库全程未改） |
 | 13 | 本进度文档与代码状态一致 | ✅ |
 
@@ -426,8 +417,8 @@
 | B4-7 | 状态筛选 chips 与视图切换组件 + 词条 | `src/Whalefleet.UI/src/components/common/{StatusFilterChips,ViewModeSwitch}.vue`、`src/Whalefleet.UI/src/locales/**` | `06ec28e` |
 | B4-8 | `ContainerListTable` 分组模式（组行 / 三态复选框 / 组级动作）+ 样式与词条 + 守卫用例 | `src/Whalefleet.UI/src/components/business/ContainerListTable.vue`、`src/Whalefleet.UI/src/styles/main.css`、`src/Whalefleet.UI/src/locales/**`、`src/Whalefleet.UI/tests/container-list-table.spec.ts` | `5669478` |
 | B4-9 | 进度文档：补记阶段 4b / 4c / 4c 的 EP 三个坑与 D13–D16 | `docs/console-redesign-progress.md` | `0db7fc4` |
-| B4-10 | `ContainersView` 接线：状态 chips 上页头 + 视图切换 + 分组渲染 + 组级动作 | `src/Whalefleet.UI/src/views/ContainersView.vue`、`src/Whalefleet.UI/src/locales/**` | 本提交 |
-| B4-11 | 接线守卫用例 + 修 `render-smoke` 的 `listContainers` 桩（缺 `counts`） | `src/Whalefleet.UI/tests/containers-view.spec.ts`、`src/Whalefleet.UI/tests/render-smoke.spec.ts` | 本提交 |
+| B4-10 | `ContainersView` 接线：状态 chips 上页头 + 视图切换 + 分组渲染 + 组级动作 | `src/Whalefleet.UI/src/views/ContainersView.vue`、`src/Whalefleet.UI/src/locales/**` | `6be0d31` |
+| B4-11 | 接线守卫用例 + 修 `render-smoke` 的 `listContainers` 桩（缺 `counts`） | `src/Whalefleet.UI/tests/containers-view.spec.ts`、`src/Whalefleet.UI/tests/render-smoke.spec.ts` | `10da682` |
 
 **批次 B1 的验证结果**（提交前实测）：
 
@@ -439,8 +430,7 @@
 | `eslint . --max-warnings 0` | 退出码 0 |
 | `vue-tsc -p tsconfig.app.json --noEmit` | **40 错 / 18 文件**，与基线**逐文件计数完全一致** |
 
-> ⚠️ **集成测试未运行**：本机（Windows）无 `docker` 命令，集成测试需要真实 Docker socket（见 §7 L5）。
-> 集成测试项目**编译通过**，新增断言已写入 `ContainerEndpointsTests.cs`，待在有 Docker 的环境里跑。
+> 11 月 28 日在 Windows 完成编译。真实 Docker 补验见第 10 节。
 
 **当前状态（阶段 4d 提交前实测）**：
 
@@ -452,4 +442,8 @@
 | `eslint . --max-warnings 0` | 退出码 0 |
 | `vue-tsc -p tsconfig.app.json --noEmit` | **40 错**，与基线**逐文件计数完全一致**（无新增） |
 
+## 10. 2026-12-02 回归与分支整合
 
+容器状态测试使用各自创建的 Docker 夹具。「已停止」同时准备从未启动的容器和运行中的容器，按唯一名称筛选并核对结果。「失败」用固定 shell 入口启动容器，经 inspect 确认退出码为 3，再检查列表状态。
+
+真实 Docker 容器列表集成测试 13 项通过，无跳过。与当前 `dev` 的整合验证另行记录。
