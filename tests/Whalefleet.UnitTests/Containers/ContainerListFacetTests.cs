@@ -33,7 +33,8 @@ public class ContainerListFacetTests
             new NoopAuditLogger(),
             NullLogger<ContainerService>.Instance,
             TestContainerAuthorization.Create(new StubDockerHostAccessor(daemon.Endpoint)),
-            new ContainerAssignmentCoordinator(), new TestContainerAuthorization());
+            new ContainerAssignmentCoordinator(), new TestContainerAuthorization(),
+            new ContainerSnapshotCache(TimeProvider.System));
 
     /// <summary>
     /// 四个容器：两个运行中、一个正常退出、一个异常退出（137）。
@@ -230,6 +231,24 @@ public class ContainerListFacetTests
         result.Items.Should().HaveCount(3);
         result.Counts.ByProject["shop"].Total.Should().Be(2);
         result.Counts.ByProject["shop"].Running.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task 标签筛选_列表和项目计数使用同一批容器()
+    {
+        await using var daemon = new FakeDockerDaemon(ComposedContainers);
+        var service = ServiceFor(daemon);
+
+        var result = await service.ListAsync("h", new ListContainersRequest
+        {
+            Label = "com.docker.compose.project=shop",
+            State = ContainerStateFilter.Running
+        });
+
+        result.Items.Should().ContainSingle().Which.Id.Should().Be("b1");
+        result.Counts.All.Should().Be(2);
+        result.Counts.Running.Should().Be(1);
+        result.Counts.ByProject.Should().ContainSingle().Which.Key.Should().Be("shop");
     }
 
     [Fact]
