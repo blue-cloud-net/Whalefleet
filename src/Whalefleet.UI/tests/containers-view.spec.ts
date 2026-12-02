@@ -1,11 +1,12 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import ElementPlus from 'element-plus'
 import { i18n } from '../src/locales'
 import { useAuthStore, type CurrentUser } from '../src/stores/auth'
 import type { ContainerSummary } from '../src/types/api'
+import { PAGE_SIZE_ALL, usePreferencesStore } from '../src/stores/preferences'
 
 /**
  * 容器列表页的 **控制台改版接线**（状态 chips / 视图切换 / 分组渲染）。
@@ -134,15 +135,16 @@ function seedAuth(): void {
 }
 
 /** 挂载容器列表页并等首屏数据落定。 */
-async function mountView(): Promise<VueWrapper> {
+async function mountView(query = '', showAll = false): Promise<VueWrapper> {
   const pinia = createPinia()
 
   setActivePinia(pinia)
   seedAuth()
+  if (showAll) usePreferencesStore().setPageSize(PAGE_SIZE_ALL)
 
   const router = createRouter({ history: createWebHistory(), routes })
 
-  await router.push('/hosts/prod-01/containers')
+  await router.push('/hosts/prod-01/containers' + query)
   await router.isReady()
 
   const wrapper = mount((await import('../src/views/ContainersView.vue')).default, {
@@ -208,11 +210,51 @@ describe('容器列表页 · 控制台改版接线', () => {
     const wrapper = await mountView()
 
     await chips(wrapper)[3]!.trigger('click')
-    await wrapper.vm.$nextTick()
-    await Promise.resolve()
+    await flushPromises()
 
+    expect(wrapper.vm.$route.query.status).toBe('failed')
     const last = listContainersMock.mock.calls.at(-1)?.[1] as { state?: string }
     expect(last?.state).toBe('failed')
+
+    wrapper.unmount()
+  })
+
+  it('从 URL 恢复失败状态、关键字和标签过滤', async () => {
+    const wrapper = await mountView('?status=failed&q=shop&tag=env%3Dprod')
+
+    expect(listContainersMock.mock.calls.at(-1)?.[1]).toMatchObject({
+      state: 'failed',
+      search: 'shop',
+      label: 'env=prod'
+    })
+    expect(chips(wrapper)[3]!.attributes('aria-pressed')).toBe('true')
+
+    wrapper.unmount()
+  })
+
+  it('全部模式在普通列表虚拟滚动，切换分组后显示组行与子行', async () => {
+    const items = Array.from({ length: 60 }, (_, index) => container({
+      id: `c${index}`,
+      name: `shop-api-${index}`
+    }))
+    listContainersMock.mockResolvedValue({
+      items,
+      total: items.length,
+      pageIndex: 0,
+      pageSize: items.length,
+      counts: COUNTS
+    })
+    const wrapper = await mountView('', true)
+
+    expect(wrapper.find('.container-table-windowed').exists()).toBe(true)
+    expect(wrapper.findAll('.el-table__body-wrapper tbody tr').length).toBeLessThan(items.length)
+
+    await groupSwitch(wrapper)!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.container-table-windowed').exists()).toBe(false)
+    expect(wrapper.find('.app-table-group-row').text()).toContain('shop')
+    expect(wrapper.text()).toContain('shop-api-59')
 
     wrapper.unmount()
   })
