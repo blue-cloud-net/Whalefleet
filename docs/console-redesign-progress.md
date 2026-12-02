@@ -26,7 +26,7 @@
 | D3 | 前后端都可改 |
 | D4 | **优先用 el-table**；只有它确实做不到时才自研表格，**且自研方案必须先交用户审核** |
 | D5 | 单独工作目录 + 单独分支 + 单独进度文档 |
-| D6 | 「失败」口径 = 已停止且退出码不为 0 或 143，OOM 计入失败（见 D10） |
+| D6 | 「失败」初始口径 = 已停止且退出码 ≠ 0，OOM 计入失败（实施时的 143 例外见 D10） |
 | D7 | 独立容器（非 Compose）在分组视图里**平铺置顶**，不给「独立容器」组标题 |
 | D8 | 密度**不提供**用户开关，直接改令牌 |
 
@@ -66,7 +66,7 @@
 | 项 | 值 |
 |---|---|
 | 分支 | `feat/console-redesign`（基于 `dev` @ `3e99769`） |
-| 工作目录 | `.worktrees/feat-console-redesign` |
+| 工作目录 | 主工作树（嵌套 worktree `.worktrees/feat-console-redesign` 已于 2026-12-02 移除） |
 | 主仓库 `dev` | 11 月 28 日实施期间保持原分支，后续整合见第 10 节 |
 
 ### ⚠️ 跨平台注意事项（实测）
@@ -402,23 +402,25 @@
 
 | 批次 | 内容 | 范围 | hash |
 |---|---|---|---|
-| B1-1 | 后端契约：项目名 / 退出码 / 分面计数 / `state=failed` + 单测与集成测试 | `src/Whalefleet.Application/Containers/*`、`tests/Whalefleet.UnitTests/Containers/*`、`tests/Whalefleet.IntegrationTests/Endpoints/ContainerEndpointsTests.cs` | `e3cc8da` |
-| B1-2 | 前端契约同步（类型 / 接口 / 纯函数 / 测试口径修正） | `src/Whalefleet.UI/src/{types,api,utils}/**`、`src/Whalefleet.UI/tests/*` | `a025526` |
-| B1-3 | mock 复刻分面计数与新字段 | `src/Whalefleet.UI/src/mocks/**` | `0d61fd8` |
-| B1-4 | 进度文档（阶段 -1 / 0 / 1 / 1b 的完整记录与决策日志） | `docs/console-redesign-progress.md` | `61d0603` |
-| B2 | 密度令牌改版（令牌 + 三处硬编码收敛 + 产物 CSS 验证） | `src/Whalefleet.UI/src/{styles,layouts,components,uno.config.ts}` | `22a76b6` |
-| B3 | 外壳（侧栏主机卡 + 底部状态栏 + 词条） | `src/Whalefleet.UI/src/layouts/**`、`src/Whalefleet.UI/src/locales/**` | `43f7a32` |
-| B4-1 | 后端 `counts.byProject`（D12）+ 单测 + 集成断言 | `src/Whalefleet.Application/Containers/*`、`tests/**` | `c192b60` |
-| B4-2 | 前端契约同步（`byProject` 类型 + 纯函数 + 单测） | `src/Whalefleet.UI/src/{types,utils}/**`、`src/Whalefleet.UI/tests/container-status.spec.ts` | `a8cfc7f` |
-| B4-3 | mock 复刻按项目计数 | `src/Whalefleet.UI/src/mocks/**`、`src/Whalefleet.UI/tests/mock-contract.spec.ts` | `ad5af62` |
-| B4-4 | mock 排序改为排在状态筛选之后（既有缺陷） | `src/Whalefleet.UI/src/mocks/**`、`src/Whalefleet.UI/tests/mock-contract.spec.ts` | `17290db` |
-| B4-5 | 容器列表响应契约进 api-spec（补齐阶段 1 遗漏的字段）+ 进度记录 | `docs/api-spec.md`、`docs/console-redesign-progress.md` | `e8951bb` |
-| B4-6 | 前端底座：分组纯函数 + 视图偏好 + 纯函数单测 | `src/Whalefleet.UI/src/utils/container-grouping.ts`、`src/Whalefleet.UI/src/stores/preferences.ts`、`src/Whalefleet.UI/tests/*` | `e515448` |
-| B4-7 | 状态筛选 chips 与视图切换组件 + 词条 | `src/Whalefleet.UI/src/components/common/{StatusFilterChips,ViewModeSwitch}.vue`、`src/Whalefleet.UI/src/locales/**` | `06ec28e` |
-| B4-8 | `ContainerListTable` 分组模式（组行 / 三态复选框 / 组级动作）+ 样式与词条 + 守卫用例 | `src/Whalefleet.UI/src/components/business/ContainerListTable.vue`、`src/Whalefleet.UI/src/styles/main.css`、`src/Whalefleet.UI/src/locales/**`、`src/Whalefleet.UI/tests/container-list-table.spec.ts` | `5669478` |
-| B4-9 | 进度文档：补记阶段 4b / 4c / 4c 的 EP 三个坑与 D13–D16 | `docs/console-redesign-progress.md` | `0db7fc4` |
-| B4-10 | `ContainersView` 接线：状态 chips 上页头 + 视图切换 + 分组渲染 + 组级动作 | `src/Whalefleet.UI/src/views/ContainersView.vue`、`src/Whalefleet.UI/src/locales/**` | `6be0d31` |
-| B4-11 | 接线守卫用例 + 修 `render-smoke` 的 `listContainers` 桩（缺 `counts`） | `src/Whalefleet.UI/tests/containers-view.spec.ts`、`src/Whalefleet.UI/tests/render-smoke.spec.ts` | `10da682` |
+| B1-1 | 后端契约：项目名 / 退出码 / 分面计数 / `state=failed` + 单测与集成测试 | `src/Whalefleet.Application/Containers/*`、`tests/Whalefleet.UnitTests/Containers/*`、`tests/Whalefleet.IntegrationTests/Endpoints/ContainerEndpointsTests.cs` | `f04c3f8` |
+| B1-2 | 前端契约同步（类型 / 接口 / 纯函数 / 测试口径修正） | `src/Whalefleet.UI/src/{types,api,utils}/**`、`src/Whalefleet.UI/tests/*` | `79c5687` |
+| B1-3 | mock 复刻分面计数与新字段 | `src/Whalefleet.UI/src/mocks/**` | `acb6bc3` |
+| B1-4 | 进度文档（阶段 -1 / 0 / 1 / 1b 的完整记录与决策日志） | `docs/console-redesign-progress.md` | `da7b85a` |
+| B2 | 密度令牌改版（令牌 + 三处硬编码收敛 + 产物 CSS 验证） | `src/Whalefleet.UI/src/{styles,layouts,components,uno.config.ts}` | `1465cdb` |
+| B3 | 外壳（侧栏主机卡 + 底部状态栏 + 词条） | `src/Whalefleet.UI/src/layouts/**`、`src/Whalefleet.UI/src/locales/**` | `ad26e17` |
+| B4-1 | 后端 `counts.byProject`（D12）+ 单测 + 集成断言 | `src/Whalefleet.Application/Containers/*`、`tests/**` | `c7ba0b2` |
+| B4-2 | 前端契约同步（`byProject` 类型 + 纯函数 + 单测） | `src/Whalefleet.UI/src/{types,utils}/**`、`src/Whalefleet.UI/tests/container-status.spec.ts` | `d76f202` |
+| B4-3 | mock 复刻按项目计数 | `src/Whalefleet.UI/src/mocks/**`、`src/Whalefleet.UI/tests/mock-contract.spec.ts` | `c28401d` |
+| B4-4 | mock 排序改为排在状态筛选之后（既有缺陷） | `src/Whalefleet.UI/src/mocks/**`、`src/Whalefleet.UI/tests/mock-contract.spec.ts` | `5c171ad` |
+| B4-5 | 容器列表响应契约进 api-spec（补齐阶段 1 遗漏的字段）+ 进度记录 | `docs/api-spec.md`、`docs/console-redesign-progress.md` | `7fe803a` |
+| B4-6 | 前端底座：分组纯函数 + 视图偏好 + 纯函数单测 | `src/Whalefleet.UI/src/utils/container-grouping.ts`、`src/Whalefleet.UI/src/stores/preferences.ts`、`src/Whalefleet.UI/tests/*` | `135b564` |
+| B4-7 | 状态筛选 chips 与视图切换组件 + 词条 | `src/Whalefleet.UI/src/components/common/{StatusFilterChips,ViewModeSwitch}.vue`、`src/Whalefleet.UI/src/locales/**` | `496784f` |
+| B4-8 | `ContainerListTable` 分组模式（组行 / 三态复选框 / 组级动作）+ 样式与词条 + 守卫用例 | `src/Whalefleet.UI/src/components/business/ContainerListTable.vue`、`src/Whalefleet.UI/src/styles/main.css`、`src/Whalefleet.UI/src/locales/**`、`src/Whalefleet.UI/tests/container-list-table.spec.ts` | `83f3f95` |
+| B4-9 | 进度文档：补记阶段 4b / 4c / 4c 的 EP 三个坑与 D13–D16 | `docs/console-redesign-progress.md` | `57dab22` |
+| B4-10 | `ContainersView` 接线：状态 chips 上页头 + 视图切换 + 分组渲染 + 组级动作 | `src/Whalefleet.UI/src/views/ContainersView.vue`、`src/Whalefleet.UI/src/locales/**` | `53baa07` |
+| B4-11 | 接线守卫用例 + 修 `render-smoke` 的 `listContainers` 桩（缺 `counts`） | `src/Whalefleet.UI/tests/containers-view.spec.ts`、`src/Whalefleet.UI/tests/render-smoke.spec.ts` | `2e08d38` |
+| B4-12 | 整合 `dev` 后的单测夹具适配（快照缓存构造 + 标签筛选用例） | `tests/Whalefleet.UnitTests/Containers/ContainerListFacetTests.cs` | `c741cc0` |
+| B4-13 | 整合 `dev` 后的前端接线用例同步（URL 恢复 / 分组虚拟滚动） | `src/Whalefleet.UI/tests/containers-view.spec.ts` | `4f29076` |
 
 **批次 B1 的验证结果**（提交前实测）：
 
@@ -446,4 +448,28 @@
 
 容器状态测试使用各自创建的 Docker 夹具。「已停止」同时准备从未启动的容器和运行中的容器，按唯一名称筛选并核对结果。「失败」用固定 shell 入口启动容器，经 inspect 确认退出码为 3，再检查列表状态。
 
-真实 Docker 容器列表集成测试 13 项通过，无跳过。与当前 `dev` 的整合验证另行记录。
+分支上的真实 Docker 容器列表集成测试 13 项通过，无跳过。
+
+整合 `dev` 后，状态计数基于用户有权查看且命中项目、标签和关键字的容器。状态筛选在计数之后执行，再排序和分页。四个状态档位共用 0.16 的 Docker 列表快照，关键字、标签和状态可随 URL 恢复。
+
+普通列表的「全部」模式沿用 0.16 的虚拟窗口和按需挂载的行操作菜单。Compose 分组使用 Element Plus 树形表格，保留展开、级联选择、项目动作和跨页项目计数。切换视图会清空选择。390 px 下，搜索框和标签输入框分别占一行，表格宽度变化由表格内部滚动处理。
+
+| 验证 | 结果 |
+|---|---|
+| Release 全量构建 | 0 错误，49 个分析器警告。此次整合产生的 CA1859 已消除 |
+| 后端单测 | 757 项通过 |
+| 真实 Docker 集成回归 | 950 项通过，2 项跳过，1 项失败。同一 registry 不可达用例在原 `dev` 上复现，均为预期 502、实得 200 |
+| 前端 | 882 项测试通过，lint 和 `pnpm build` 通过。实际 Vue 类型检查与 `dev` 基线相同 |
+| Chromium mock 走查 | 验证虚拟窗口滚到底部、Compose 分组切换、失败状态写入 URL，以及 390 px 下标签输入框和页面宽度。未重测 0.16 首屏延迟或滚动帧率 |
+
+### 10.1 分支线性化（rebase 到 `dev`）
+
+分支随后整体 rebase 到 `dev`（`4feb0e5`）：25 个分支提交线性重放，合并提交里的手工适配拆成 B4-12 / B4-13 两个提交补回。第 9 节的批次 hash 按重放后的新历史逐条更新。
+
+重放后重新跑了一遍全量校验：Release 全量构建 0 错误、49 个分析器警告；后端单测 757 项通过；真实 Docker 集成回归 951 项通过、2 项跳过、0 项失败（上一轮那条 registry 不可达的失败本次未复现）；前端 882 项测试通过，eslint 与 `vite build` 通过。
+
+⚠️ **本机跑前端测试必须加 `--localstorage-file`**：Node 26 暴露了实验性的全局 `localStorage`，它会遮蔽 jsdom 的实现，于是 7 个测试文件在收集阶段就报 `Cannot read properties of undefined (reading 'getItem')` / `(reading 'clear')`——症状是「`localStorage` 不存在」，与业务代码无关。
+
+```bash
+NODE_OPTIONS="--localstorage-file=/tmp/node-localstorage.json" pnpm test
+```
