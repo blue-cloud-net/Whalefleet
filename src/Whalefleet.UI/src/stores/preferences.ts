@@ -34,7 +34,7 @@ export type PageSize = (typeof PAGE_SIZE_OPTIONS)[number] | typeof PAGE_SIZE_ALL
 /**
  * 容器列表**全部**可开关的列（顺序即列选择面板里的顺序）。
  *
- * ## 为什么从「只有三个指标列」扩到七列
+ * ## 为什么从「只有三个指标列」扩到基础信息列
  * 列选择器只列指标时，它读起来像是「指标开关」而不是「显示哪些列」——
  * 用户想收窄一张很宽的表（隐藏端口 / 创建时间）时找不到入口，
  * 只能去改窗口宽度。现在基础信息列也是可关的。
@@ -50,6 +50,7 @@ export type PageSize = (typeof PAGE_SIZE_OPTIONS)[number] | typeof PAGE_SIZE_ALL
  */
 export const CONTAINER_COLUMNS = [
   'image',
+  'composeProject',
   'state',
   'ports',
   'created',
@@ -65,7 +66,7 @@ export type ContainerColumn = (typeof CONTAINER_COLUMNS)[number]
  *
  * 关掉它们不省任何请求——列表接口本来就把这些字段一起返回了。
  */
-export const CONTAINER_BASIC_COLUMNS = ['image', 'state', 'ports', 'created'] as const
+export const CONTAINER_BASIC_COLUMNS = ['image', 'composeProject', 'state', 'ports', 'created'] as const
 
 /**
  * 运行指标列：默认全部**关闭**。
@@ -84,6 +85,7 @@ export const CONTAINER_METRIC_COLUMNS = ['cpu', 'memory', 'network'] as const
  */
 export const CONTAINER_COLUMN_DEFAULTS: Record<ContainerColumn, boolean> = {
   image: true,
+  composeProject: true,
   state: true,
   ports: true,
   created: true,

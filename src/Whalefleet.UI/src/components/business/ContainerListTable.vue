@@ -96,6 +96,7 @@ const props = withDefaults(
     loading?: boolean
     /** 是否显示「服务」列（compose 服务名）。 */
     showServiceColumn?: boolean
+    showComposeProject?: boolean
     /** 是否显示行动作列。 */
     showActions?: boolean
   }>(),
@@ -164,6 +165,7 @@ const COLUMN_ORDER = [
   'name',
   'service',
   'image',
+  'composeProject',
   'state',
   'cpu',
   'memory',
@@ -188,6 +190,8 @@ function isColumnVisible(key: ColumnKey): boolean {
       return true
     case 'service':
       return props.showServiceColumn
+    case 'composeProject':
+      return props.showComposeProject && (props.columns.composeProject ?? CONTAINER_COLUMN_DEFAULTS.composeProject)
     case 'actions':
       return props.showActions
     default:
@@ -769,6 +773,17 @@ function formatRate(bytesPerSecond: number | null): string {
       分成两列时一行里会出现「运行中 / 不健康」两个词，读者得自己判断哪个才是结论。
       合成后只有四种结论：健康 / 不健康（黄）/ 运行中 / 已停止。
     -->
+    <el-table-column
+      v-if="isColumnVisible('composeProject')"
+      :label="t('container.col.composeProject')"
+      min-width="140"
+      show-overflow-tooltip
+    >
+      <template #default="{ row }">
+        {{ row.composeProject ?? '—' }}
+      </template>
+    </el-table-column>
+
     <el-table-column
       v-if="isColumnVisible('state')"
       prop="state"

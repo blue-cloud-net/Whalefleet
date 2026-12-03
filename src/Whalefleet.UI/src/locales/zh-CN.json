@@ -340,6 +340,7 @@
       "selectFirst": "先勾选要操作的容器"
     },
     "col": {
+      "composeProject": "编排项目",
       "actions": "操作",
       "cpu": "CPU",
       "cpuTitle": "最近 {count} 次采样，纵轴 0–{max}%",

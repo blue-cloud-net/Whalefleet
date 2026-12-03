@@ -340,6 +340,7 @@
       "selectFirst": "Select the containers to operate on first"
     },
     "col": {
+      "composeProject": "Compose project",
       "actions": "Actions",
       "cpu": "CPU",
       "cpuTitle": "Last {count} samples, vertical axis 0–{max}%",

@@ -653,6 +653,7 @@ const metricsEnabled = computed(
  */
 const COLUMN_LABELS: Record<ContainerColumn, string> = {
   image: 'container.col.image',
+  composeProject: 'container.col.composeProject',
   state: 'container.col.state',
   ports: 'container.col.ports',
   created: 'container.col.created',
@@ -1619,7 +1620,7 @@ onBeforeUnmount(() => {
                     {{ t(group.label) }}
                   </p>
                   <el-checkbox
-                    v-for="column in group.columns"
+                    v-for="column in group.columns.filter(key => key !== 'composeProject' || viewMode === 'list')"
                     :key="column"
                     :model-value="columns[column]"
                     @change="prefs.setContainerColumn(column, $event as boolean)"
@@ -1676,6 +1677,7 @@ onBeforeUnmount(() => {
           :health-map="healthMap"
           :series="series"
           :columns="columns"
+          :show-compose-project="viewMode === 'list'"
           :loading="loading"
           @open-detail="openInspect"
           @selection-change="onSelectionChange"
