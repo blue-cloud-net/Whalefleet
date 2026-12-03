@@ -390,15 +390,28 @@ public class NetworkEndpointsTests : IAsyncLifetime
         using var client = await this.LoginAsync();
         var first = NewName("sub-a");
         var second = NewName("sub-b");
-        var subnet = $"172.{Random.Shared.Next(31, 40)}.0.0/16";
+        string? subnet = null;
 
         try
         {
-            using var created = await client.PostAsJsonAsync(
-                $"/api/v1/hosts/{_localHost}/networks/create",
-                new { name = first, driver = "bridge", subnet });
+            // ⚠️ **不能只随机取一个子网**：宿主机上别的项目可能正占着
+            // `172.20.0.0/16` 这类网段（本机的 compose 用例残留网络就占着好几段），
+            // 随机撞上会得到 409，用例以「创建失败」收场——而它要验的
+            // 与宿主机上已有的网络无关。因此从候选池里逐个试，409 就换下一个。
+            foreach (var candidate in SubnetCandidates())
+            {
+                using var attempt = await client.PostAsJsonAsync(
+                    $"/api/v1/hosts/{_localHost}/networks/create",
+                    new { name = first, driver = "bridge", subnet = candidate });
 
-            created.StatusCode.Should().Be(HttpStatusCode.OK);
+                if (attempt.StatusCode == HttpStatusCode.OK)
+                {
+                    subnet = candidate;
+                    break;
+                }
+            }
+
+            subnet.Should().NotBeNull("候选池里的子网应当至少有一个可用");
 
             using var conflict = await client.PostAsJsonAsync(
                 $"/api/v1/hosts/{_localHost}/networks/create",
