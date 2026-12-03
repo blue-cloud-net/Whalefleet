@@ -37,6 +37,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an existing host in place after verifying its Docker Engine identity.
 - Build and deploy the standalone Agent with the [Agent deployment guide](docs/v0.17.0-agent-design.md#部署与验收).
 
+### Unassigned — Top bar overlay fix (internal draft)
+
+#### Fixed
+
+- **The "Change password" dialog in the top bar now opens**: clicking it did nothing except
+  for a shadow band appearing over the header. The header uses `backdrop-blur`, and
+  `backdrop-filter` turns an element into the **containing block** for its `position: fixed`
+  descendants; the dialog was never teleported to `<body>` (`el-dialog` defaults
+  `append-to-body` to `false`), so the whole overlay was pinned to the 56–64 px header strip
+  and pushed out of the viewport. The dialog is now teleported to `<body>`, so the overlay
+  and the dialog are positioned against the viewport again.
+- Every `el-dialog` in the top bar component tree must be teleported to `<body>`. This is
+  guarded by `tests/header-dialog.spec.ts`, including a runtime assertion that the dialog
+  DOM ends up on `body`.
+
 ### 0.16.0 — Lists and queries (internal draft)
 
 - Added Docker label filters and shareable search and status on the container list.

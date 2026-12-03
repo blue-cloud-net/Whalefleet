@@ -437,6 +437,14 @@ DDD 战术模式（聚合根 / 领域事件 / 领域服务）**已整体移除**
 
 ---
 
+### 0.17.0 定位与浮层新增的陷阱
+
+| # | 陷阱 | 后果 / 正确做法 |
+|---|------|----------------|
+| 101 | **`backdrop-filter` 会成为 `position: fixed` 后代的包含块** | 按 CSS Filter Effects 规范，元素只要 `backdrop-filter` 不为 `none`（`filter` / `transform` / `will-change` / `contain` 同理），它就成了其 `position: fixed` 后代的**包含块**——`fixed` 不再相对视口，而是相对它。⚠️ 顶栏 `<header>` 带 `backdrop-blur-md backdrop-saturate-150`（产物里是一条 `backdrop-filter: blur(12px) saturate(1.5)`），于是顶栏里**就地渲染**的浮层全被钉死在顶栏那条 56~64px 的窄条上：`.el-overlay`（`fixed; inset:0`）变成一条压在顶栏上的暗色阴影带，`.el-overlay-dialog` 只有顶栏那么高，而 `.el-dialog` 的 `margin: var(--el-dialog-margin-top,15vh) auto 50px` 把它整个推出可视区 ⇒ **对话框完全看不见**。症状是「点击没反应，只有头部有一道阴影」，**控制台零报错、零告警**。正解：`el-dialog` 加 `append-to-body`（EP 的 `append-to-body` 默认 **false**，源码 `dialog.vue_vue_type_script_setup_true_lang.mjs` 里 `disabled: appendTo !== "body" ? false : !appendToBody` ⇒ 不传就**不传送**），把 DOM 送到 `<body>` 后 `fixed` 重新相对视口。⚠️ **凡是渲染在带 `backdrop-filter` / `filter` / `transform` 的祖先里的 fixed 浮层都要这么处理**（`el-popover` / `el-tooltip` 默认已 `teleported`，`el-dialog` / `el-drawer` 没有）。⚠️ 守卫**不能**用「文件里出现过 `append-to-body` 这个词」来判定——组件里那段解释成因的注释也含这个词，属性真被删掉时守卫照样绿；必须看**标签本体**上有没有这个属性（`tests/header-dialog.spec.ts` 守它） |
+
+---
+
 ## 发布流程
 
 > **一句话**：合并进 `main` 不是发布；**合并 Release Please 开出的「版本号 PR」才是发布**。

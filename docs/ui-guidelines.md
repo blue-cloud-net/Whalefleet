@@ -407,6 +407,7 @@ HOST_TONE_RAIL[tone]                // 卡片左侧色条
 | 场景 | 约定 |
 |------|------|
 | **危险操作**（删除、停止） | 必须二次确认（`el-popconfirm` 或 `el-dialog`）；按钮用 `danger` 类型 |
+| **浮层要传送到 `<body>`** | `el-dialog` 的 `append-to-body` 默认是 **false** ⇒ 对话框**就地渲染**在调用点里。而顶栏带 `backdrop-blur`，`backdrop-filter` 会成为其 `position: fixed` 后代的**包含块** ⇒ 就地渲染的浮层被钉在顶栏那条几十像素高的窄条上、推出可视区 ⇒ 症状是「点了没反应，只有头部多出一道阴影」，控制台零报错。因此**渲染在带 `backdrop-filter` / `filter` / `transform` 的祖先里的 `el-dialog` 必须带 `append-to-body`**（`el-popover` / `el-tooltip` 默认已 `teleported`，不受影响）。由 `tests/header-dialog.spec.ts` 守卫 |
 | **加载态** | 列表用骨架屏（`el-skeleton`，底色已在 `main.css` 桥接到 `--border-subtle`）；按钮用 loading 态禁用；禁止「按钮无反馈」 |
 | **空状态** | 用 `EmptyState`（图标 + 文案 + 可选 CTA）。`tone` 区分「正常为空」(`neutral`) 与「出错了」(`warning` / `error`)——两者都画成灰色卡片会让用户以为是自己操作的问题 |
 | **功能未实现** | 用 `PlaceholderSection`（版本徽章 + 能力清单 + 排期说明），**不要**用空卡片 |
