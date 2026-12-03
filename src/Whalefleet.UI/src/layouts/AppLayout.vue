@@ -210,7 +210,7 @@ function goOverview() {
 
           <!-- Logo / 标题（点击回全局总览） -->
           <!--
-            品牌位用 `BrandMark` 组件（正方形徽章 + 白鲸 + 体内 W 镂空）。
+            品牌位用 `BrandMark` 组件（I-3 蓝色渐变徽章）。
             ⚠️ 这里的 `i-carbon-cube` **不是**资源图标，而是产品图标——2026-12 才换成品牌标。
             资源位（容器 / 镜像 / 卷 / 网络）的 `i-carbon-cube` 一律保持不变，
             换品牌时别误伤（守卫见 tests/brand-mark.spec.ts）。

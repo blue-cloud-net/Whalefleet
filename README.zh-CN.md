@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/brand/logo.svg" alt="Whalefleet" width="128" />
+  <img src="docs/brand/candidates/brand-I-3.png" alt="Whalefleet" width="128" />
 </div>
 
 # Whalefleet
@@ -198,7 +198,7 @@ dotnet Whalefleet.Api.dll --urls http://0.0.0.0:8080
 | [docs/architecture.md](docs/architecture.md) | 系统分层、多主机 DockerClient 工厂、SDK 隔离、通信机制 |
 | [docs/api-spec.md](docs/api-spec.md) | RPC 风格 API 约定 + 错误码分段 + SignalR Hub + WebSocket 终端 |
 | [docs/ui-guidelines.md](docs/ui-guidelines.md) | UI 布局规范（布局图 / 断点 / 组件分层 / 快捷键 / 主题 / 路由） |
-| [docs/brand/README.md](docs/brand/README.md) | 品牌标识：定稿方案、颜色令牌、落点清单与使用规则（仅中文） |
+| [docs/brand/README.md](docs/brand/README.md) | 品牌标识：原始设计图、定稿方案与使用位置（仅中文） |
 | [CHANGELOG.md](CHANGELOG.md) | 变更记录（英文）｜ [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)（中文） |
 | [AGENTS.md](AGENTS.md) | AI 代理协作指南（构建命令 / 架构铁律 / 踩坑清单） |
 
