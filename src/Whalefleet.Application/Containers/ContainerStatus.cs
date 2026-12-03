@@ -10,9 +10,6 @@ namespace Whalefleet.Application.Containers;
 /// <b>整台主机</b>的容器，为此给每个容器发一次 inspect 是不成的（那是 N 次守护进程往返）。
 /// 因此这里解析状态文本：与 <see cref="ContainerHealth"/> 解析 <c>(healthy)</c> 是同一套路，
 /// 都是「列表接口只有一个文本，那就从这个文本里读出结构化事实」。</para>
-/// <para><b>解析不出来就当「没有退出码」</b>（<see langword="null"/>），而不是猜一个：
-/// 猜出来的退出码会把「正常退出」误判成「失败」，而<b>谎报失败比漏报失败危险得多</b>——
-/// 用户会照着「失败」去排查一个其实正常的容器。</para>
 /// </remarks>
 public static class ContainerStatus
 {
@@ -21,8 +18,7 @@ public static class ContainerStatus
     /// </summary>
     /// <remarks>
     /// Docker 的写法是 <c>Exited (0) 3 minutes ago</c>（退出码在圆括号里）；
-    /// 死掉的容器写成 <c>Dead (137) 3 minutes ago</c>——两种都要认，
-    /// 否则「崩溃了的容器」会被算成「退出码未知」，进而漏掉整个「失败」这一档。
+    /// 死掉的容器写成 <c>Dead (137) 3 minutes ago</c>。
     /// </remarks>
     private const string _exitedMarker = "Exited (";
 
@@ -30,16 +26,6 @@ public static class ContainerStatus
     /// 列表 <c>Status</c> 文本里已死亡容器的前缀。
     /// </summary>
     private const string _deadMarker = "Dead (";
-
-    /// <summary>
-    /// 「正常停止」的退出码：<c>docker stop</c> 发的 SIGTERM。
-    /// </summary>
-    /// <remarks>
-    /// 128 + 15 = 143。进程收到了 SIGTERM 并按它退出，说明它是**被要求停下**的，
-    /// 不是自己崩的——把它算成「失败」会让「失败」这一档收进每一个正常停过的容器，
-    /// 数字大得没有意义（这正是 mock 夹具里 <c>exitCode: 143</c> 标注的语义）。
-    /// </remarks>
-    private const int _gracefulStopExitCode = 143;
 
     /// <summary>
     /// 判断容器是否处于「运行类」状态。
@@ -117,22 +103,10 @@ public static class ContainerStatus
     }
 
     /// <summary>
-    /// 判断容器是否「失败」（已停止且退出码表明它不是被正常停下的）。
+    /// Docker 标记为 dead 的容器归入「失败」。已退出的容器按已停止处理。
     /// </summary>
     /// <param name="state">Docker 原始状态文本。</param>
-    /// <param name="exitCode">退出码（由 <see cref="ParseExitCode"/> 解析而来）。</param>
-    /// <returns>失败返回 <see langword="true"/>。</returns>
-    /// <remarks>
-    /// <para><b>退出码未知不算失败</b>：<paramref name="exitCode"/> 为 <see langword="null"/> 时
-    /// 按「已停止」处理。宁可漏一个失败，也不把「刚被 stop、状态文本还没更新」的容器报成失败。</para>
-    /// <para><b>0 与 143 都不算失败</b>：0 是「干净地退出」；143 是 <c>docker stop</c> 发的
-    /// SIGTERM（128 + 15）——它表示「被要求停下」，不是自己崩的。
-    /// 把它们算成失败会让「失败」这一档收进每一个正常停过的容器。</para>
-    /// <para><b>被 OOM 杀掉的容器算失败</b>：它的退出码是 137（非零，且不是 143），自然落进这一档。</para>
-    /// </remarks>
-    public static bool IsFailed(string? state, int? exitCode) =>
-        !IsRunning(state)
-        && exitCode is not null
-        && exitCode.Value != 0
-        && exitCode.Value != _gracefulStopExitCode;
+    /// <returns>状态为 dead 时返回 <see langword="true"/>。</returns>
+    public static bool IsFailed(string? state) =>
+        String.Equals(state?.Trim(), "dead", StringComparison.OrdinalIgnoreCase);
 }

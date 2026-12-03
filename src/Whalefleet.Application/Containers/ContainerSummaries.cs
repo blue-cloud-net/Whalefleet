@@ -34,8 +34,7 @@ namespace Whalefleet.Application.Containers;
 /// 而分组恰恰是按项目分的。两个字段都取自守护进程写在容器上的
 /// <c>com.docker.compose.*</c> 标签，来源一致。</para>
 /// <para><b><see cref="ExitCode"/> 来自状态文本解析</b>（见 <see cref="ContainerStatus"/>）：
-/// 列表接口没有结构化的退出码，而「这个容器是不是失败退出」这个问题
-/// 在列表上就必须能回答（分面计数要按它分桶）。</para>
+/// 列表接口没有结构化退出码，保留该值便于排查容器退出原因。</para>
 /// </remarks>
 public sealed record ContainerSummary(
     string Id,
@@ -90,7 +89,7 @@ public sealed record ContainerListResult(
 /// <param name="All">命中的全部容器数。</param>
 /// <param name="Running">运行类容器数（运行中 / 已暂停 / 重启中）。</param>
 /// <param name="Stopped">已停止且<b>不是</b>失败的容器数。</param>
-/// <param name="Failed">失败容器数（已停止且退出码非零）。</param>
+/// <param name="Failed">失败容器数（Docker 状态为 dead）。</param>
 /// <remarks>
 /// <para><b>四档必须互斥且可加</b>：<c>All == Running + Stopped + Failed</c>。
 /// 界面把四个数字并排显示成筛选条，用户会默认它们是同一批容器的四种切法；

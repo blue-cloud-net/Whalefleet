@@ -59,34 +59,14 @@ public class ContainerStatusTests
     }
 
     [Theory]
-    [InlineData("running", 0, false)]
-    [InlineData("exited", 0, false)]
-    [InlineData("exited", 137, true)]
-    [InlineData("dead", 1, true)]
-    public void 失败判定_未运行且退出码非零才算失败(string state, int exitCode, bool expected)
+    [InlineData("running", false)]
+    [InlineData("exited", false)]
+    [InlineData("dead", true)]
+    [InlineData(" Dead ", true)]
+    [InlineData(null, false)]
+    public void 失败判定_仅Docker的dead状态算失败(string? state, bool expected)
     {
-        ContainerStatus.IsFailed(state, exitCode).Should().Be(expected);
-    }
-
-    [Fact]
-    public void 失败判定_退出码未知时不算失败()
-    {
-        // 保守：退出码读不出来时按「已停止」处理，绝不谎报失败。
-        ContainerStatus.IsFailed("exited", null).Should().BeFalse();
-    }
-
-    [Fact]
-    public void 失败判定_退出码143_正常停止不算失败()
-    {
-        // 143 = 128 + SIGTERM：`docker stop` 发的信号，进程照着退了。
-        // 把它算成失败会让「失败」这一档收进每一个正常停过的容器。
-        ContainerStatus.IsFailed("exited", 143).Should().BeFalse();
-    }
-
-    [Fact]
-    public void 失败判定_运行中的容器即便带着退出码也不算失败()
-    {
-        ContainerStatus.IsFailed("running", 137).Should().BeFalse();
+        ContainerStatus.IsFailed(state).Should().Be(expected);
     }
 
     [Theory]

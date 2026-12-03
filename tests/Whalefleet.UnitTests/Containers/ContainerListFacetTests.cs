@@ -37,7 +37,7 @@ public class ContainerListFacetTests
             new ContainerSnapshotCache(TimeProvider.System));
 
     /// <summary>
-    /// 四个容器：两个运行中、一个正常退出、一个异常退出（137）。
+    /// 五个容器：两个运行类、两个已退出、一个 dead。
     /// </summary>
     /// <returns>列表响应 JSON。</returns>
     private const string MixedContainers = """
@@ -48,7 +48,9 @@ public class ContainerListFacetTests
          {"Id":"a3","Names":["/clean"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
           "Created":1735689600,"State":"exited","Status":"Exited (0) 3 minutes ago","Ports":[]},
          {"Id":"a4","Names":["/crashed"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
-          "Created":1735689600,"State":"exited","Status":"Exited (137) 2 hours ago","Ports":[]}]
+          "Created":1735689600,"State":"dead","Status":"Dead","Ports":[]},
+         {"Id":"a5","Names":["/exit-two"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
+          "Created":1735689600,"State":"exited","Status":"Exited (2) 2 hours ago","Ports":[]}]
         """;
 
     /// <summary>
@@ -78,9 +80,9 @@ public class ContainerListFacetTests
 
         var result = await service.ListAsync("h", new ListContainersRequest { All = true });
 
-        result.Counts.All.Should().Be(4);
+        result.Counts.All.Should().Be(5);
         result.Counts.Running.Should().Be(2);
-        result.Counts.Stopped.Should().Be(1);
+        result.Counts.Stopped.Should().Be(2);
         result.Counts.Failed.Should().Be(1);
 
         // 四档必须互斥可加，否则界面上的数字互相矛盾
@@ -101,9 +103,9 @@ public class ContainerListFacetTests
 
         running.Items.Should().HaveCount(2);
         running.Total.Should().Be(2);
-        running.Counts.All.Should().Be(4);
+        running.Counts.All.Should().Be(5);
         running.Counts.Running.Should().Be(2);
-        running.Counts.Stopped.Should().Be(1);
+        running.Counts.Stopped.Should().Be(2);
         running.Counts.Failed.Should().Be(1);
     }
 
@@ -123,7 +125,7 @@ public class ContainerListFacetTests
     }
 
     [Fact]
-    public async Task 失败筛选_只返回未运行且退出码非零的容器()
+    public async Task 失败筛选_只返回dead容器()
     {
         await using var daemon = new FakeDockerDaemon(MixedContainers);
         var service = ServiceFor(daemon);
@@ -138,15 +140,14 @@ public class ContainerListFacetTests
     [Fact]
     public async Task 已停止筛选_不含失败容器()
     {
-        // 「已停止」与「失败」必须互斥：正常退出的算已停止，异常退出的算失败。
         await using var daemon = new FakeDockerDaemon(MixedContainers);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync(
             "h", new ListContainersRequest { State = ContainerStateFilter.Stopped });
 
-        result.Items.Select(c => c.Id).Should().Equal("a3");
-        result.Total.Should().Be(1);
+        result.Items.Select(c => c.Id).Should().BeEquivalentTo(["a3", "a5"]);
+        result.Total.Should().Be(2);
     }
 
     [Fact]

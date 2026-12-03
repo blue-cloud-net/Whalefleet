@@ -389,7 +389,7 @@ public class ContainerEndpointsTests : IAsyncLifetime
     }
 
     [DockerShellImageFact]
-    public async Task 列表_状态筛选_失败只返回非零退出的容器()
+    public async Task 列表_状态筛选_非零退出归入已停止()
     {
         using var client = await this.CreateAuthenticatedClientAsync(_adminName);
 
@@ -430,10 +430,13 @@ public class ContainerEndpointsTests : IAsyncLifetime
 
             var list = await ReadDataAsync<ListWithCountsPayload>(response);
 
-            var failed = list.Items.FirstOrDefault(i => i.Id == created.ContainerId);
+            list.Items.Should().BeEmpty();
+            list.Counts.Failed.Should().Be(0);
+            list.Counts.Stopped.Should().Be(1);
 
-            failed.Should().NotBeNull("退出码非 0 的容器应落在「失败」这一档");
-            failed!.ExitCode.Should().Be(3);
+            var stopped = await PostDataAsync<ListWithCountsPayload>(client, "list",
+                new { all = true, state = "stopped", search = name });
+            stopped.Items.Should().ContainSingle(i => i.Id == created.ContainerId && i.ExitCode == 3);
         }
         finally
         {

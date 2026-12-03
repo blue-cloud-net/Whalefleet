@@ -305,7 +305,7 @@ public sealed partial class ContainerService
         public static StateFilter Stopped { get; } = new(ContainerStateFilter.Stopped, false, true, false);
 
         /// <summary>
-        /// 仅失败容器（未运行且退出码非零）。
+        /// 仅失败容器（Docker 状态为 dead）。
         /// </summary>
         public static StateFilter Failed { get; } = new(ContainerStateFilter.Failed, false, false, true);
 
@@ -313,9 +313,8 @@ public sealed partial class ContainerService
         /// 判断某个容器是否命中本筛选。
         /// </summary>
         /// <param name="state">Docker 原始状态文本。</param>
-        /// <param name="exitCode">退出码（由 <see cref="ContainerStatus.ParseExitCode"/> 解析而来）。</param>
         /// <returns>命中返回 <see langword="true"/>。</returns>
-        public bool Matches(string? state, int? exitCode)
+        public bool Matches(string? state)
         {
             if (this.OnlyRunning)
             {
@@ -324,12 +323,12 @@ public sealed partial class ContainerService
 
             if (this.OnlyStopped)
             {
-                return !ContainerStatus.IsRunning(state) && !ContainerStatus.IsFailed(state, exitCode);
+                return !ContainerStatus.IsRunning(state) && !ContainerStatus.IsFailed(state);
             }
 
             if (this.OnlyFailed)
             {
-                return ContainerStatus.IsFailed(state, exitCode);
+                return ContainerStatus.IsFailed(state);
             }
 
             return true;
@@ -457,7 +456,7 @@ public sealed partial class ContainerService
         StateFilter filter)
     {
         return [.. containers.Where(container =>
-            filter.Matches(container.State, ContainerStatus.ParseExitCode(container.Status)))];
+            filter.Matches(container.State))];
     }
 
     /// <summary>
@@ -487,7 +486,7 @@ public sealed partial class ContainerService
             {
                 running++;
             }
-            else if (ContainerStatus.IsFailed(container.State, ContainerStatus.ParseExitCode(container.Status)))
+            else if (ContainerStatus.IsFailed(container.State))
             {
                 failed++;
             }
