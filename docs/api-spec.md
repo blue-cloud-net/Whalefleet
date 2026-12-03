@@ -1858,7 +1858,34 @@ nginx: [emerg] …
 | 修改 | `POST /api/v1/hosts/{hostId}/images/update-policies/update` | `{ id, mode?, enabled? }` | `image.write`；**镜像引用不可改**（改引用等于换一条策略） |
 | 删除 | `POST /api/v1/hosts/{hostId}/images/update-policies/remove` | `{ id }` | `image.write` |
 | 立即检查 | `POST /api/v1/hosts/{hostId}/images/update-policies/check` | `{ id }` | `image.write`；`auto` 模式下会拉取并重建 |
-| 检查容器镜像更新 | `POST /api/v1/hosts/{hostId}/images/update-policies/probe-containers` | 0.16.0 | Body: `{ containerIds }`，每批 1–100 个容器，要求各容器的 `container.read`。响应为 `[{ containerId, state }]`，状态为 `available`、`current` 或 `failed`。仅比较实际运行镜像与远端标签摘要。 |
+| 检查容器镜像更新 | `POST /api/v1/hosts/{hostId}/images/update-policies/probe-containers` | `{ containerIds }` | **0.16.0**。每批 1–100 个容器（省略即全机），要求各容器的 `container.read`。响应为 `[{ containerId, containerName, state, imageReference, localDigest, remoteDigest, reason, checkedAt, publishedAt }]`；`state` 为 `unchecked` / `current` / `available` / `undeterminable` / `failed`。仅比较实际运行镜像与远端标签摘要。 |
+
+响应形态：
+
+```jsonc
+// probe-containers 的 data（单条）
+{
+  "containerId": "…",
+  "containerName": "shop-api-1",     // 容器名随结论一起回来：更新中心要按名字列
+  "state": "available",               // unchecked | current | available | undeterminable | failed
+  "imageReference": "nginx:1.27",
+  "localDigest": "sha256:cec9f139…", // 容器实际在跑的那个镜像的摘要
+  "remoteDigest": "sha256:baf6138e…",// 仓库里该标签当前的摘要
+  "reason": null,                     // 无法判定 / 失败的具体原因
+  "checkedAt": "2026-03-01T12:00:00Z",
+  "publishedAt": "2026-02-28T09:31:00Z" // 远端那个版本的发布时间；查不到为 null
+}
+```
+
+> **`publishedAt` 是附注，不是结论**：它回答的是「仓库里那个版本是什么时候发布的」，
+> 拿不到它**不影响**「有没有更新」的判定。因此这一项允许为 `null`，
+> 界面在拿不到时**不显示**这一行，而不是显示成「未知」——
+> 「未知」会被读成「这个版本没有发布时间」，那是句假话。
+>
+> **取发布时间要额外请求一次仓库**：摘要比较走 `HEAD /v2/<name>/manifests/<tag>`，
+> 而发布时间在**镜像 config** 里（`created`），拿它得再取一次清单与 config。
+> 多架构镜像还要先按平台挑中对应的那份 config，否则拿到的是别的架构的时间。
+> 这几步只在**判定为可更新**时才做——查不到就少一行附注，不改结论。
 
 响应形态：
 

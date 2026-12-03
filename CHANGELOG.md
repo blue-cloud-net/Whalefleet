@@ -42,6 +42,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added Docker label filters and shareable search and status on the container list.
 - Added server-side volume and network sorting, windowed rendering for all containers, and container log highlighting and filtering.
 - Added read-only image update checks for one container or all matching containers.
+- Container image update checks now also report **when the remote tag was published**: the
+  update indicator's tooltip and the image update center both show it. A missing timestamp
+  is left blank instead of being shown as "unknown", and it never changes the verdict —
+  the check still says "update available" when the repository simply does not expose a
+  build time.
 
 ### 0.14.0 — Resource import / export and file browsing (internal draft)
 
