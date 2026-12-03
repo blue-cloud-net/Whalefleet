@@ -169,7 +169,7 @@
 
 - **顶栏与登录页**改用 `BrandMark`，不再用 `i-carbon-cube`。资源图标保持不变——立方体在别处
   仍然表示「容器」——并且有守卫测试（`tests/brand-mark.spec.ts`）拦「全局替换图标误伤资源位」。
-- **文档**：`docs/brand/README.md` 是品牌标的唯一口径（构成、颜色令牌、落点、再生成方式）；
+- **文档**：`docs/logo/README.md` 是品牌标的唯一口径（构成、颜色令牌、落点、再生成方式）；
   `docs/ui-guidelines.md` 不再把品牌位列成 Carbon 图标。
 
 ### 0.13.0 — 账号、团队与安全（内部草稿）

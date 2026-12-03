@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/brand/candidates/brand-I-3.png" alt="Whalefleet" width="128" />
+  <img src="docs/logo/candidates/brand-I-3.png" alt="Whalefleet" width="128" />
 </div>
 
 # Whalefleet
@@ -203,7 +203,7 @@ The current host user needs read/write access to `/var/run/docker.sock` (usually
 | [docs/architecture.md](docs/architecture.md) | System layering, multi-host DockerClient factory, SDK isolation, communication mechanisms |
 | [docs/api-spec.md](docs/api-spec.md) | RPC-style API conventions + error code ranges + SignalR hubs + WebSocket terminal |
 | [docs/ui-guidelines.md](docs/ui-guidelines.md) | UI layout specs (layout diagrams / breakpoints / component tiers / shortcuts / themes / routing) |
-| [docs/brand/README.md](docs/brand/README.md) | Brand identity: the source artwork, selected mark, and usage (Chinese only) |
+| [docs/logo/README.md](docs/logo/README.md) | Brand identity: the source artwork, selected mark, and usage (Chinese only) |
 | [CHANGELOG.md](CHANGELOG.md) | Changelog (English) ｜ [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) (Chinese) |
 | [AGENTS.md](AGENTS.md) | AI agent collaboration guide (build commands / architecture rules / pitfall checklist) |
 

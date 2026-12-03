@@ -201,7 +201,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Top bar and login page** render `BrandMark` instead of `i-carbon-cube`. Resource icons are
   untouched — the cube still means "container" everywhere else — and a guard test
   (`tests/brand-mark.spec.ts`) fails if a global icon replacement ever reaches them.
-- **Documentation**: `docs/brand/README.md` is the single source of truth for the mark
+- **Documentation**: `docs/logo/README.md` is the single source of truth for the mark
   (composition, colour tokens, where it is used, how to regenerate it);
   `docs/ui-guidelines.md` no longer lists the brand slot as a Carbon icon.
 

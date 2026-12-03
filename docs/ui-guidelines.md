@@ -89,7 +89,7 @@ node scripts/mobile-shot.mjs http://host.docker.internal:30123/hosts/local/volum
 | 层 | 用途 | 示例 | 位置 |
 |---|---|---|---|
 | **Layout 层** | 顶级布局 | `AppLayout`（+ `AppBreadcrumb` / `AppSidebar` / `SidebarNav` / `UserMenu`） | `src/Whalefleet.UI/src/layouts/` |
-| **通用组件** | 跨页面复用 | `EmptyState`、`PlaceholderSection`、`SectionCard`、`StatCard`、`PageHeader`、`StatusDot`、`IconActionButton`、`LangSwitcher`、`ThemeSwitcher`、`MockBadge`（开发期）；0.0.14 新增 `StatusBadge`、`JsonTree`、`CopyableText`、`CommandPalette`、`ShortcutHelpDialog`；0.7.0 新增 `ListToolbar`（列表页统一工具条）、`EmphasisText`（渲染词条里的 `**强调**`）；新增 `BrandMark`（品牌标，顶栏与登录页，见 [brand/README.md](./brand/README.md)） | `src/Whalefleet.UI/src/components/common/` |
+| **通用组件** | 跨页面复用 | `EmptyState`、`PlaceholderSection`、`SectionCard`、`StatCard`、`PageHeader`、`StatusDot`、`IconActionButton`、`LangSwitcher`、`ThemeSwitcher`、`MockBadge`（开发期）；0.0.14 新增 `StatusBadge`、`JsonTree`、`CopyableText`、`CommandPalette`、`ShortcutHelpDialog`；0.7.0 新增 `ListToolbar`（列表页统一工具条）、`EmphasisText`（渲染词条里的 `**强调**`）；新增 `BrandMark`（品牌标，顶栏与登录页，见 [logo/README.md](./logo/README.md)） | `src/Whalefleet.UI/src/components/common/` |
 | **业务组件** | 领域专用 | `HostHero`、`ResourceTile`、`HostCard`、`HostGroupSection`、`HostSelector`；各 `*Dialog.vue`（创建 / 编辑 / 改密）；0.0.14 新增 `ContainerStatusBadge`、`ImageSize`、`PortMappingEditor`、`EnvVarEditor`、`VolumeMountEditor` | `src/Whalefleet.UI/src/components/business/` |
 | **View 层** | 路由对应的页面 | 每个路由一个 .vue 文件 | `src/Whalefleet.UI/src/views/` |
 
@@ -182,7 +182,7 @@ flowchart TB
 | 组件 | 说明 | 阶段 |
 |------|------|------|
 | 折叠按钮 / 汉堡 | 桌面端切换侧栏折叠，移动端开抽屉。**并入 Logo 所在的左侧组**，不单独占位（早先它孤零零占在最左，与 Logo 之间隔了空隙，看起来像一个无主的图标） | 0.0.7 |
-| Logo（点击回总览） | 点击跳 `/overview`。渲染用 `BrandMark` 组件（I-3 品牌标：蓝色渐变徽章 + 白鲸 + 体内 W），**不是** `i-carbon-cube`——立方体是**资源图标**（容器），当产品图标是历史遗留。规范见 [brand/README.md](./brand/README.md) | 0.0.14 引入品牌 |
+| Logo（点击回总览） | 点击跳 `/overview`。渲染用 `BrandMark` 组件（I-3 品牌标：蓝色渐变徽章 + 白鲸 + 体内 W），**不是** `i-carbon-cube`——立方体是**资源图标**（容器），当产品图标是历史遗留。规范见 [logo/README.md](./logo/README.md) | 0.0.14 引入品牌 |
 | 面包屑（`el-breadcrumb`） | 由 `utils/breadcrumbs.ts` 的纯函数从路由 meta 派生：全局 `总览 / {当前页}`；主机作用域 `总览 / {主机名} / {当前页}`（主机名链到该主机概览）。各页面**不要**自己写面包屑。**`lg`（≥1024px）起才显示**：EP 的面包屑是 `flex-wrap: wrap`，容器一窄就把每段竖着摞起来（「总览 / local / 数据卷」变成三行），在顶栏里像渲染坏了；640–1024 这一段左列也放不下（`1fr` 只分到一半） | 0.0.7 |
 | HostSelector（下拉） | 主机作用域：显示当前主机名 + 状态点；全局作用域：显示「选择主机」占位。点开列出全部可访问主机，**切换后停留在当前资源页**；admin 可见「管理主机」入口 | 0.0.11 |
 | 语言切换 / 主题切换 | 顶栏独立控件（切换频繁，不藏进下拉） | 0.0.7 |
@@ -462,7 +462,7 @@ HOST_TONE_RAIL[tone]                // 卡片左侧色条
 | 用户管理 / 用户头像 | `i-carbon-user-multiple` / `i-carbon-user-avatar` |
 | 本地 Socket 型主机 | `i-carbon-terminal` |
 | 远程 TCP 型主机 | `i-carbon-cloud-satellite` |
-| 品牌标识（产品图标） | `BrandMark` 组件（`components/common/BrandMark.vue`），**不是** UnoCSS 图标——见 [brand/README.md](./brand/README.md) |
+| 品牌标识（产品图标） | `BrandMark` 组件（`components/common/BrandMark.vue`），**不是** UnoCSS 图标——见 [logo/README.md](./logo/README.md) |
 | 在线 / 离线 / 未知状态点 | 颜色由 `utils/host-status.ts` 给，形状统一为圆点 |
 | 主题切换 | `i-carbon-sun` / `i-carbon-moon` / `i-carbon-asleep` |
 | 折叠侧边栏 | `i-carbon-side-panel-close` / `i-carbon-side-panel-open` |

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 withDefaults(defineProps<{ size?: number | string }>(), { size: 24 })
 
-const logoUrl = `${import.meta.env.BASE_URL}favicon.png`
+const logoUrl = `${import.meta.env.BASE_URL}app-logo.png`
 </script>
 
 <template>

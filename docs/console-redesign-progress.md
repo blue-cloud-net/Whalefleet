@@ -13,7 +13,7 @@
   （容器列表补 `composeProject` / `exitCode` / 分面计数）。
 - **不在范围内**：镜像 / 卷 / 网络 / 主机四个列表页**只被动**吃到密度改版，不改信息结构。
 - **不在范围内**：上一轮的 Logo 重绘（造型 F1 已定、渐变 I1–I3 已生成但未交付，
-  文件在 `docs/brand/candidates/brand-I-*.png`）——保持原样，不动。
+  文件在 `docs/logo/candidates/brand-I-*.png`）——保持原样，不动。
 
 ---
 

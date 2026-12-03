@@ -9,23 +9,23 @@ const read = (rel: string) => readFileSync(fileUrl(rel), 'utf8')
 const stripComments = (src: string) => src.replace(/<!--[\s\S]*?-->/g, '')
 
 describe('I-3 品牌标', () => {
-  it('顶栏和登录页使用与 favicon 相同的图片', () => {
+  it('顶栏和登录页使用品牌图片，浏览器加载 ICO', () => {
     const mark = mount(BrandMark).get('img')
-    expect(mark.attributes('src')).toBe(`${import.meta.env.BASE_URL}favicon.png`)
+    expect(mark.attributes('src')).toBe(`${import.meta.env.BASE_URL}app-logo.png`)
     expect(mark.attributes('alt')).toBe('')
     expect(mark.attributes('width')).toBe('24')
     expect(mark.attributes('height')).toBe('24')
     const largeMark = mount(BrandMark, { props: { size: 32 } }).get('img')
     expect(largeMark.attributes('width')).toBe('32')
     expect(largeMark.attributes('height')).toBe('32')
-    expect(read('../index.html')).toContain('type="image/png" href="/favicon.png"')
+    expect(read('../index.html')).toContain('rel="icon" href="/favicon.ico"')
   })
 
   it('前端图片与 I-3 原图一致，中英文 README 引用该原图', () => {
-    const source = 'docs/brand/candidates/brand-I-3.png'
+    const source = 'docs/logo/candidates/brand-I-3.png'
     const original = readFileSync(fileUrl(`../../../${source}`))
-    const favicon = readFileSync(fileUrl('../public/favicon.png'))
-    expect(favicon.equals(original)).toBe(true)
+    const mark = readFileSync(fileUrl('../public/app-logo.png'))
+    expect(mark.equals(original)).toBe(true)
 
     for (const file of ['README.md', 'README.zh-CN.md']) {
       expect(read(`../../../${file}`)).toContain(`src="${source}"`)
