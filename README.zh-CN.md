@@ -35,7 +35,7 @@
 - 💻 **Web 终端**（0.8.0）：xterm.js + 独立短时 terminal token
 - 📦 **Docker Compose 项目管理**（0.10.0）：把一份 Compose 文件作为整体部署 / 更新 / 停止 / 删除，带实时进度与供 CI 触发的**资源 Webhook**；**`.env` 变量**（0.15.0）
 - 🔌 **Agent 代理管理**（计划于 0.17.0）：通过直连或 Edge 出站连接管理 Docker 主机。[Agent 设计稿](docs/v0.17.0-agent-design.md)
-- 🤖 **MCP 服务器**（0.18.0）：把 Docker 管理能力暴露给 AI 客户端（VS Code Copilot、Claude Desktop）——默认只读，环境变量值自动脱敏
+- 🤖 **MCP 服务器**（计划排在 1.0.0 之后）：把 Docker 管理能力暴露给 AI 客户端（VS Code Copilot、Claude Desktop）——默认只读，环境变量值自动脱敏。[MCP 设计稿](docs/post-1.0.0-mcp-design.md)
 - 🎨 **现代 UI**：UnoCSS + Element Plus + 命令面板（Ctrl/K）+ 全局快捷键 + 亮/暗主题 + 三色主题色
 
 ---
@@ -256,7 +256,7 @@ dotnet Whalefleet.Api.dll --urls http://0.0.0.0:8080
 - **当前处于 0.x 功能迭代期**，未正式发布；公开 API 在 `1.0.0` 之前可能破坏性变更
 - **单实例部署**：SQLite 不支持多实例水平扩展（详见 [docs/constraints.md](docs/constraints.md#sqlite-部署细节)）
 - **HTTPS**：镜像内仅监听 HTTP；**生产部署必须前置 HTTPS 反代**——可直接改用的 nginx 与 Traefik 示例见 [examples/reverse-proxy/](examples/reverse-proxy/)，且必须同时设置 `ReverseProxy__*`（见 [.env.example](.env.example)）
-- **资源授权粒度**：主机可见性按主机粒度；容器级 RBAC 见 [0.12.0](docs/roadmap.md#0120--资源粒度-rbac)
+- **资源授权粒度**：主机可见性按主机粒度；容器级 RBAC 见 [0.12.0](docs/roadmap.md#0120---资源粒度-rbac)
 - **无原生包**：只提供容器化与独立进程两种部署形态；systemd 原生包记录在 [docs/backlog.md](docs/backlog.md)
 
 ---

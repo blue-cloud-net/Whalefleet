@@ -35,7 +35,7 @@
 - 💻 **Web terminal** (0.8.0): xterm.js + a dedicated short-lived terminal token
 - 📦 **Docker Compose project management** (0.10.0): deploy / update / stop / remove a Compose file as a unit, with live progress and a **resource webhook** for CI; **`.env` variables** (0.15.0)
 - 🔌 **Agent host management** (planned for 0.17.0): direct and outbound Edge connections for managing Docker hosts. [Agent design](docs/v0.17.0-agent-design.md)
-- 🤖 **MCP server** (0.18.0): expose Docker management to AI clients (VS Code Copilot, Claude Desktop) — read-only by default, with environment-variable redaction
+- 🤖 **MCP server** (planned after 1.0.0): expose Docker management to AI clients (VS Code Copilot, Claude Desktop) — read-only by default, with environment-variable redaction. [MCP design](docs/post-1.0.0-mcp-design.md)
 - 🎨 **Modern UI**: UnoCSS + Element Plus + command palette (Ctrl+K) + global shortcuts + light/dark themes + three accent colors
 
 ---
@@ -261,7 +261,7 @@ Development environment: .NET 10 SDK + Node.js 20+ + pnpm.
 - **The project is in the 0.x feature-iteration phase** and is not officially released; the public API may change in breaking ways until `1.0.0`
 - **Single-instance deployment**: SQLite does not support horizontal multi-instance scaling (see [docs/constraints.md](docs/constraints.md#sqlite-部署细节))
 - **HTTPS**: the image listens on plain HTTP only; **production deployments must terminate TLS in front of it** — ready-to-adapt nginx and Traefik configs live in [examples/reverse-proxy/](examples/reverse-proxy/), and `ReverseProxy__*` must be set alongside them (see [.env.example](.env.example))
-- **Authorization granularity**: host visibility is host-scoped; container-level RBAC is scheduled for [0.12.0](docs/roadmap.md#0120--资源粒度-rbac)
+- **Authorization granularity**: host visibility is host-scoped; container-level RBAC is scheduled for [0.12.0](docs/roadmap.md#0120---资源粒度-rbac)
 - **No native package**: container and standalone-process deployments only; a systemd/native package is tracked in [docs/backlog.md](docs/backlog.md)
 
 ---

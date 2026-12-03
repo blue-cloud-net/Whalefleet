@@ -54,7 +54,7 @@ flowchart LR
 - **不支持 Docker Swarm 高可用集群管理**——仅针对独立 Docker 主机。
 - **不内置监控存储**——实时监控数据通过 SignalR 推送，不持久化历史指标。
 - **不做宿主机级实时指标**——容器级指标通过 Docker API 获取，宿主机级指标采集排在 `1.0.0` 之后。
-- **不内置 LLM / 不做 AI 对话界面**——只提供 MCP 服务器（0.18.0 起），AI 部分由客户端承担。
+- **不内置 LLM / 不做 AI 对话界面**——只提供 MCP 服务器（排在 `1.0.0` 之后），AI 部分由客户端承担。
 - **不提供应用模板 / GitOps / 计划任务**——推迟到 1.0.0 之后，需求记录在 [backlog.md](./backlog.md)。
 - **OAuth / OIDC 登录与多实例外部数据库**排在 `1.0.0` 之后。
 - **不提供公开 demo 实例**——0.x 与 1.0.0 阶段不启动；1.0.0 之后再考虑。
@@ -152,6 +152,7 @@ socket-proxy 把 Docker API 权限限定到最小分区集。注意 `POST` 这�
 | [roadmap.md](./roadmap.md) | 以 `1.0.0` 为目标的版本规划（0.1.0 – 0.20.0 功能迭代 + RC 与正式发布） |
 | [architecture.md](./architecture.md) | 系统分层、多主机 DockerClient 工厂、通信机制 |
 | [v0.17.0-agent-design.md](./v0.17.0-agent-design.md) | Agent 直连、Edge 和 Docker 数据转发设计 |
+| [post-1.0.0-mcp-design.md](./post-1.0.0-mcp-design.md) | MCP 服务器（AI 接入）设计——排在 `1.0.0` 之后 |
 | [api-spec.md](./api-spec.md) | RPC 风格 API 约定 + SignalR Hub + WebSocket 规范 |
 | [ui-guidelines.md](./ui-guidelines.md) | UI 布局规范（整体布局、断点、组件分层、交互约定） |
 | [brand/README.md](./brand/README.md) | 品牌标识规范（原始设计图、定稿方案与使用位置） |

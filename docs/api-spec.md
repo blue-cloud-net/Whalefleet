@@ -12,7 +12,7 @@
 > 三个仍可变更的例外（不计入冻结范围）：
 > - **`/api/v1/dev/throw`**：仅开发环境注册，生产不存在。
 > - **`/scalar/v1`** 与 OpenAPI 描述：文档端点，不参与业务契约。
-> - **`/mcp`**：MCP 端点是 **JSON-RPC 2.0 协议面**（0.18.0 起），工具清单随权限与配置变化，
+> - **`/mcp`**：MCP 端点是 **JSON-RPC 2.0 协议面**（排在 `1.0.0` 之后），工具清单随权限与配置变化，
 >   不返回 `ApiResult` 信封。
 
 ## 请求风格约定
@@ -222,10 +222,10 @@
 
 | 错误码 | 规划 HTTP 状态 | 含义 | 规划版本 |
 |--------|----------------|------|----------|
-| `1105` | 401 | 个人访问令牌（PAT）无效或已撤销 | 0.18.0 |
-| `1106` | 401 | 个人访问令牌已过期 | 0.18.0 |
-| `1107` | 404 | 个人访问令牌不存在 | 0.18.0 |
-| `1504` | 403 | MCP 写工具未启用（`Mcp:AllowWrite=false`） | 0.18.0 |
+| `1105` | 401 | 个人访问令牌（PAT）无效或已撤销 | 1.0.0 之后 |
+| `1106` | 401 | 个人访问令牌已过期 | 1.0.0 之后 |
+| `1107` | 404 | 个人访问令牌不存在 | 1.0.0 之后 |
+| `1504` | 403 | MCP 写工具未启用（`Mcp:AllowWrite=false`） | 1.0.0 之后 |
 
 ### Mock 与契约同步
 
@@ -427,16 +427,16 @@ flowchart LR
 > 而「已登出的令牌被使用」只说明对方拿着一个已经作废的凭据（例如用户在多设备场景下的旧副本），
 > 牵连其他会话没有安全收益，反而会误伤。两者的区别由 `replaced_by_token_hash` 是否为空表达。
 
-### MCP 与访问令牌（0.18.0）
+### MCP 与访问令牌（1.0.0 之后）
 
 > MCP 端点是 **JSON-RPC 2.0 协议面**，不返回 `ApiResult` 信封（与 `GET /healthz` 同类例外）。
 
 | 操作 | 路径 | 阶段 | 说明 |
 |------|------|------|------|
-| 访问令牌列表 | `POST /api/v1/auth/tokens/list` | 0.18.0 | 只返回前缀与元数据（`lastUsedAt` / `expiresAt`），**不返回明文** |
-| 创建访问令牌 | `POST /api/v1/auth/tokens/create` | 0.18.0 | Body: `{ name, expiresAt? }`；**明文仅在本次响应里出现一次** |
-| 撤销访问令牌 | `POST /api/v1/auth/tokens/revoke` | 0.18.0 | Body: `{ tokenId }`；撤销**即时生效**，不等过期 |
-| MCP 端点 | `POST /mcp`（Streamable HTTP） | 0.18.0 | 与 `/api/v1` 并列，**同进程同端口**；返回 JSON-RPC 2.0 |
+| 访问令牌列表 | `POST /api/v1/auth/tokens/list` | 1.0.0 之后 | 只返回前缀与元数据（`lastUsedAt` / `expiresAt`），**不返回明文** |
+| 创建访问令牌 | `POST /api/v1/auth/tokens/create` | 1.0.0 之后 | Body: `{ name, expiresAt? }`；**明文仅在本次响应里出现一次** |
+| 撤销访问令牌 | `POST /api/v1/auth/tokens/revoke` | 1.0.0 之后 | Body: `{ tokenId }`；撤销**即时生效**，不等过期 |
+| MCP 端点 | `POST /mcp`（Streamable HTTP） | 1.0.0 之后 | 与 `/api/v1` 并列，**同进程同端口**；返回 JSON-RPC 2.0 |
 
 > **PAT 不走 `auth/refresh` / `auth/logout` 语义**：它没有会话，只有「有效 / 已撤销 / 已过期」三态。
 > **`/mcp` 必须与 `/api`、`/healthz` 一同排除在 SPA 回退之外**，否则打错的子路径会变成 200 + HTML。
@@ -1431,7 +1431,7 @@ Docker 的创建接口只有一个，差别只在界面上，因此不是两套�
     "image": "nginx:latest",
     "cmd": ["nginx", "-g", "daemon off;"],
     "entrypoint": ["/docker-entrypoint.sh"],
-    "env": ["PATH=…"],                        // ⚠️ 常用于存放密码 / Token；逐资源授权从 0.12.0 起；MCP 工具返回时此项的值默认遮蔽（0.18.0）
+    "env": ["PATH=…"],                        // ⚠️ 常用于存放密码 / Token；逐资源授权从 0.12.0 起；MCP 工具返回时此项的值默认遮蔽（1.0.0 之后）
     "labels": { "com.example.owner": "web" },
     "workingDir": "", "hostname": "3f2c…", "user": "", "tty": false
   },
@@ -2830,7 +2830,7 @@ sequenceDiagram
 - ❌ OAuth / OIDC 登录相关 API
 - ❌ 应用模板相关 API、GitOps 从 Git 同步 Compose 项目的 API
 - ❌ 计划任务 / cron 相关 API
-- ❌ MCP 的 stdio 传输与独立部署形态（只做同进程 `/mcp`）
+- ❌ MCP 的 stdio 传输与独立部署形态（只做同进程 `/mcp`；MCP 本身排在 `1.0.0` 之后）
 
 ### 开发阶段缺陷修复的行为说明
 

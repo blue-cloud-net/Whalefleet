@@ -367,7 +367,7 @@ protected abstract Task<bool> ExecuteUpdateAsync(DbConnection connection, TEntit
 - JWT 鉴权 + 按**权限**判定的授权策略（自定义 `PermissionAuthorizationHandler` 查库，不用 `[Authorize(Roles = …)]`）
 - 不包含业务逻辑
 
-### MCP 层（0.18.0 起）
+### MCP 层（1.0.0 之后）
 
 - 与 Controllers **平级的入站适配器**：`Api/Mcp/` 下的工具类只调用 `Application` 服务，**不新增后端项目**
 - 端点 `/mcp`（Streamable HTTP，官方 C# SDK）。工具按 `Application` 服务的方法划分，
@@ -1155,7 +1155,7 @@ mindmap
 | 实时监控（0.5.0） | SignalR WebSocket，`ContainerStatsHub` |
 | 页面内通知（0.5.0） | SignalR WebSocket，`NotificationHub` |
 | 容器终端（0.8.0） | 原生 WebSocket `/ws/hosts/{hostId}/containers/exec` + terminal token |
-| AI 接入（0.18.0） | Streamable HTTP `/mcp`（JSON-RPC 2.0，不入 `ApiResult` 信封） |
+| AI 接入（1.0.0 之后） | Streamable HTTP `/mcp`（JSON-RPC 2.0，不入 `ApiResult` 信封） |
 
 ---
 

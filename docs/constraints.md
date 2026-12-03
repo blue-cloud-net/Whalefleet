@@ -23,7 +23,7 @@
 | JWT | `Microsoft.AspNetCore.Authentication.JwtBearer` | 跟随 .NET | 内置 |
 | 实时通信 | ASP.NET Core SignalR | 10 | 原生集成 |
 | SignalR 客户端 | `@microsoft/signalr` | **9+** | 跟随 .NET 主版本 |
-| MCP 服务器（0.18.0） | [`ModelContextProtocol.AspNetCore`](https://github.com/modelcontextprotocol/csharp-sdk) | 最新稳定 | 官方 C# SDK（Microsoft + Anthropic 共同维护）；Streamable HTTP 承载于 `/mcp`，工具用 `[McpServerTool]` 标注 |
+| MCP 服务器（1.0.0 之后） | [`ModelContextProtocol.AspNetCore`](https://github.com/modelcontextprotocol/csharp-sdk) | 最新稳定 | 官方 C# SDK（Microsoft + Anthropic 共同维护）；Streamable HTTP 承载于 `/mcp`，工具用 `[McpServerTool]` 标注 |
 | 日志 | Serilog | 最新稳定 | 控制台 + 滚动文件 |
 | OpenAPI（1.0.0） | `Microsoft.AspNetCore.OpenApi` + **Scalar** | 最新稳定 | 替代 Swagger UI |
 
@@ -192,7 +192,7 @@
 | 初始管理员引导 | 启动时若 `users` 表为空则创建：凭据取自 `ADMIN__USER` + `ADMIN__PASSWORD`；**密码未配置时自动生成**，写入 `/app/data/initial-admin.txt`（`0600`，**不进日志**）。可用 `ADMIN__AUTOBOOTSTRAP=false` 彻底关闭 |
 | JWT Secret 来源 | **优先**环境变量 `JWT__SECRET`（需 ≥ 32 字节，显式给得过短则启动失败）；**缺失时**自动生成到 `/app/data/jwt.key`（`0600`）并于后续启动复用。开发环境例外：`appsettings.Development.json` 提供公开的占位密钥 |
 | 0.8.0 终端短时 token | `POST /api/v1/hosts/{hostId}/containers/terminal-token` 返回 5 分钟过期 token，**仅能用于 WebSocket `/ws/hosts/{hostId}/containers/exec`**；令牌绑主机 / 容器 / 命令，`aud` 为独立的 `whalefleet-terminal`（因此主鉴权天然拒绝它当 access token 用） |
-| 0.18.0 个人访问令牌（PAT） | MCP 客户无法交互登录，改用 PAT：库里只存 **Argon2id 哈希**，明文仅创建时返回一次；可撤销、可设过期；**不走 `auth/refresh` 语义** |
+| 1.0.0 之后 个人访问令牌（PAT） | MCP 客户无法交互登录，改用 PAT：库里只存 **Argon2id 哈希**，明文仅创建时返回一次；可撤销、可设过期；**不走 `auth/refresh` 语义** |
 
 ### 0.9.0 起新增的配置键
 
