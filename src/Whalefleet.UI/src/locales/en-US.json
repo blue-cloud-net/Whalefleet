@@ -1611,6 +1611,8 @@
     "total": "{total} roles"
   },
   "settings": {
+    "preferencesSyncError": "Could not sync account preferences.",
+    "preferencesSyncRetry": "Retry sync",
     "appearance": "Appearance",
     "language": "Interface language",
     "list": "List preferences",

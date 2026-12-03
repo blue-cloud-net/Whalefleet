@@ -2,6 +2,7 @@ import { http, HttpResponse, delay } from 'msw'
 import { ErrorCode, fail, httpStatusOf, ok } from '../envelope'
 import { delayFor, type MockScenario } from '../scenarios'
 import { MOCK_ROLES_DEFAULT } from '../data/permissions'
+import type { UserPreferences } from '@/api/preferences'
 import type { LoginResult } from '@/types/api'
 
 /**
@@ -27,6 +28,12 @@ const EXPIRES_IN = 3600
  * 纯函数 mock 做不到重放检测，也就测不出前端的单飞刷新逻辑。
  */
 const issuedRefreshTokens = new Set<string>()
+const accessAccounts = new Map<string, string>()
+const accountPreferences = new Map<string, UserPreferences>()
+
+function accountFor(request: Request) {
+  return accessAccounts.get(request.headers.get('Authorization')?.replace(/^Bearer /, '') ?? '')
+}
 
 let tokenSeq = 0
 function nextToken(prefix: string): string {
@@ -66,6 +73,7 @@ function issueTokens(username: string, role: string, mustChangePassword = false)
   const accessToken = nextToken('access')
   const refreshToken = nextToken('refresh')
   issuedRefreshTokens.add(refreshToken)
+  accessAccounts.set(accessToken, username)
   const result: LoginResult = {
     accessToken,
     refreshToken,
@@ -95,6 +103,23 @@ export function authHandlers(scenario: () => MockScenario) {
   // 路径统一用 `*/` 前缀通配：MSW 3 在 node 环境（vitest）下**不匹配**相对路径，
   // 而浏览器环境两者皆可。写死通配能让同一份 handler 在两边行为一致。
   return [
+    http.post('*/api/v1/me/preferences/get', ({ request }) => {
+      const account = accountFor(request)
+      if (!account) return HttpResponse.json(fail(ErrorCode.Unauthenticated), { status: 401 })
+      return HttpResponse.json(ok({ preferences: accountPreferences.get(account) ?? null }))
+    }),
+    http.post('*/api/v1/me/preferences/update', async ({ request }) => {
+      const account = accountFor(request)
+      if (!account) return HttpResponse.json(fail(ErrorCode.Unauthenticated), { status: 401 })
+      const { initializeOnly, ...patch } =
+        await request.json() as Partial<UserPreferences> & { initializeOnly?: boolean }
+      const existing = accountPreferences.get(account)
+      const preferences: UserPreferences = existing && initializeOnly
+        ? existing
+        : { themeMode: 'system', themeColor: 'blue', locale: 'zh-CN', pageSize: 20, ...existing, ...patch }
+      accountPreferences.set(account, preferences)
+      return HttpResponse.json(ok(preferences))
+    }),
     // ===== 登录 =====
     http.post('*/api/v1/auth/login', async ({ request }) => {
       await delay(delayFor(scenario()))

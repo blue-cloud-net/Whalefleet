@@ -48,6 +48,7 @@ internal sealed class RestoreActivationGate(PlatformRestoreFiles files, bool swi
             if ((gate.IsPending || gate._shuttingDown)
                 && (path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) || path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase) || path.StartsWithSegments("/ws", StringComparison.OrdinalIgnoreCase))
                 && !path.StartsWithSegments("/api/v1/auth", StringComparison.OrdinalIgnoreCase)
+                && !path.StartsWithSegments("/api/v1/me/preferences", StringComparison.OrdinalIgnoreCase)
                 && !path.Equals(new PathString("/api/v1/admin/users/update-password"), StringComparison.OrdinalIgnoreCase)
                 && !path.StartsWithSegments("/api/v1/admin/backups", StringComparison.OrdinalIgnoreCase)
                 && !path.StartsWithSegments("/api/v1/backups", StringComparison.OrdinalIgnoreCase))

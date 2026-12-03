@@ -17,6 +17,7 @@ import '@/styles/main.css'
 import App from './App.vue'
 import { router } from './router'
 import { i18n } from './locales'
+import { startAccountPreferencesSync } from './composables/useAccountPreferences'
 import { useThemeStore } from './stores/theme'
 import { useAuthStore } from './stores/auth'
 import { purgeLegacyHostStorage } from './stores/host'
@@ -69,6 +70,7 @@ themeStore.bindSystemThemeListener()
 // 各自预刷会被服务端判为重放（刷新令牌一次性）而撤销全部会话。
 // 续期按需发生——等请求真收到 401 时由 api/index.ts 静默刷新。
 useAuthStore().bootstrap()
+startAccountPreferencesSync()
 
 // ===== 清理主机 store 的历史持久化数据（该 store 已改为不持久化）=====
 purgeLegacyHostStorage()

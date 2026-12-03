@@ -77,6 +77,41 @@ public class AdminUsersEndpointsTests : IAsyncLifetime
     public async Task DisposeAsync() => await _factory.DisposeAsync();
 
     [Fact]
+    public async Task 个人偏好_原子初始化_局部更新_按账号隔离()
+    {
+        using var admin = await this.LoginAsync(_adminName, _adminPassword);
+        using var viewer = await this.LoginAsync(_operatorName, _userPassword);
+        const string get = "/api/v1/me/preferences/get";
+        const string update = "/api/v1/me/preferences/update";
+
+        using var initial = await admin.PostAsJsonAsync(update,
+            new { themeMode = "dark", locale = "en-US", pageSize = 0, initializeOnly = true });
+        initial.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var conflict = await admin.PostAsJsonAsync(update,
+            new { themeMode = "light", pageSize = 20, initializeOnly = true });
+        conflict.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ReadAsync(conflict)).GetProperty("data").GetProperty("themeMode").GetString().Should().Be("dark");
+
+        using var patch = await admin.PostAsJsonAsync(update, new { themeColor = "purple" });
+        patch.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var otherDevice = await this.LoginAsync(_adminName, _adminPassword);
+        using var read = await otherDevice.PostAsJsonAsync(get, new { });
+        var preferences = (await ReadAsync(read)).GetProperty("data").GetProperty("preferences");
+        preferences.GetProperty("themeColor").GetString().Should().Be("purple");
+        preferences.GetProperty("locale").GetString().Should().Be("en-US");
+        preferences.GetProperty("pageSize").GetInt32().Should().Be(0);
+
+        using var otherAccount = await viewer.PostAsJsonAsync(get, new { });
+        (await ReadAsync(otherAccount)).GetProperty("data").GetProperty("preferences").ValueKind
+            .Should().Be(JsonValueKind.Null);
+
+        using var invalid = await viewer.PostAsJsonAsync(update, new { pageSize = 11 });
+        invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task 未认证_返回401()
     {
         using var client = _factory.CreateClient();

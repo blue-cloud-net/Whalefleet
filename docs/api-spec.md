@@ -427,6 +427,13 @@ flowchart LR
 > 而「已登出的令牌被使用」只说明对方拿着一个已经作废的凭据（例如用户在多设备场景下的旧副本），
 > 牵连其他会话没有安全收益，反而会误伤。两者的区别由 `replaced_by_token_hash` 是否为空表达。
 
+### 个人偏好（0.18.0）
+
+- `POST /api/v1/me/preferences/get` 返回当前账号的 `preferences`，首次保存前为 `null`。
+- `POST /api/v1/me/preferences/update` 按字段更新并返回已保存的 `themeMode`、`themeColor`、
+  `locale` 和 `pageSize`。传 `initializeOnly: true` 时只在当前账号还没有偏好记录时写入。
+  `pageSize: 0` 表示界面的「全部」。
+
 ### 平台备份与恢复（0.18.0）
 
 平台管理员凭全局 `platform.backup` 调用以下 RPC。默认 Compose 部署启用

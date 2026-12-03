@@ -1611,6 +1611,8 @@
     "total": "共 {total} 个角色"
   },
   "settings": {
+    "preferencesSyncError": "暂时无法同步个人偏好。",
+    "preferencesSyncRetry": "重试同步",
     "appearance": "外观",
     "language": "界面语言",
     "list": "列表偏好",

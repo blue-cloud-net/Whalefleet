@@ -7,6 +7,7 @@ import AuthorizationSettingsCard from '@/components/business/AuthorizationSettin
 import SecuritySettingsCard from '@/components/business/SecuritySettingsCard.vue'
 import PlatformBackupCard from '@/components/business/PlatformBackupCard.vue'
 import GlobalVariablesCard from '@/components/business/GlobalVariablesCard.vue'
+import { preferencesSyncError, retryPreferencesSync } from '@/composables/useAccountPreferences'
 import { useAuthStore } from '@/stores/auth'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
@@ -49,6 +50,10 @@ function onLocaleChange(next: AppLocale) {
     <PageHeader icon="i-carbon-settings-adjust" :title="t('settings.title')" :subtitle="t('settings.subtitle')" narrow />
 
     <div class="max-w-3xl space-y-4">
+      <div v-if="preferencesSyncError" class="flex items-center gap-3" role="status">
+        <span>{{ t('settings.preferencesSyncError') }}</span>
+        <el-button @click="retryPreferencesSync">{{ t('settings.preferencesSyncRetry') }}</el-button>
+      </div>
       <AuthorizationSettingsCard v-if="auth.isAdmin" />
       <SecuritySettingsCard />
       <PlatformBackupCard v-if="auth.hasPermission('platform.backup')" />
