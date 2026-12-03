@@ -196,7 +196,7 @@ The current host user needs read/write access to `/var/run/docker.sock` (usually
 | [docs/overview.md](docs/overview.md) | Background, positioning, goals, non-goals, release model, repository identifiers |
 | [docs/constraints.md](docs/constraints.md) | Technology compose project version baseline, security / CI-CD constraints, deployment constraints, boundary conditions |
 | [docs/features.md](docs/features.md) | Complete feature list grouped by module (annotated by version) |
-| [docs/roadmap.md](docs/roadmap.md) | Version plan targeting `1.0.0` (0.1.0 – 0.20.0 feature iterations, then RC and the official release) |
+| [docs/roadmap.md](docs/roadmap.md) | Version plan targeting `1.0.0` (0.1.0 – 0.21.0 feature iterations, then RC and the official release) |
 | [docs/architecture.md](docs/architecture.md) | System layering, multi-host DockerClient factory, SDK isolation, communication mechanisms |
 | [docs/api-spec.md](docs/api-spec.md) | RPC-style API conventions + error code ranges + SignalR hubs + WebSocket terminal |
 | [docs/ui-guidelines.md](docs/ui-guidelines.md) | UI layout specs (layout diagrams / breakpoints / component tiers / shortcuts / themes / routing) |

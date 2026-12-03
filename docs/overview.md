@@ -69,8 +69,8 @@ flowchart LR
 | 版本段 | 含义 | 打 tag | 推 GHCR | 何时发布 |
 |--------|------|:---:|:---:|---------|
 | `0.0.x` | 已完成的开发迭代（快速演进、API 可能破坏性变更） | ❌ | ❌ | 0.0.1 – 0.0.15 已完成 |
-| `0.x.0` | **功能迭代**（按模块成块交付） | ❌ 只作迭代编号 | ❌ | 0.1.0 → 0.20.0 |
-| `1.0.0-rc.N` | **首个对外灰度**（仅修 bug、不加新功能） | ✅ | ✅ Pre-release，**不打 `latest`** | 0.20.0 完成且 RC 准入门槛通过后 |
+| `0.x.0` | **功能迭代**（按模块成块交付） | ❌ 只作迭代编号 | ❌ | 0.1.0 → 0.21.0 |
+| `1.0.0-rc.N` | **首个对外灰度**（仅修 bug、不加新功能） | ✅ | ✅ Pre-release，**不打 `latest`** | 0.21.0 完成且 RC 准入门槛通过后 |
 | `1.0.0` | **首个正式版**（公开 API 冻结承诺从这一版开始） | ✅ | ✅ 含 `latest` | RC 通过后 |
 | `1.x.y` | **修复版本**（自这一级起小版本用于发补丁） | ✅ | ✅ | 正式版之后 |
 
@@ -149,9 +149,10 @@ socket-proxy 把 Docker API 权限限定到最小分区集。注意 `POST` 这�
 | [constraints.md](./constraints.md) | 技术栈版本基线、安全 / CI/CD 约束、部署约束 |
 | [features.md](./features.md) | 按模块分组的完整功能列表（按版本标注） |
 | [backlog.md](./backlog.md) | 明确非目标与待评估项（含 1.0.0 之后的范围） |
-| [roadmap.md](./roadmap.md) | 以 `1.0.0` 为目标的版本规划（0.1.0 – 0.20.0 功能迭代 + RC 与正式发布） |
+| [roadmap.md](./roadmap.md) | 以 `1.0.0` 为目标的版本规划（0.1.0 – 0.21.0 功能迭代 + RC 与正式发布） |
 | [architecture.md](./architecture.md) | 系统分层、多主机 DockerClient 工厂、通信机制 |
 | [v0.17.0-agent-design.md](./v0.17.0-agent-design.md) | Agent 直连、Edge 和 Docker 数据转发设计 |
+| [v0.20.0-mobile-design.md](./v0.20.0-mobile-design.md) | 移动端 Web 的双端架构、交互与验收设计 |
 | [post-1.0.0-mcp-design.md](./post-1.0.0-mcp-design.md) | MCP 服务器（AI 接入）设计——排在 `1.0.0` 之后 |
 | [api-spec.md](./api-spec.md) | RPC 风格 API 约定 + SignalR Hub + WebSocket 规范 |
 | [ui-guidelines.md](./ui-guidelines.md) | UI 布局规范（整体布局、断点、组件分层、交互约定） |
