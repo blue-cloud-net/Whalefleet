@@ -473,3 +473,284 @@
 ```bash
 NODE_OPTIONS="--localstorage-file=/tmp/node-localstorage.json" pnpm test
 ```
+
+## 11. 2026-12-02 行内动作按钮改版（参考 kiri）
+
+参考实现 kiri 的行内按钮外观，把容器列表的行内动作从**裸图标**（6 个圆形 `text` 按钮）改成**方形描边按钮**，并把低频动作收进「更多」菜单。改动范围先只覆盖容器列表，**待审核通过后再推广**到其它列表页。
+
+### 11.1 外观与结构
+
+- 28×28 见方、8px 圆角（`--radius-md`）、1px `--border-subtle` 描边、底色 `--surface-card-hover`；悬停时底色转 `--surface-hover`、描边转 `--border-strong`、图标转 `--text-strong`。
+- 图标默认 `--text-muted`；**危险动作（停止运行中的容器 / 删除）只把图标换成 `--status-down`，框体保持中性**——满屏红框会把整张表变成警报器。
+- 平铺区从 6 个减到 **4 个**：启动/停止、重启、日志、删除。「详情 / 导出」与低频生命周期动作收进「更多」菜单（共 11 项，用分隔线分成三组）。**详情在平铺区是重复的**——名称列本身就是详情入口。
+- 操作列宽 180 → 190：4 个 28px 按钮 + 1 个触发器 + 4 个 4px 间隙 = 156px，单元格可用宽 166px。⚠️ 原先 6 个 28px 圆形按钮 = 168px > 可用宽 156px，**最后一个（删除）按钮被裁掉约 12px**——EP 的 `.el-table .cell` 是 `overflow:hidden`，裁切不报错。
+- 菜单项用 `divided` 分组：「看一眼」（详情 / 导出）│「运行控制」（暂停 / 继续 / 终止 / 改名 / 更新）│「会替换容器」（重建 / 编辑 / 追加挂载）。
+
+### 11.2 顺带修掉的两个问题
+
+- **只读用户的按钮永远在转圈**：原先 `loading: locked.value`（`locked` = 忙 **或** 无写权限），而 EP 的 `loading` 会把按钮置为原生 `disabled` ⇒ 没有写权限的人看到的是一排永远转圈的按钮。改成 `loading = busy`（仅表示「请求在途」）、`disabled = !canWrite`（表示「你不能做」），并补了禁用原因文案 `container.action.disabled.permission`。
+- **禁用态调暗会连带把转圈的按钮也调暗**：EP 在 `loading` 时同样加原生 `disabled` 属性，所以不能用 `disabled:` 变体；改用 `[&.is-disabled]:!opacity-50`（`is-disabled` 只在 `props.disabled` 为真时才有）。
+
+### 11.3 ⚠️ 踩到的坑：UnoCSS 不扫 `.ts`
+
+外观类名集中写在 `src/components/common/row-action-style.ts`，而 **UnoCSS 默认的扫描范围只有 `vue / jsx / tsx / md / html`，不含 `.ts`** ⇒ 类名虽然被引用，产物里**根本没有对应的规则**，按钮会渲染成「没尺寸、没边框、没底色」的裸按钮，**且没有任何报错**（与「主题变量写错 → 类全部静默失效」是同一类坑）。
+
+修法：`uno.config.ts` 直接 `import` 那三个常量数组进 `safelist`——**类名的唯一出处仍是 `row-action-style.ts`**，不抄第二份字符串。
+
+构建后逐条核对了产物：`.\!bg-surface-card-hover{…!important}`、`.\!rounded-md{…!important}`、`.\!w-7{width:1.75rem!important}`、`.enabled\:hover\:\!bg-surface-hover:hover:enabled{…!important}`、`.\[\&\.is-disabled\]\:\!opacity-50.is-disabled{opacity:.5!important}` 等全部存在。
+
+### 11.4 顺带修掉的既有环境问题：`localStorage`
+
+第 10.1 节记的「本机跑前端测试必须加 `--localstorage-file`」是 Node 22+ 内置 `localStorage` 全局遮蔽 jsdom 实现导致的（`window.localStorage` 变成 `undefined`，崩在 `src/locales/index.ts`）。现在 `tests/setup.ts` 补了**缺失时才装**的内存版桩，用 `Object.defineProperty` 安装（`localStorage` 在 DOM 规范里是只读访问器，直接赋值在 ESM 严格模式下会抛）——`pnpm test` 不再需要额外的 `NODE_OPTIONS`。jsdom 自己有实现时（CI 的 Node 版本）这个桩完全不生效。
+
+### 11.5 本轮校验
+
+| 验证 | 结果 |
+|---|---|
+| `npx vitest run` | **886 条全过 / 50 个文件**（行内动作用例 10 条全过） |
+| `npx eslint . --max-warnings 0` | 退出码 0 |
+| `npx vite build` | 成功，产物已逐条核对（见 11.3） |
+| `npx vue-tsc -p tsconfig.app.json --noEmit` | **39 错，与基线逐文件计数完全一致**（本轮改动的 6 个文件均 0 错） |
+
+## 12. 2026-12-02 行内按钮：同心修复与全站推广
+
+第 11 节把容器列表的行内动作改成方形描边后，实机走查发现**图标与按钮框不同心**（图标整体偏左）。查下来是三个叠加问题，且**影响全部 `IconActionButton` 用法**（镜像 / 卷 / 网络 / 主机等列表页同样偏左 2px）。
+
+### 12.1 ⚠️ 三个叠加的根因（实测数据）
+
+| 现象 | 根因 |
+|---|---|
+| **水平偏左 2px** | EP 按钮的默认插槽渲染出**空 `<span>`**，吃到 `.el-button--small [class*=el-icon]+span{margin-left:4px}`（普通尺寸 6px）⇒ 整个图标被左推。实测 `dx = -1.99px` |
+| **图形被压扁** | Carbon 图标是 **1.2em**（19.2px），而 `.el-icon` 外壳只有 **1em**（16px）⇒ flex 把宽度压到外壳宽、高度仍 1.2em ⇒ **图标盒 16×19.2**，而 `mask-size:100% 100%` 把方形 SVG 拉成竖条 |
+| **两个按钮大小不一** | 「更多」触发器的图标不在 `#icon` 插槽里（外面包着 `el-tooltip`）⇒ 没有 `.el-icon` 外壳约束 ⇒ 19.2×19.2，比旁边四个（16px）大一圈 |
+
+**修法**：
+
+- **条件插槽**（`IconActionButton.vue`）：`<template v-if="showLabel">` ⇒ `<template v-if="showLabel" #default>`。前者的插槽**始终存在**（只是内容为空），EP 照样渲染空 `<span class="el-button__text">`；后者在条件为假时插槽**不存在**，EP 走 `createCommentVNode` 分支。⚠️ 两种写法**编译产物不同**（静态插槽 vs `DYNAMIC_SLOTS`），不是风格问题。
+- **图标盒钉成 1em 见方**（新增 `components/common/icon-box-style.ts`）：`!w-[1em] !h-[1em]`。⚠️ **必须用 `em` 不能用 `w-4`**——图标尺寸要跟随按钮字号（EP 的 small 是 12px），钉死 16px 会让 small 按钮的图标**比外壳还大**。
+- 「更多」触发器自己给同一份尺寸类名（与 `IconActionButton` 共用 `icon-box-style.ts`，否则两处各写一份就会漂）。
+
+### 12.2 ⚠️ 顺带修掉的真 bug：卷页 / 网络页的 prop 名用错
+
+两页写的是 `:title` 与 `danger`，而 `IconActionButton` **从来没有**这两个 prop（历史上也不曾有过）⇒ 它们落成普通 attribute ⇒
+
+- `label` 缺失 ⇒ **既没有 tooltip 也没有 `aria-label`**（屏幕阅读器读不出这个按钮是干什么的）；
+- `tone` 缺失 ⇒ 危险色不生效，「删除」跟「详情」长得一样。
+
+⚠️ 这个错**编译期能抓到**（`vue-tsc` 报 TS2345），但 `pnpm typecheck` 是空跑（见 AGENTS.md 陷阱 39）⇒ 一直没人发现。修复后前端类型错误 **40 → 36**。
+
+### 12.3 推广到全站
+
+容器页之外，镜像 / 卷 / 网络 / Compose / 主机 / 用户 / 团队 / 角色 / 仓库 / 两个变量卡共 **11 个页面**的行内动作全部改为 `appearance="outlined"`，并按「按钮数最多的那一档」重算列宽：
+
+| 页面 | 按钮数 | 列宽 |
+|---|---|---|
+| 镜像 | 5 | 124 → **180**（原先**实测溢出 24px**，最后一个「删除」被裁） |
+| 用户 / 团队 | 5 | 112 / 180 → **180** |
+| 主机 / 角色 / Compose | 3 | 96 / 140 / 160 → **124** |
+| 卷 / 网络 / 仓库 / 变量卡 | 2 | 96 / 92 / 110 → **120** |
+
+⚠️ 列宽必须按**最多的那一档**算：悬空镜像只有三个按钮（没有「打标签 / 推送」），按最少那档算会让那一行空一大截。
+
+### 12.4 新增跨页守卫
+
+`tests/row-action-consistency.spec.ts`（**253 条断言**）跨页扫描，强制三条：① 行内动作必须 `appearance="outlined"`（批量动作的 `show-label` 除外——它刻意长得不一样）；② prop 名必须是 `label` / `tone`；③ 不用 `size="medium"`（`outlined` 自己钉死 28px，`size` 对它无效）。
+
+⚠️ 守卫扫描前**必须去掉 HTML 注释**——注释里会写「同一套外观（`appearance="outlined"`）」这类说明文字，不去掉就会**假绿**。已用「故意改坏一处 ⇒ 两条断言同时失败」验证过它真的会红。
+
+### 12.5 本轮校验
+
+| 验证 | 结果 |
+|---|---|
+| `npx vitest run` | **1142 条全过 / 51 个文件**（新增跨页守卫 253 条 + 行内动作 13 条） |
+| `npx eslint . --max-warnings 0` | 退出码 0 |
+| `npx vue-tsc -p tsconfig.app.json --noEmit` | **36 错**（基线 40 ⇒ 修掉卷/网络页 4 条 TS2345；本轮改动文件均 0 错） |
+| `npx vite build` | 成功，产物已核对 `.\!w-\[1em\]{width:1em!important}` / `.\!h-\[1em\]{height:1em!important}` 存在 |
+| 实机走查（`make docker-up` + 内置浏览器 30123） | 10 个页面逐页量测：按钮**全部 28×28**、**`aria-label` 无 null**、**无列溢出**、**`dx = dy = 0`**（含新建团队数据后的团队页 5 个按钮） |
+
+### 12.6 补漏：9 处「压根没用 `IconActionButton`」的行内动作
+
+12.1–12.5 只改了**已经用了 `IconActionButton`** 的地方。复核时把所有表格行动作列再扫了一遍，
+发现还有 9 处**直接写 `el-button`**（文字按钮 / 裸图标按钮），它们从外观上根本不在这次改版的射程内：
+
+| 位置 | 原写法 | 改成 |
+|---|---|---|
+| `views/AlertRulesView.vue` 规则表 | 编辑 / 删除（`text` 文字按钮） | `edit` / `trash-can`（danger），列宽 160 → **120** |
+| `views/AlertRulesView.vue` 渠道表 | 测试 / 编辑 / 删除（`text`） | `send-alt` / `edit` / `trash-can`（danger），列宽 240 → **124** |
+| `views/NotificationsView.vue` | 删除（`text type="danger"`） | `trash-can`（danger），列宽 140 → **60** |
+| `components/business/TagManagerDialog.vue` | `<el-button text><i class="i-carbon-trash-can"/></el-button>` | 同一个图标、改为 outlined（danger），列宽 **60** 右对齐 |
+| `components/business/UserSessionsDialog.vue` | 撤销（`size="small" type="danger" plain`） | `logout`（danger）+ `:loading="busy"`，列宽 110 → **60** |
+| `views/TeamsView.vue` 成员对话框 | 移出成员（`danger plain`） | `user-minus`（danger）——**不用垃圾桶**：移出组不等于删账号 |
+| `views/TeamsView.vue` 角色分配对话框 | 撤销分配（`danger plain`） | `trash-can`（danger），列宽 110 → **60** |
+| `views/NetworksView.vue` 详情抽屉 | 断开连接（`danger plain`） | `unplug`（danger），列宽 90 → **60** |
+| `components/business/FileBrowser.vue` | 下载（`text` + `:title`） | `download`，列宽 90 → **60** |
+
+这 9 处的共同点是**「长得一样」没有编译期保证**：它们编译通过、测试全绿，只是在一张表里
+显得圆一点 / 大一点 / 没有 tooltip 与 `aria-label`。根因是守卫当时**只认 `<IconActionButton>` 这个标签**——
+「压根没用它」的写法恰好绕过去了。
+
+于是给 `tests/row-action-consistency.spec.ts` 补第 4 条规则：**列头文案含 `actions` 的列**，
+行插槽里出现 `<el-button` 即失败。按**列头文案**（而不是列序 / 列宽）判定，是因为主机列表的
+**标签列**里有一个 `+` 按钮——它是单元格内容的一部分，紧跟在一排 tag chip 后面，
+换成 28px 方框反而与 chip 对不齐，属于唯一正当的例外。断言数 1142 → **1226**。
+
+顺带核对：`unplug` / `user-minus` / `logout` / `send-alt` 四个 Carbon 图标名都存在
+（`uno.config.ts` 的 `assertIconsExist` 会在构建期拦住拼错的，但**拦不住「形状对、概念错」**，见 AGENTS.md 陷阱 48）。
+
+## 13. 2026-12-03 补漏：表格外的行内动作（改版「实施到一半」的那一半）
+
+第 12 节的推广覆盖了**全部表格行动作列**，但**表格之外**还有三类行内动作没改：
+卡片行、表单行、列表行。它们恰好是 ⑦ 那条守卫**管不到**的地方——
+守卫按「列头文案含 `actions` ⇒ 行插槽里不许出现 `el-button`」判定，
+而这三类根本不在表格行动作格里。
+
+### 13.1 改掉的四处
+
+| 位置 | 原写法 | 改成 |
+|---|---|---|
+| `components/business/HostCard.vue`（主机卡片行） | 编辑 / 状态：`<el-tooltip>` + `<el-button text size="small">` + 裸图标 | `IconActionButton`（`appearance="outlined"`），图标 `i-carbon-edit` / `i-carbon-activity` |
+| `components/business/ContainerRoleAssignments.vue`（角色分配列表行） | 撤销：文字按钮 `<el-button>{{ t('containerRbac.revoke') }}</el-button>` | `IconActionButton` + `i-carbon-trash-can`（danger） |
+| `components/business/EnvVarEditor.vue` | 每行删除：`text` + `!px-1.5 text-status-down` | `IconActionButton`（danger） |
+| `components/business/PortMappingEditor.vue` | 同上 | 同上 |
+| `components/business/VolumeMountEditor.vue` | 同上 | 同上 |
+
+主机卡片那一处尤其值得改：它原本是**常态半透明、悬停整行才显形**的裸图标，
+且 `opacity-0`（`sm:` 断点以上）——改成 28×28 的描边方框后，
+按钮与其它页面的行内动作读成同一族。
+
+### 13.2 守卫补第 5 条：裸图标 `el-button` 必须登记例外
+
+`tests/row-action-consistency.spec.ts` 新增用例：**「只有图标、没有文字」的
+`el-button` 一律失败**，除非该图标出现在本页的 `ICON_ONLY_BUTTON_EXCEPTIONS` 里。
+
+- 判据：① 内容里有 Carbon 图标（`<span class="i-carbon-…">` 或 `icon="i-carbon-…"`）；
+  ② **没有可见文字**（无 `{{ }}` 插值，去掉标签后也没有文字）；
+  ③ 该图标不在本页例外表里。
+- 例外按「**文件 + 图标**」登记，**不按图标名单列**：同一个 `i-carbon-renew`，
+  在工具条里是页面级刷新（豁免），在行里就可能是行内动作（不豁免）。
+- 当前例外：6 个列表页的刷新、`ContainersView` 的显示列、`HostsView` 标签列的 `+`、
+  `FileBrowser` 的面包屑上级目录、`HostHero` 的刷新、
+  以及 `ContainerRowActions` 的「更多」触发器
+  （它**必须**是根节点为单一元素的 `el-button`，否则 `ElOnlyChild` 挂不上指令、菜单永远点不开）。
+
+### 13.3 本轮校验
+
+| 验证 | 结果 |
+|---|---|
+| `npx vitest run` | **1310 条全过 / 51 个文件**（守卫从 337 条涨到 **421 条**） |
+| `npx eslint . --max-warnings 0` | 退出码 0 |
+| `npx vue-tsc -p tsconfig.app.json --noEmit` | **36 错，与基线逐文件一致**；本轮改动的 5 个组件均 **0 错** |
+| `make docker-up`（MyPC，直挂 socket 模式） | 镜像重建成功，`http://localhost:30123` 健康检查通过 |
+| 实机走查（内置浏览器 → MyPC:30123） | 见 §13.4 |
+
+### 13.4 实机走查结果（逐页量测，脚本量的是**渲染后的 DOM**）
+
+走查覆盖：总览（主机卡片）/ 容器列表（列表视图 + Compose 分组视图）/ 镜像 / 数据卷 /
+网络 / Compose / 主机管理 / 用户 / 团队 / 角色 / 仓库 / 告警规则 / 通知，
+以及「会话管理」「新建容器（端口 / 环境变量 / 卷挂载编辑器）」「主机标签」三个弹窗。
+
+| 页面 | 行动作按钮 | 结果 |
+|---|---|---|
+| 容器列表 | 停止 / 重启 / 日志 / 删除 / 更多（5 个） | 28×28、8px 圆角、1px 描边；列宽 190，**无溢出** |
+| 容器列表（分组视图） | 组行：停止项目 / 进入编排详情；子行同上 | 全合规，**无溢出** |
+| 镜像 | 详情 / 打标签 / 推送镜像 / 导出 / 删除（5 个） | 全合规，**无溢出**（最宽的一档） |
+| 用户 | 角色分配 / 会话 / 停用 / 重置密码 / 删除（5 个） | 全合规，**无溢出** |
+| 主机管理 | 编辑 / 切换到 Agent / 删除（3 个） | 全合规；标签列的 `+` 是文档里写明的例外 |
+| 网络 / Compose / 告警规则 / 通知 | 2–3 个 | 全合规，**无溢出** |
+| 主机会话弹窗 | 强制登出 | 28×28 描边 + 危险色图标，框体中性 |
+| 新建容器弹窗 | 三个编辑器的行尾删除 | 28×28 描边 + 危险色图标 |
+| 主机卡片 | 编辑 / 状态 | 28×28 描边，**不再是裸图标** |
+
+- **全部行动作按钮的 `aria-label` 均非空**（屏幕阅读器可读）。
+- **零列溢出**：所有表格单元格的 `scrollWidth == clientWidth`。
+- 「更多」下拉可正常打开（触发器是单根 `el-button`，`ElOnlyChild` 挂得上指令），
+  菜单按「看一眼 / 运行控制 / 会替换容器」三组分隔。
+- 顺带确认：状态列里那个 30×18 的「检查」是 `is-link` **链接按钮**，
+  属于数据单元格里的次级入口，与行内动作方框**不是同一族**，保持原样。
+
+---
+
+## 14. 2026-12-03 镜像更新：状态图标前置 + 更新中心抽屉（0.15.0）
+
+### 14.1 起因：那一列不只是「丑」，还不可信
+
+容器列表里那列 160px 的「镜像更新」挤掉了十分之一的表格宽度，而它给出的答案
+对绝大多数容器是同一句「已是最新」。更要命的是它**说错了话**：
+
+`ImageUpdateService.ProbeContainersAsync` 的 `state` 初值就是 `"failed"`，
+而判定条件把摘要引用（`repo@sha256:…`）与「本地构建、没有 RepoDigest」的镜像排除在外——
+于是这两类镜像**永远走不到赋值分支**，落回 `failed`。
+私有仓库没登录、仓库临时不可达，也都是 `failed`。
+
+三件完全不同的事挤成一档 → 满屏「检查失败」→ 用户从此不再相信这一列。
+**一个不可信的指示器，换什么图标都救不回来**，所以先修状态，再动界面。
+
+### 14.2 状态从三档变五档
+
+| 情形 | 旧 | 新 | 原因码 |
+|---|---|---|---|
+| 摘要固定（`repo@sha256:…`） | `failed` | `undeterminable` | `digest-pinned` |
+| 本地构建、无 RepoDigest | `failed` | `undeterminable` | `no-repo-digest` |
+| 私有仓库没登录 | `failed` | `undeterminable` | `registry-unauthorized` |
+| 仓库不可达 / 限流 / 标签没了 | `failed` | `undeterminable` | `registry-unreachable` 等 |
+| 读本地镜像真出错 | `failed` | `failed` | `probe-failed` |
+
+枚举落在 `src/Whalefleet.Core/Images/ContainerImageUpdateState.cs`，
+与既有的 `ImageUpdateState`（**策略**的状态）并列而不混用——
+两者对象不同：策略说的是「这个镜像引用」，容器状态说的是「这个容器正在用的镜像」。
+
+### 14.3 界面：列删了，图标挪到镜像名开头
+
+- **删掉 `imageUpdate` 列**（160px），并**同步从 `COLUMN_ORDER` 里删掉**——
+  忘了这步，组行的 `colspan` 会整体错位。
+- 状态改为**镜像名前的 16px 图标**（`ImageUpdateIndicator`），五态各有形状与颜色：
+  绿勾 / 橙警告 / 灰横 / 灰虚线 / 红叉。
+- **每个图标都带悬浮说明**（用户明确要求「要有 tips 告诉这是什么」）：
+  标题 + 说明（`undeterminable` / `failed` 附原因）+ 本地→远端摘要对比。
+  颜色不构成解释——灰、绿、橙三个图标必须靠文字区分。
+- 图标是 **UnoCSS 的 mask 类**（不是 `<svg>`），且 `TONE_TEXT` 色调映射写在 **`.vue` 里**：
+  UnoCSS 默认不扫 `.ts`，写在 `utils/image-update.ts` 里会**静默失效**（图标变默认色、无任何报错）。
+  图标类名放 `.ts` 是安全的——`uno.config.ts` 的 `collectSourceIcons()` 两种文件都扫。
+- 页头右侧加「镜像更新」入口 + **「有更新 N」计数 chip**；
+  右侧 **更新中心抽屉**（判定口径 + 检查结果表 + 摘要对比 + 底部批量「拉取并重建」）。
+- 容器详情页页头加「有新版可用」徽标 + 「更新并重建」。
+
+### 14.4 后端增量
+
+- `ContainerImageUpdateResult` 扩到 9 个字段（加 `localDigest` / `remoteDigest` / `reason` /
+  `checkedAt` / `containerName` …）。`containerName` 是为了让更新中心**不用再拉一次容器列表**。
+- `probe-containers` 的 `containerIds` **可以省略** → 后端按权限收窄后检查**全机**。
+  原来前端要先 `listContainers(unpaged: true)` 再分批探测：多一次全量往返，
+  且「全机」这个口径散在前端。
+- 新增 `POST /api/v1/hosts/{hostId}/containers/update-image`：
+  拉最新版 → `ContainerService.RecreateAsync` 重建 → 逐个返回 `updated`/`failed`/`skipped`。
+  **没有新增错误码**（复用 1000/1401/1402/1502）→ 错误码那 5 处同步点一个都不用改。
+- 同一镜像跑多个容器时**只拉一次**（`pulls` 缓存以完整镜像引用为键）。
+
+### 14.5 三条不可让步的语义
+
+1. **拉取失败 ⇒ 整次失败**，不退化成「用旧镜像重建」。
+2. **重建失败 ⇒ 旧容器保留**为 `whalefleet-replaced-*`（沿用重建内核既有的让位语义），
+   可回退；批量更新**逐个独立执行、逐个报告**。
+3. **删除类操作先取名字再删**（审计 `target_name` 是快照，AGENTS.md 陷阱 66）。
+
+### 14.6 本轮校验
+
+| 项 | 结果 |
+|---|---|
+| `dotnet build src/Whalefleet.Api -c Release` | 0 错（仅剩仓库既有的 CA1014） |
+| `dotnet test tests/Whalefleet.UnitTests -c Release` | **757 条全过** |
+| `dotnet test tests/Whalefleet.IntegrationTests -c Release` | **951 条全过 / 2 条跳过**（仓库既有） |
+| `npx vitest run` | **1330 条全过 / 52 个文件**（新增 `tests/image-update.spec.ts` 10 条） |
+| `npx eslint . --max-warnings 0` | 退出码 0 |
+| `npx vue-tsc -p tsconfig.app.json --noEmit` | 与基线一致，本轮改动文件 0 错 |
+
+### 14.7 踩到的坑
+
+- **`ProbeResult` 改成 `private static` 之后**，六个调用点的 `this.ProbeResult(...)` 全要改，
+  否则 `CS0176`（静态成员不能通过实例引用）。
+- **jsdom 下 `el-tooltip` 的 `content` 插槽不渲染到 DOM**（不悬浮就不渲染），
+  断言提示文案只能取 `tooltip.vm.$slots.content?.({} as never)` 再用
+  `renderToString(createSSRApp({ render: () => h('div', nodes) }))` 渲染成字符串。
+- **UnoCSS 的图标是 mask 不是 `<svg>`**：断言要查 `.i-carbon-warning-alt` 这类类名，
+  `find('svg')` 永远找不到。
