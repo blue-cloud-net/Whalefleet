@@ -118,52 +118,165 @@ public sealed class ImageUpdateService
     /// <summary>按容器实际使用的镜像检查更新，不修改容器或策略。</summary>
     public async Task<IReadOnlyList<ContainerImageUpdateResult>> ProbeContainersAsync(
         string hostName,
-        IReadOnlyList<string> containerIds,
+        IReadOnlyList<string>? containerIds,
         CancellationToken cancellationToken)
     {
+        var targets = containerIds ?? await this.ListVisibleContainerIdsAsync(hostName, cancellationToken).ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostName, cancellationToken).ConfigureAwait(false);
         var probes = new ConcurrentDictionary<(string Repository, string Tag), Lazy<Task<RegistryProbeResult>>>();
-        var results = new ContainerImageUpdateResult[containerIds.Count];
+        var images = new ConcurrentDictionary<string, Lazy<Task<ImageInspectResponse>>>();
+        var results = new ContainerImageUpdateResult[targets.Count];
 
-        await Parallel.ForEachAsync(Enumerable.Range(0, containerIds.Count),
+        await Parallel.ForEachAsync(Enumerable.Range(0, targets.Count),
             new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = 4 },
             async (index, token) =>
             {
-                var id = containerIds[index];
-                var state = "failed";
-                try
-                {
-                    var container = await client.Containers.InspectContainerAsync(id, token).ConfigureAwait(false);
-                    var reference = container.Config?.Image;
-                    if (!String.IsNullOrWhiteSpace(reference)
-                        && !reference.Contains('@', StringComparison.Ordinal)
-                        && !reference.StartsWith("sha256:", StringComparison.Ordinal))
-                    {
-                        var target = ImageReference.Split(reference);
-                        var image = await client.Images.InspectImageAsync(container.Image, token).ConfigureAwait(false);
-                        var repository = CanonicalRepository(target.Repository);
-                        var digests = (image.RepoDigests ?? [])
-                            .Select(item => item.Split('@', 2))
-                            .Where(parts => parts.Length == 2 && CanonicalRepository(parts[0]) == repository)
-                            .Select(parts => parts[1])
-                            .ToArray();
-                        if (digests.Length > 0)
-                        {
-                            var probe = await probes.GetOrAdd(target, key => new Lazy<Task<RegistryProbeResult>>(
-                                () => _probe.ProbeAsync(key.Repository, key.Tag, cancellationToken))).Value.ConfigureAwait(false);
-                            if (probe.Succeeded)
-                                state = digests.Contains(probe.Digest, StringComparer.Ordinal) ? "current" : "available";
-                        }
-                    }
-                }
-                catch (DockerApiException error)
-                {
-                    _logger.LogDebug(error, "读取容器 {ContainerId} 的本地镜像摘要失败", id);
-                }
-
-                results[index] = new ContainerImageUpdateResult(id, state);
+                var id = targets[index];
+                results[index] = await this.ProbeContainerAsync(client, id, probes, images, token).ConfigureAwait(false);
             }).ConfigureAwait(false);
         return results;
+    }
+
+    /// <summary>
+    /// 列出当前用户在这台主机上**可见**的全部容器 ID。
+    /// </summary>
+    /// <remarks>
+    /// <para>可见性由容器列表服务按权限收窄——看不到的容器既不出现，
+    /// 也不会泄露它存在（否则「检查全机」就成了枚举探测工具）。</para>
+    /// <para><b>必须显式 <c>All = true</c></b>：省略状态筛选时列表接口按旧语义
+    /// 只列运行中的容器，而镜像更新要覆盖已停止的容器——
+    /// 恰恰是那些最久没更新的容器最该被提醒。</para>
+    /// </remarks>
+    private async Task<IReadOnlyList<string>> ListVisibleContainerIdsAsync(
+        string hostName,
+        CancellationToken cancellationToken)
+    {
+        var list = await _containers.ListAsync(
+            hostName,
+            new ListContainersRequest { All = true, Unpaged = true },
+            cancellationToken).ConfigureAwait(false);
+        return [.. list.Items.Select(item => item.Id)];
+    }
+
+    /// <summary>
+    /// 检查单个容器的镜像更新状态。
+    /// </summary>
+    /// <remarks>
+    /// <para><b>结论有四种，不是一种</b>：<c>current</c>（已是最新）/ <c>available</c>（有新版）/
+    /// <c>undeterminable</c>（查不到，但检查本身没出错）/ <c>failed</c>（检查本身出错）。
+    /// 早先的实现把「查不到」也算成失败，于是列表上出现一片红色——
+    /// 摘要固定的镜像、私有仓库没登录、仓库临时不可达，三件毫不相干的事
+    /// 被塞进同一个词里，用户从此不再相信这一列。</para>
+    /// <para><b>本地镜像按 ID 去重</b>：同一个镜像跑十个容器时，
+    /// inspect 镜像只需一次（这十个容器通常共享同一个镜像 ID）。</para>
+    /// </remarks>
+    private async Task<ContainerImageUpdateResult> ProbeContainerAsync(
+        IDockerClient client,
+        string containerId,
+        ConcurrentDictionary<(string Repository, string Tag), Lazy<Task<RegistryProbeResult>>> probes,
+        ConcurrentDictionary<string, Lazy<Task<ImageInspectResponse>>> images,
+        CancellationToken cancellationToken)
+    {
+        var checkedAt = _clock.GetUtcNow().UtcDateTime;
+        string? containerName = null;
+
+        try
+        {
+            var container = await client.Containers.InspectContainerAsync(containerId, cancellationToken).ConfigureAwait(false);
+            // 守护进程给的名字带前导斜杠，界面上不要那个斜杠。
+            containerName = container.Name?.TrimStart('/');
+            var reference = container.Config?.Image;
+
+            if (String.IsNullOrWhiteSpace(reference))
+            {
+                return ProbeResult(containerId, ContainerImageUpdateState.Undeterminable,
+                    ContainerImageUpdateReason.NoImageReference, reference: null, checkedAt: checkedAt, containerName: containerName);
+            }
+
+            // 引用固定在摘要上（repo@sha256:…）或只给了镜像 ID：本来就没有「更新」这回事。
+            if (reference.Contains('@', StringComparison.Ordinal)
+                || reference.StartsWith("sha256:", StringComparison.Ordinal))
+            {
+                return ProbeResult(containerId, ContainerImageUpdateState.Undeterminable,
+                    ContainerImageUpdateReason.DigestPinned, reference: reference, checkedAt: checkedAt, containerName: containerName);
+            }
+
+            var target = ImageReference.Split(reference);
+            var image = await images.GetOrAdd(container.Image, key => new Lazy<Task<ImageInspectResponse>>(
+                () => client.Images.InspectImageAsync(key, cancellationToken))).Value.ConfigureAwait(false);
+
+            var repository = CanonicalRepository(target.Repository);
+            var digests = (image.RepoDigests ?? [])
+                .Select(item => item.Split('@', 2))
+                .Where(parts => parts.Length == 2 && CanonicalRepository(parts[0]) == repository)
+                .Select(parts => parts[1])
+                .ToArray();
+
+            if (digests.Length == 0)
+            {
+                // 本地构建的镜像没有仓库摘要——无从比较，但不是「检查失败」。
+                return ProbeResult(containerId, ContainerImageUpdateState.Undeterminable,
+                    ContainerImageUpdateReason.NoRepoDigest, reference: reference, checkedAt: checkedAt, containerName: containerName);
+            }
+
+            var probe = await probes.GetOrAdd(target, key => new Lazy<Task<RegistryProbeResult>>(
+                () => _probe.ProbeAsync(key.Repository, key.Tag, cancellationToken))).Value.ConfigureAwait(false);
+
+            if (!probe.Succeeded)
+            {
+                return ProbeResult(containerId, ContainerImageUpdateState.Undeterminable,
+                    ReasonFromProbeStatus(probe.Status), reference: reference,
+                    localDigest: digests[0], checkedAt: checkedAt, containerName: containerName);
+            }
+
+            var upToDate = digests.Contains(probe.Digest, StringComparer.Ordinal);
+            return ProbeResult(containerId,
+                upToDate ? ContainerImageUpdateState.Current : ContainerImageUpdateState.Available,
+                ContainerImageUpdateReason.None, reference: reference,
+                localDigest: digests[0], remoteDigest: probe.Digest, checkedAt: checkedAt, containerName: containerName);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception error)
+        {
+            _logger.LogDebug(error, "读取容器 {ContainerId} 的本地镜像摘要失败", containerId);
+            return ProbeResult(containerId, ContainerImageUpdateState.Failed,
+                ContainerImageUpdateReason.ProbeFailed, reference: null, checkedAt: checkedAt, containerName: containerName);
+        }
+    }
+
+    /// <summary>把仓库探测结论翻译成「为什么查不到」。</summary>
+    private static ContainerImageUpdateReason ReasonFromProbeStatus(RegistryProbeStatus status) => status switch
+    {
+        RegistryProbeStatus.NotFound => ContainerImageUpdateReason.RegistryNotFound,
+        RegistryProbeStatus.Unauthorized => ContainerImageUpdateReason.RegistryUnauthorized,
+        RegistryProbeStatus.RateLimited => ContainerImageUpdateReason.RegistryRateLimited,
+        RegistryProbeStatus.Unreachable => ContainerImageUpdateReason.RegistryUnreachable,
+        _ => ContainerImageUpdateReason.ProbeFailed,
+    };
+
+    /// <summary>组装一条检查结果。</summary>
+    private static ContainerImageUpdateResult ProbeResult(
+        string containerId,
+        ContainerImageUpdateState state,
+        ContainerImageUpdateReason reason,
+        string? reference,
+        DateTime checkedAt,
+        string? localDigest = null,
+        string? remoteDigest = null,
+        string? containerName = null)
+    {
+        return new ContainerImageUpdateResult(
+            containerId,
+            ContainerImageUpdateStateText.ToText(state),
+            reference,
+            localDigest,
+            remoteDigest,
+            ContainerImageUpdateReasonText.ToText(reason),
+            checkedAt,
+            containerName);
     }
 
     private static string CanonicalRepository(string repository)
@@ -179,6 +292,184 @@ public sealed class ImageUpdateService
         return repository.Contains('/', StringComparison.Ordinal) ? repository : $"library/{repository}";
     }
 
+/// <summary>
+    /// 拉取容器所用镜像的最新版本并重建容器（用户手动触发的那条路径）。
+    /// </summary>
+    /// <param name="hostName">主机标识（主机名）。</param>
+    /// <param name="containerIds">要更新的容器 ID。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>逐个容器的结果。</returns>
+    /// <remarks>
+    /// <para><b>拉取失败就不重建</b>：重建完再发现镜像没拉下来，等于白重建一次——
+    /// 容器被停掉、被换新，旧容器还被改名让位留在那儿，用户什么也没得到。</para>
+    /// <para><b>重建走 <see cref="ContainerService.RecreateAsync"/></b>（带用户权限判定的那条），
+    /// 而不是自动更新用的 webhook 路径：这是用户在点的操作，必须校验他能操作这个容器。</para>
+    /// <para><b>旧容器让位保留</b>（<c>whalefleet-replaced-…</c>）——与「重建容器」端点同一口径，
+    /// 那是回滚的后手。</para>
+    /// </remarks>
+    public async Task<IReadOnlyList<ContainerImageUpdateApplyResult>> UpdateContainersAsync(
+        string hostName,
+        IReadOnlyList<string> containerIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hostName);
+        ArgumentNullException.ThrowIfNull(containerIds);
+
+        var client = await _accessor.GetClientAsync(hostName, cancellationToken).ConfigureAwait(false);
+        var outcomes = new ContainerImageUpdateApplyResult[containerIds.Count];
+
+        // 同一个镜像跑多个容器时只拉一次；拉取失败对所有用它的容器都是同一个原因。
+        var pulls = new ConcurrentDictionary<string, Lazy<Task<string?>>>();
+
+        await Parallel.ForEachAsync(Enumerable.Range(0, containerIds.Count),
+            new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = 2 },
+            async (index, token) =>
+            {
+                var id = containerIds[index];
+                outcomes[index] = await this.UpdateContainerAsync(client, hostName, id, pulls, token).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+
+        return outcomes;
+    }
+
+    /// <summary>拉取并重建单个容器。</summary>
+    private async Task<ContainerImageUpdateApplyResult> UpdateContainerAsync(
+        IDockerClient client,
+        string hostName,
+        string containerId,
+        ConcurrentDictionary<string, Lazy<Task<string?>>> pulls,
+        CancellationToken cancellationToken)
+    {
+        var name = containerId;
+
+        try
+        {
+            var container = await client.Containers.InspectContainerAsync(containerId, cancellationToken).ConfigureAwait(false);
+            name = container.Name?.TrimStart('/') ?? containerId;
+
+            var reference = container.Config?.Image;
+            if (String.IsNullOrWhiteSpace(reference))
+            {
+                return new ContainerImageUpdateApplyResult(containerId, name, "skipped", "容器没有可用的镜像引用");
+            }
+
+            if (reference.Contains('@', StringComparison.Ordinal)
+                || reference.StartsWith("sha256:", StringComparison.Ordinal))
+            {
+                return new ContainerImageUpdateApplyResult(containerId, name, "skipped",
+                    "镜像引用固定在摘要上，没有可更新的标签");
+            }
+
+            var pullError = await pulls.GetOrAdd(reference, key => new Lazy<Task<string?>>(
+                async () =>
+                {
+                    try
+                    {
+                        var (repository, tag) = ImageReference.Split(key);
+                        await _images.PullAsync(
+                            hostName,
+                            new PullImageRequest { Image = repository, Tag = tag },
+                            cancellationToken).ConfigureAwait(false);
+                        return null;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception error)
+                    {
+                        return error.Message;
+                    }
+                })).Value.ConfigureAwait(false);
+
+            if (pullError is not null)
+            {
+                // 拉取失败就不重建——重建完再发现镜像没拉下来，等于白重建一次。
+                return new ContainerImageUpdateApplyResult(containerId, name, "failed", pullError);
+            }
+
+            var recreated = await _containers.RecreateAsync(
+                hostName,
+                new RecreateContainerRequest
+                {
+                    ContainerId = containerId,
+                    Config = new CreateContainerRequest { Image = reference },
+                    Start = null,
+                },
+                cancellationToken).ConfigureAwait(false);
+
+            await this.RecordContainerUpdateAuditAsync(
+                hostName, containerId, recreated.Name, succeeded: true, cancellationToken).ConfigureAwait(false);
+
+            _logger.LogInformation(
+                "主机 {HostName} 的容器 {ContainerName} 已更新镜像 {Reference}（新容器 {NewId}）",
+                hostName, recreated.Name, reference, recreated.ContainerId);
+
+            return new ContainerImageUpdateApplyResult(
+                containerId,
+                recreated.Name,
+                "updated",
+                Message: null,
+                NewContainerId: recreated.ContainerId,
+                ReplacedContainerId: recreated.ReplacedContainerId,
+                Running: recreated.Running);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (BusinessException error)
+        {
+            await this.RecordContainerUpdateAuditAsync(
+                hostName, containerId, name, succeeded: false, cancellationToken).ConfigureAwait(false);
+
+            return new ContainerImageUpdateApplyResult(containerId, name, "failed", error.Message);
+        }
+        catch (Exception error)
+        {
+            await this.RecordContainerUpdateAuditAsync(
+                hostName, containerId, name, succeeded: false, cancellationToken).ConfigureAwait(false);
+
+            return new ContainerImageUpdateApplyResult(containerId, name, "failed", error.Message);
+        }
+    }
+
+    /// <summary>
+    /// 记录一次容器级镜像更新的审计。
+    /// </summary>
+    /// <remarks>
+    /// 复用 <see cref="AuditActions.ContainerRecreate"/>：这次动作的实质就是重建容器，
+    /// 而那个常量本来就在（只是没人用）。另立一个动作名只会让审计查询里多出
+    /// 一个用户看不懂的分类。
+    /// </remarks>
+    private async Task RecordContainerUpdateAuditAsync(
+        string hostName,
+        string containerId,
+        string containerName,
+        bool succeeded,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _audit.RecordAsync(
+                new AuditLogDraft
+                {
+                    Category = AuditCategory.Activity,
+                    Action = AuditActions.ContainerRecreate,
+                    Outcome = succeeded ? AuditOutcome.Success : AuditOutcome.Failure,
+                    OccurredAt = _clock.GetUtcNow().UtcDateTime,
+                    TargetType = AuditTargetTypes.Container,
+                    TargetId = containerId,
+                    TargetName = containerName,
+                    HostName = hostName,
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogWarning(error, "记录容器 {ContainerId} 镜像更新的审计失败", containerId);
+        }
+    }
     /// <summary>
     /// 新增一条策略。
     /// </summary>

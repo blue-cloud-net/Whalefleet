@@ -1,5 +1,6 @@
 import { request } from '@/api'
 import type {
+  ContainerImageUpdateApplyResult,
   ContainerImageUpdateResult,
   ImageUpdateCheckResult,
   ImageUpdateMode,
@@ -86,13 +87,43 @@ export function checkImageUpdatePolicy(
 }
 
 
+/**
+ * 按容器实际使用的镜像检查更新（不修改任何东西）。
+ *
+ * 省略 `containerIds` 即「检查这台主机的全部容器」——服务端会按权限收窄，
+ * 只检查当前用户看得见的那些。界面上「有 N 个容器有更新」是主机级口径，
+ * 不是当前页的口径，所以这个「全机」模式才是页头那个数字的来源。
+ *
+ * 给了 `containerIds` 时每批最多 100 个——后端会逐个 inspect 容器与镜像，
+ * 一次给太多会把守护进程打满。返回值**逐个容器一条**，
+ * 不要按「整批成功 / 失败」处理：某一台仓库不可达不该让其余的结论作废。
+ */
 export function probeContainerImageUpdates(
   hostId: string,
-  containerIds: string[]
+  containerIds?: string[]
 ): Promise<ContainerImageUpdateResult[]> {
   return request<ContainerImageUpdateResult[]>({
     method: 'POST',
     url: `/api/v1/hosts/${encodeURIComponent(hostId)}/images/update-policies/probe-containers`,
+    data: { containerIds: containerIds ?? null }
+  })
+}
+
+/**
+ * 拉取镜像最新版并重建容器（0.15.0，**会换掉容器**）。
+ *
+ * - 路径：`/api/v1/hosts/{hostId}/containers/update-image`。
+ * - 每批最多 100 个容器 ID。
+ * - **逐个容器给结果**：拉取失败的那台不会重建，其余的照常进行。
+ * - 重建后**容器 ID 会变**，旧容器被改名成 `whalefleet-replaced-…` 保留（回滚的后手）。
+ */
+export function updateContainerImages(
+  hostId: string,
+  containerIds: string[]
+): Promise<ContainerImageUpdateApplyResult[]> {
+  return request<ContainerImageUpdateApplyResult[]>({
+    method: 'POST',
+    url: `/api/v1/hosts/${encodeURIComponent(hostId)}/containers/update-image`,
     data: { containerIds }
   })
 }

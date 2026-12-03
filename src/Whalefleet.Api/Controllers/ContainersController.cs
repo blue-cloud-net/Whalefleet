@@ -12,6 +12,7 @@ using Whalefleet.Application.Abstractions.Terminal;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.Containers;
 using Whalefleet.Application.Files;
+using Whalefleet.Application.Images;
 using Whalefleet.Core.Auditing;
 
 namespace Whalefleet.Api.Controllers;
@@ -47,6 +48,7 @@ public sealed class ContainersController : ControllerBase
     private readonly DownloadTicketStore _tickets;
     private readonly FilesOptions _filesOptions;
     private readonly ContainerDefinitionService _definitions;
+    private readonly ImageUpdateService _imageUpdates;
 
     /// <summary>
     /// 初始化容器查询控制器。
@@ -64,6 +66,7 @@ public sealed class ContainersController : ControllerBase
     /// <param name="tickets">下载票据登记表（0.14.0）。</param>
     /// <param name="filesOptions">文件传输配置（0.14.0）。</param>
     /// <param name="definitions">容器定义反向生成（0.14.0）。</param>
+    /// <param name="imageUpdates">镜像更新用例（拉取并重建）。</param>
     /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
     public ContainersController(
         ContainerService containers,
@@ -78,7 +81,8 @@ public sealed class ContainersController : ControllerBase
         TransferService transferJobs,
         DownloadTicketStore tickets,
         IOptions<FilesOptions> filesOptions,
-        ContainerDefinitionService definitions)
+        ContainerDefinitionService definitions,
+        ImageUpdateService imageUpdates)
     {
         ArgumentNullException.ThrowIfNull(containers);
         ArgumentNullException.ThrowIfNull(logProvider);
@@ -93,6 +97,7 @@ public sealed class ContainersController : ControllerBase
         ArgumentNullException.ThrowIfNull(tickets);
         ArgumentNullException.ThrowIfNull(filesOptions);
         ArgumentNullException.ThrowIfNull(definitions);
+        ArgumentNullException.ThrowIfNull(imageUpdates);
 
         _containers = containers;
         _logProvider = logProvider;
@@ -107,6 +112,7 @@ public sealed class ContainersController : ControllerBase
         _filesOptions = filesOptions.Value;
         _clock = clock;
         _definitions = definitions;
+        _imageUpdates = imageUpdates;
     }
 
     /// <summary>
@@ -671,6 +677,48 @@ public sealed class ContainersController : ControllerBase
         var recreated = await _containers.RecreateAsync(hostId, request, cancellationToken).ConfigureAwait(false);
 
         return this.Ok(ApiResults.Ok(recreated));
+    }
+
+    /// <summary>
+    /// 拉取容器所用镜像的最新版本并重建容器（镜像更新的「处置」动作）。
+    /// </summary>
+    /// <param name="hostId">主机标识（主机名）。</param>
+    /// <param name="request">更新请求（容器标识列表，每批最多 100 个）。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>统一响应，<c>data</c> 为逐个容器的结果（成功 / 失败 / 跳过）。</returns>
+    /// <response code="200">处理完成；逐个容器的成败见 <c>data</c>。</response>
+    /// <response code="400">容器标识为空或数量超限（<c>1000</c>）。</response>
+    /// <response code="401">未认证（<c>1100</c> / <c>1101</c>）。</response>
+    /// <response code="403">无权访问该主机（<c>1501</c>）或无权操作该容器（<c>1502</c>）。</response>
+    /// <response code="404">主机（<c>1300</c>）或容器（<c>1401</c>）不存在。</response>
+    /// <response code="502">主机不可达（<c>1301</c>）。</response>
+    /// <remarks>
+    /// <para><b>逐个容器给结果，而不是整批一个状态</b>：一批容器里往往只有一个拉取失败
+    /// （比如那个仓库要认证）。整批报失败，用户得自己一个个试；整批报成功，
+    /// 剩下那个其实没更新的容器会被蒙在鼓里。</para>
+    /// <para><b>界面必须把「会重建容器」写在二次确认里</b>：容器 ID 会变、
+    /// 旧容器被改名成 <c>whalefleet-replaced-*</c> 保留（回滚的后手）。</para>
+    /// </remarks>
+    [HttpPost("update-image")]
+    [ProducesResponseType(typeof(ApiResult<IReadOnlyList<ContainerImageUpdateApplyResult>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> UpdateImageAsync(
+        string hostId,
+        [FromBody] UpdateContainerImagesRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request?.ContainerIds is not { Count: > 0 and <= 100 } ids || ids.Any(String.IsNullOrWhiteSpace))
+            throw new BusinessException(ErrorCodes.ValidationFailed, "containerIds 必须包含 1 至 100 个容器 ID");
+
+        var results = await _imageUpdates
+            .UpdateContainersAsync(hostId, ids.Distinct(StringComparer.Ordinal).ToArray(), cancellationToken)
+            .ConfigureAwait(false);
+
+        return this.Ok(ApiResults.Ok(results));
     }
 
     /// <summary>

@@ -2,13 +2,14 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import ContainerRoleAssignments from '@/components/business/ContainerRoleAssignments.vue'
 import { useAuthStore } from '@/stores/auth'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ContainerStatusBadge from '@/components/business/ContainerStatusBadge.vue'
+import ImageUpdateIndicator from '@/components/business/ImageUpdateIndicator.vue'
 import ContainerOperationDialogs from '@/components/business/ContainerOperationDialogs.vue'
 import {
   inspectContainer,
@@ -20,6 +21,7 @@ import {
   stopContainer
 } from '@/api/container'
 import { ApiRequestError } from '@/api'
+import { probeContainerImageUpdates, updateContainerImages } from '@/api/image-update'
 import { useContainerStats } from '@/composables/useContainerStats'
 import { usePreferencesStore } from '@/stores/preferences'
 import { formatBytes } from '@/utils/container-status'
@@ -27,8 +29,9 @@ import { formatDateTime } from '@/utils/datetime'
 import { splitEnvEntry } from '@/utils/env'
 import { formatMemory, formatNetwork, formatPercent, memoryPercent } from '@/utils/log-format'
 import { canPerform, isActive } from '@/utils/container-actions'
+import { shortDigest } from '@/utils/image-update'
 import type { ByteUnits } from '@/utils/container-status'
-import type { ContainerDetail } from '@/types/api'
+import type { ContainerDetail, ContainerImageUpdateResult } from '@/types/api'
 
 /**
  * 指标图**懒加载**：ECharts 只在容器详情页用到，放进主包会白送给所有用户。
@@ -186,6 +189,94 @@ async function load(): Promise<void> {
     detail.value = null
   } finally {
     loading.value = false
+  }
+  void loadImageUpdate()
+}
+
+/**
+ * 镜像更新结论（0.15.0）。
+ *
+ * ## 为什么详情页要单独查一遍
+ * 列表里的标记是「这台主机上所有容器」的结论，写在每个容器的 map 里；
+ * 详情页是**按需打开**的，容器可能早就换了 ID——
+ * 直接复用列表的缓存会读到别人的结论。
+ * 而且详情页是「处置」发生的地方：用户在这里决定要不要重建。
+ */
+const imageUpdate = ref<ContainerImageUpdateResult | null>(null)
+const checkingImageUpdate = ref(false)
+const updatingImage = ref(false)
+
+/** 手动重新检查这个容器的镜像更新。 */
+async function checkImageUpdate(): Promise<void> {
+  if (checkingImageUpdate.value) return
+  checkingImageUpdate.value = true
+  try {
+    await loadImageUpdate()
+  } finally {
+    checkingImageUpdate.value = false
+  }
+}
+
+async function loadImageUpdate(): Promise<void> {
+  if (!hostId.value || !containerId.value) {
+    imageUpdate.value = null
+    return
+  }
+  const host = hostId.value
+  const id = containerId.value
+  try {
+    const results = await probeContainerImageUpdates(host, [id])
+    if (hostId.value !== host || containerId.value !== id) return
+    imageUpdate.value = results[0] ?? null
+  } catch {
+    // 查不到不是错误：可能没有读权限，也可能守护进程暂时不可达。
+    // 页面上已经有别的地方在报错，这里不再叠加一条。
+    imageUpdate.value = null
+  }
+}
+
+/**
+ * 拉取最新版镜像并重建这个容器。
+ *
+ * ⚠️ **重建会换掉容器 ID**：旧容器改名成 `whalefleet-replaced-…` 保留，
+ * 当前页面的路由参数会指向一个已经不存在的容器——
+ * 因此重建成功后要**跳回列表**，而不是留在原地显示一个失效的详情页。
+ */
+async function updateImage(): Promise<void> {
+  if (!hostId.value || !containerId.value || updatingImage.value) return
+  try {
+    await ElMessageBox.confirm(
+      t('container.imageUpdate.confirmUpdate', { count: 1 }),
+      t('container.imageUpdate.confirmTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('container.imageUpdate.updateOne'),
+        cancelButtonText: t('common.cancel')
+      }
+    )
+  } catch {
+    return
+  }
+  updatingImage.value = true
+  try {
+    const results = await updateContainerImages(hostId.value, [containerId.value])
+    const result = results[0]
+    if (result?.status === 'updated') {
+      ElMessage.success(t('container.imageUpdate.updateDone', { count: 1 }))
+      await router.push({ name: 'containers', params: { hostId: hostId.value } })
+      return
+    }
+    if (result?.status === 'skipped') {
+      ElMessage.warning(t('container.imageUpdate.updateSkipped'))
+      await loadImageUpdate()
+      return
+    }
+    ElMessage.error(result?.message ?? t('container.imageUpdate.updateFailed'))
+    await loadImageUpdate()
+  } catch {
+    ElMessage.error(t('container.imageUpdate.updateFailed'))
+  } finally {
+    updatingImage.value = false
   }
 }
 
@@ -372,6 +463,24 @@ watch(
       narrow
     >
       <template #actions>
+        <!--
+          **镜像更新**（0.15.0）：有更新时才出现。
+
+          ⚠️ **放在页头而不是「更多」下拉**：它是用户来这个页面的最常见原因之一
+          （「我的容器是不是该更新了」），藏进下拉等于让功能自己隐身。
+          ⚠️ **按钮文字写明「重建」**：重建会换掉容器 ID 并短暂中断服务，
+          只写「更新」会让人以为那是一次无害的刷新。
+        -->
+        <el-button
+          v-if="imageUpdate?.state === 'available'"
+          type="primary"
+          :loading="updatingImage"
+          :disabled="!detail?.effectivePermissions.includes('container.write')"
+          @click="updateImage"
+        >
+          {{ t('container.imageUpdate.updateOne') }}
+        </el-button>
+
         <el-button @click="backToList">{{ t('container.backToList') }}</el-button>
         <el-button @click="openLogs">{{ t('container.action.logs') }}</el-button>
         <!--
@@ -484,6 +593,20 @@ watch(
 
       <template v-if="detail" #badge>
         <ContainerStatusBadge :status="detail.state.status" class="ml-2 align-middle" />
+        <!--
+          **镜像更新标记**（0.15.0）：与状态徽标并排。
+
+          ⚠️ **「未检查」不画**：没有结论时留一个灰虚线圆环只会让人以为
+          「查过了但查不出」——那是「查不到」档才该表达的事。
+        -->
+        <ImageUpdateIndicator
+          v-if="imageUpdate && imageUpdate.state !== 'unchecked'"
+          class="ml-2 align-middle"
+          :state="imageUpdate.state"
+          :reason="imageUpdate.reason"
+          :local-digest="imageUpdate.localDigest"
+          :remote-digest="imageUpdate.remoteDigest"
+        />
       </template>
     </PageHeader>
     <ContainerRoleAssignments v-if="auth.hasPermission('role.read')" :host="hostId" :container-id="containerId" />
@@ -500,6 +623,58 @@ watch(
 
     <template v-else-if="detail">
       <div class="flex flex-col gap-4">
+        <!--
+          **镜像更新**（0.15.0）。
+
+          ⚠️ **放在最前面**：这是用户来详情页最常见的理由之一，
+          埋在最后一屏等于没有。
+          ⚠️ **摘要要能横向对比**：本地与远端各占一行，
+          用户要判断的是「这两个不一样」——写成「本地 → 远端」一行反而更难比。
+        -->
+        <SectionCard :title="t('container.imageUpdate.title')">
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center gap-2">
+              <ImageUpdateIndicator
+                :state="imageUpdate?.state ?? 'unchecked'"
+                :reason="imageUpdate?.reason ?? null"
+                :local-digest="imageUpdate?.localDigest ?? null"
+                :remote-digest="imageUpdate?.remoteDigest ?? null"
+                show-label
+              />
+              <span
+                v-if="imageUpdate?.checkedAt"
+                class="text-xs text-content-muted"
+              >{{ formatDateTime(imageUpdate.checkedAt) }}</span>
+            </div>
+
+            <dl class="app-facts">
+              <div>
+                <dt>{{ t('container.imageUpdate.colLocalDigest') }}</dt>
+                <dd class="font-mono text-xs">{{ shortDigest(imageUpdate?.localDigest) || '—' }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('container.imageUpdate.colRemoteDigest') }}</dt>
+                <dd class="font-mono text-xs">{{ shortDigest(imageUpdate?.remoteDigest) || '—' }}</dd>
+              </div>
+            </dl>
+
+            <div class="flex items-center gap-2">
+              <el-button :loading="checkingImageUpdate" @click="checkImageUpdate">
+                {{ t('container.imageUpdate.check') }}
+              </el-button>
+              <el-button
+                v-if="imageUpdate?.state === 'available'"
+                type="primary"
+                :loading="updatingImage"
+                :disabled="!detail?.effectivePermissions.includes('container.write')"
+                @click="updateImage"
+              >
+                {{ t('container.imageUpdate.updateOne') }}
+              </el-button>
+            </div>
+          </div>
+        </SectionCard>
+
         <SectionCard :title="t('container.detail.basic')">
           <dl class="app-facts">
             <div><dt>{{ t('container.id') }}</dt><dd class="font-mono text-xs">{{ detail.id }}</dd></div>

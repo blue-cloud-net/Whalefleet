@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import type { TableInstance } from 'element-plus'
 import ContainerStatusBadge from '@/components/business/ContainerStatusBadge.vue'
 import MetricSparkline from '@/components/business/MetricSparkline.vue'
+import ImageUpdateIndicator from '@/components/business/ImageUpdateIndicator.vue'
 import { describePorts, type PortDisplay } from '@/utils/container-status'
 import { formatDateTime } from '@/utils/datetime'
 import { TIP_DELAY_MS } from '@/utils/tooltip'
@@ -13,6 +14,7 @@ import { CONTAINER_COLUMN_DEFAULTS, type ContainerColumn } from '@/stores/prefer
 import type { ComposeGroup } from '@/utils/container-grouping'
 import type {
   ContainerHealthSummary,
+  ContainerImageUpdateResult,
   ContainerStatsSample,
   ContainerSummary
 } from '@/types/api'
@@ -66,7 +68,13 @@ const props = withDefaults(
      */
     grouped?: boolean
     virtual?: boolean
-    showImageUpdate?: boolean
+    /**
+     * 容器 ID → 镜像更新结论。
+     *
+     * 标记画在**镜像名前面**（0.15.0）：判定对象是「这个容器用的镜像」，
+     * 让答案挨着被问的对象，比单独一列少一次左右对照。
+     */
+    imageUpdates?: Record<string, ContainerImageUpdateResult>
     selectedRows?: ContainerSummary[]
     /** 容器 ID → 健康与退出原因；查不到的容器不出现。 */
     healthMap?: Record<string, ContainerHealthSummary>
@@ -162,7 +170,6 @@ const COLUMN_ORDER = [
   'network',
   'ports',
   'created',
-  'imageUpdate',
   'actions'
 ] as const
 
@@ -181,8 +188,6 @@ function isColumnVisible(key: ColumnKey): boolean {
       return true
     case 'service':
       return props.showServiceColumn
-    case 'imageUpdate':
-      return Boolean(props.showImageUpdate)
     case 'actions':
       return props.showActions
     default:
@@ -192,6 +197,17 @@ function isColumnVisible(key: ColumnKey): boolean {
 
 /** 当前可见的列（顺序即表格里的顺序）。 */
 const visibleColumns = computed<ColumnKey[]>(() => COLUMN_ORDER.filter(isColumnVisible))
+
+/**
+ * 镜像更新结论表（缺省空表）。
+ *
+ * ⚠️ 模板里直接 `imageUpdates[row.id]` 在调用方**没传**这个 prop 时会抛
+ * 「Cannot read properties of undefined」——调用方不止容器列表页一个，
+ * 编排详情页就不传。统一在这里兜成空表。
+ */
+const imageUpdateResults = computed<Record<string, ContainerImageUpdateResult>>(
+  () => props.imageUpdates ?? {}
+)
 
 /**
  * 第一个「普通」列（`type="default"`）的下标。
@@ -721,10 +737,28 @@ function formatRate(bytesPerSecond: number | null): string {
       sortable="custom"
     >
       <template #default="{ row }">
-        <!-- 镜像名同样始终给提示：长镜像名（带仓库地址 + 标签 + 摘要）会被截断 -->
-        <el-tooltip :content="row.image" placement="top-start" :show-after="TIP_DELAY_MS">
-          <span class="app-truncate block text-sm">{{ row.image }}</span>
-        </el-tooltip>
+        <!--
+          ⚠️ **插槽只能有一个根元素**：EP 会用「假行」再渲染一份插槽内容，
+          多根会编译成 Fragment，于是页面上多出一个空按钮（假行没有镜像名），
+          而表格看上去完全正常。所以标记与镜像名包在同一个 `<span>` 里。
+        -->
+        <span class="flex items-center gap-1.5 min-w-0">
+          <!--
+            镜像更新标记：**只对容器行**画。
+            组行代表的是一组容器，「它们有没有更新」不是一个能给出单一答案的问题。
+          -->
+          <ImageUpdateIndicator
+            v-if="row.id && !isGroupRow(row)"
+            :state="imageUpdateResults[row.id]?.state ?? 'unchecked'"
+            :reason="imageUpdateResults[row.id]?.reason ?? null"
+            :local-digest="imageUpdateResults[row.id]?.localDigest ?? null"
+            :remote-digest="imageUpdateResults[row.id]?.remoteDigest ?? null"
+          />
+          <!-- 镜像名同样始终给提示：长镜像名（带仓库地址 + 标签 + 摘要）会被截断 -->
+          <el-tooltip :content="row.image" placement="top-start" :show-after="TIP_DELAY_MS">
+            <span class="app-truncate block text-sm">{{ row.image }}</span>
+          </el-tooltip>
+        </span>
       </template>
     </el-table-column>
 
@@ -896,11 +930,6 @@ function formatRate(bytesPerSecond: number | null): string {
       <template #default="{ row }">
         <span class="text-xs text-content-muted">{{ formatDateTime(row.created) }}</span>
       </template>
-    </el-table-column>
-
-    <el-table-column v-if="isColumnVisible('imageUpdate')" column-key="imageUpdate" width="160">
-      <template #header><slot name="image-update-header" /></template>
-      <template #default="{ row }"><slot v-if="row.id && !isGroupRow(row)" name="image-update" :row="row" /></template>
     </el-table-column>
 
     <!--

@@ -203,8 +203,16 @@ internal sealed class RegistryManifestProbe : IRegistryManifestProbe
         var challenge = RegistryAuthChallenge.TryParse(
             first.Headers.WwwAuthenticate.ToString());
 
-        // 私有仓库：先换令牌（Bearer），换不到再考虑 Basic（部分自建仓库直接收 Basic）。
-        if (challenge?.Scope is not null && challenge.Realm is not null && credentials.User is not null)
+        // Bearer 挑战：换令牌再试一次。
+        //
+        // ⚠️ **没有配置凭据时也要换**：Docker Hub 对公开镜像同样回 401 +
+        // Bearer 挑战，只是这次令牌是**匿名**的（`auth.docker.io/token` 不带
+        // Basic 也能签发）。早先的写法把整段挑战流程挂在
+        // `credentials.User is not null` 之下，于是公开镜像一律落到
+        // 「仓库要求授权」——那是**结论错误**，不是仓库真的不给看。
+        // 自建仓库若只收 Basic，则换到令牌后仍会回 401，落到下面的 Unauthorized，
+        // 那时提示才是对的。
+        if (challenge?.Scope is not null && challenge.Realm is not null)
         {
             var token = await this.RequestTokenAsync(challenge, credentials, cancellationToken)
                 .ConfigureAwait(false);

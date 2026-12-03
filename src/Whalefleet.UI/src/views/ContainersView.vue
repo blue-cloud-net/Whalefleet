@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { probeContainerImageUpdates } from '@/api/image-update'
+import { probeContainerImageUpdates, updateContainerImages } from '@/api/image-update'
 import type { ContainerImageUpdateResult } from '@/types/api'
 import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -18,6 +18,7 @@ import ContainerBatchActions from '@/components/business/ContainerBatchActions.v
 import ContainerListTable from '@/components/business/ContainerListTable.vue'
 import ContainerOperationDialogs from '@/components/business/ContainerOperationDialogs.vue'
 import ContainerRowActions from '@/components/business/ContainerRowActions.vue'
+import ImageUpdateDrawer from '@/components/business/ImageUpdateDrawer.vue'
 import TransferExportDialog from '@/components/business/TransferExportDialog.vue'
 import { onActionRequest } from '@/composables/useActionBus'
 import { useListSearch } from '@/composables/useListSearch'
@@ -41,6 +42,7 @@ import { groupContainers, type ContainerViewMode } from '@/utils/container-group
 import { isActive, type ContainerAction } from '@/utils/container-actions'
 import type { ContainerRowActionKey } from '@/utils/container-row-actions'
 import { TIP_DELAY_MS } from '@/utils/tooltip'
+import { summarizeImageUpdates, type ImageUpdateRow } from '@/utils/image-update'
 import { useContainerStatsBoard } from '@/composables/useContainerStatsBoard'
 import { subscribeContainerDied } from '@/realtime/notification'
 import {
@@ -202,41 +204,156 @@ const pageCount = computed(() =>
   pageSize.value === PAGE_SIZE_ALL ? 1 : Math.max(1, Math.ceil(total.value / pageSize.value))
 )
 
-const imageUpdateStates = ref<Record<string, ContainerImageUpdateResult['state']>>({})
+/**
+ * 镜像更新结论（容器 ID → 整条结论）。
+ *
+ * 0.15.0：原来这里只存 `state` 一个字符串，于是界面只能显示
+ * 「可更新 / 已是最新 / 检查失败」三句话——而「检查失败」其实混了三件
+ * 完全不同的事（摘要固定的镜像、没登录的私有仓库、真的检查出错），
+ * 列表上因此出现一片红色，用户从此不再相信这一列。
+ * 现在存**整条结论**，标记才能说出「为什么查不到」。
+ */
+const imageUpdateResults = ref<Record<string, ContainerImageUpdateResult>>({})
+
+/**
+ * 容器 ID → 容器名。
+ *
+ * ⚠️ **与结果分开存**：结论的键是容器 ID，而更新中心要显示名字；
+ * 但表格那一侧的 prop 只吃结论。把名字塞进同一个对象会让 prop 类型
+ * 与「一份结论」的语义不符——而这份 prop 早晚会被别处复用。
+ */
+const imageUpdateNames = ref<Record<string, string>>({})
+
+/** 正在检查（按钮的 loading 态）。 */
 const checkingImages = ref(false)
 
-async function checkImages(row?: ContainerSummary): Promise<void> {
+/** 更新中心抽屉的开关。 */
+const updateDrawerVisible = ref(false)
+
+/** 各档计数（页头汇总与抽屉概览共用同一份计算）。 */
+const imageUpdateSummary = computed(() => summarizeImageUpdates(Object.values(imageUpdateResults.value)))
+
+/**
+ * 页头汇总 chip 的配色。
+ *
+ * ⚠️ **只有「有更新」才变黄**：绝大多数主机永远是「已是最新」，
+ * 一枚常黄的按钮会让整页一直像在报警。
+ * 类名写在 `.vue` 里（UnoCSS 默认不扫 `.ts`），写在工具文件里会静默失效。
+ */
+const updateChipClass = computed(() =>
+  imageUpdateSummary.value.available > 0
+    ? 'bg-status-warn-soft/60 text-status-warn ring-status-warn/25 hover:bg-status-warn-soft'
+    : 'bg-surface-sunken text-content-muted ring-line-subtle hover:bg-surface-hover hover:text-content-strong'
+)
+
+/**
+ * 更新中心的行。
+ *
+ * ⚠️ **来源是结论而不是当前列表**：结论是按**这台主机的全部容器**查的
+ * （页头的「有更新 N」要回答的是全机的问题），
+ * 而当前列表受搜索 / 状态筛选 / 分页限制——
+ * 用列表去组装行，用户在筛选态下打开更新中心会发现少了一大截。
+ */
+const imageUpdateRows = computed<ImageUpdateRow[]>(() =>
+  Object.values(imageUpdateResults.value).map((result) => ({
+    id: result.containerId,
+    name: imageUpdateNames.value[result.containerId] ?? result.containerId.slice(0, 12),
+    image: result.imageReference ?? '',
+    result
+  }))
+)
+
+/**
+ * 检查镜像更新。
+ *
+ * @param row 只查这一个容器；不传则查**这台主机的全部容器**。
+ * @param silent 失败时不弹提示——自动检查失败不该打扰用户
+ *   （多半是没权限或守护进程暂时不可达，页面上已经有别的地方在报错）。
+ */
+async function checkImageUpdates(row?: ContainerSummary, silent = false): Promise<void> {
   if (checkingImages.value || !hostId.value) return
   const host = hostId.value
   checkingImages.value = true
   try {
-    const ids = row ? [row.id] : (await listContainers(host, {
-      ...listParams(), unpaged: true
-    })).items.map((container) => container.id)
-    for (let index = 0; index < ids.length && hostId.value === host; index += 100) {
-      const results = await probeContainerImageUpdates(host, ids.slice(index, index + 100))
-      if (hostId.value !== host) break
-      imageUpdateStates.value = {
-        ...imageUpdateStates.value,
-        ...Object.fromEntries(results.map((result) => [result.containerId, result.state]))
-      }
+    // ⚠️ **不套用当前的搜索 / 状态筛选**：页头那个「有更新 N」要回答的是
+    // 「这台主机上有几个容器有更新」，而不是「当前这一屏有几个」。
+    // 筛选一变数字就跳，读的人会以为容器自己变了。
+    // 全机检查交给服务端：它按权限收窄后列容器，前端不必为了凑 ID
+    // 再拉一次完整列表（多一次往返，还可能与权限口径对不上）。
+    const ids = row ? [row.id] : undefined
+    const merged: Record<string, ContainerImageUpdateResult> = { ...imageUpdateResults.value }
+    const names: Record<string, string> = { ...imageUpdateNames.value }
+    const results = await probeContainerImageUpdates(host, ids)
+    if (hostId.value !== host) return
+    for (const result of results) {
+      merged[result.containerId] = result
+      if (result.containerName) names[result.containerId] = result.containerName
     }
+    imageUpdateResults.value = merged
+    imageUpdateNames.value = names
   } catch {
-    ElMessage.error(t('container.imageUpdate.failed'))
+    if (!silent) ElMessage.error(t('container.imageUpdate.checkFailed'))
   } finally {
     checkingImages.value = false
   }
 }
 
-const imageUpdateKeys = {
-  available: 'container.imageUpdate.available',
-  current: 'container.imageUpdate.current',
-  failed: 'container.imageUpdate.failed'
-} as const
+/**
+ * 拉取最新版镜像并重建容器。
+ *
+ * ⚠️ **重建会换掉容器 ID**（旧容器改名成 `whalefleet-replaced-…` 保留）。
+ * 因此重建完成后必须整页刷新，否则列表里还留着已经死掉的旧 ID。
+ */
+const updatingImages = ref(false)
 
-function imageUpdateKey(id: string): string {
-  const state = imageUpdateStates.value[id]
-  return state ? imageUpdateKeys[state] : 'container.imageUpdate.unchecked'
+async function updateContainers(containerIds: string[]): Promise<void> {
+  if (updatingImages.value || !hostId.value || containerIds.length === 0) return
+  const host = hostId.value
+  updatingImages.value = true
+  try {
+    const results = await updateContainerImages(host, containerIds)
+    if (hostId.value !== host) return
+    const failed = results.filter((result) => result.status === 'failed')
+    const updated = results.filter((result) => result.status === 'updated')
+    if (updated.length > 0) {
+      ElMessage.success(t('container.imageUpdate.updateDone', { count: updated.length }))
+    }
+    if (failed.length > 0) {
+      ElMessage.error(t('container.imageUpdate.updatePartial', { failed: failed.length }))
+    }
+    await load()
+    await checkImageUpdates(undefined, true)
+  } catch {
+    ElMessage.error(t('container.imageUpdate.updateFailed'))
+  } finally {
+    updatingImages.value = false
+  }
+}
+
+/**
+ * 更新并重建（抽屉发起）。
+ *
+ * ⚠️ **先确认**：重建会换掉容器 ID 并短暂中断服务，
+ * 而「全部更新」一次动的可能是十几个容器——
+ * 不可逆的操作不该一点提示都没有。
+ */
+async function applyImageUpdates(containerIds: string[]): Promise<void> {
+  if (containerIds.length === 0) return
+  try {
+    await ElMessageBox.confirm(
+      t('container.imageUpdate.confirmUpdate', { count: containerIds.length }),
+      t('container.imageUpdate.confirmTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('container.imageUpdate.updateAll'),
+        cancelButtonText: t('common.cancel')
+      }
+    )
+  } catch {
+    // 用户取消：不是错误，什么都不做。
+    return
+  }
+  await updateContainers(containerIds)
 }
 
 /**
@@ -1194,11 +1311,16 @@ watch(
     selected.value = []
     // 健康信息与指标缓存同样属于「上一台主机」，一并清掉
     healthMap.value = {}
-    imageUpdateStates.value = {}
+    imageUpdateResults.value = {}
     void board.stop()
     void load().then(() => {
       startPolling()
       startHealthPolling()
+      // ⚠️ **自动检查一次**：镜像更新的标记是这一页最有价值的信号之一，
+      // 却要用户先点一次「全部检查」才出现——那等于让功能自己隐身
+      // （竞品 Portainer / Komodo 都是在页面加载时自动查的）。
+      // 失败静默：多半是没权限或守护进程暂时不可达，别用弹窗打扰。
+      void checkImageUpdates(undefined, true)
     })
   },
   { immediate: true }
@@ -1319,6 +1441,31 @@ onBeforeUnmount(() => {
           :items="stateFilterItems"
           @update:model-value="onStateFilterChipChange"
         />
+
+        <!--
+          **镜像更新汇总**（0.15.0）。
+
+          ⚠️ **放页头而不是工具条**：它回答的是「这台主机上有没有东西该处理」，
+          是与状态筛选同级的**概览**，不是「这一页有哪些控件」。
+          工具条是行的操作区（搜索 / 批量 / 刷新 / 列设置）。
+
+          ⚠️ **有更新时才变黄**：绝大多数主机永远是「已是最新」，
+          一枚常黄的按钮会让整页一直像在报警。
+        -->
+        <button
+          type="button"
+          class="app-chip cursor-pointer select-none"
+          :class="updateChipClass"
+          :aria-label="t('container.imageUpdate.center')"
+          @click="updateDrawerVisible = true"
+        >
+          <span class="i-carbon-renew !w-[1em] !h-[1em]" />
+          <span>{{ t('container.imageUpdate.center') }}</span>
+          <span
+            v-if="imageUpdateSummary.available > 0"
+            class="app-tabular font-medium"
+          >{{ imageUpdateSummary.available }}</span>
+        </button>
 
         <!--
           页头只留「新建容器」：
@@ -1515,7 +1662,7 @@ onBeforeUnmount(() => {
           :groups="grouping.groups"
           :grouped="viewMode === 'group'"
           :virtual="virtualRowsEnabled"
-          show-image-update
+          :image-updates="imageUpdateResults"
           :selected-rows="selected"
           @visible-rows="onVisibleRows"
           :health-map="healthMap"
@@ -1569,18 +1716,6 @@ onBeforeUnmount(() => {
             />
           </template>
 
-          <template #image-update-header>
-            <span>{{ t('container.imageUpdate.title') }}</span>
-            <el-button link size="small" :loading="checkingImages" @click="checkImages()">
-              {{ t('container.imageUpdate.checkAll') }}
-            </el-button>
-          </template>
-          <template #image-update="{ row }">
-            <span>{{ t(imageUpdateKey(row.id)) }}</span>
-            <el-button link size="small" :disabled="checkingImages" @click="checkImages(row)">
-              {{ t('container.imageUpdate.check') }}
-            </el-button>
-          </template>
           <!--
             ⚠️ **整格交给一个独立组件**（0.16.0），而不是在这里铺一串按钮。
             原因见 `ContainerRowActions` 的注释：插槽是带作用域的
@@ -1651,6 +1786,23 @@ onBeforeUnmount(() => {
       kind="container"
       :resource-id="exportTarget?.id ?? ''"
       :resource-name="exportTarget?.name"
+    />
+
+    <!--
+      **镜像更新中心**（0.15.0）。
+
+      ⚠️ **「更新并重建」会换掉容器 ID**（旧容器改名成 `whalefleet-replaced-…` 保留）。
+      因此处置完成后必须整页刷新——否则列表里还留着已经死掉的旧 ID，
+      用户点进去会看到「容器不存在」。
+    -->
+    <ImageUpdateDrawer
+      v-model="updateDrawerVisible"
+      :rows="imageUpdateRows"
+      :checking="checkingImages"
+      :updating="updatingImages"
+      @check="checkImageUpdates()"
+      @check-one="(id) => checkImageUpdates(containers.find((item) => item.id === id))"
+      @apply="applyImageUpdates"
     />
   </div>
 </template>

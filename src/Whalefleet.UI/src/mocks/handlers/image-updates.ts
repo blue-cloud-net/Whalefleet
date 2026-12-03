@@ -1,7 +1,8 @@
 import { http, HttpResponse, delay } from 'msw'
 import { ErrorCode, fail, httpStatusOf, ok } from '../envelope'
 import { delayFor, type MockScenario } from '../scenarios'
-import type { ImageUpdatePolicy } from '@/types/api'
+import { MOCK_CONTAINERS_DEFAULT } from '../data/containers'
+import type { ContainerImageUpdateResult, ImageUpdatePolicy } from '@/types/api'
 
 /**
  * 镜像自动更新 mock（0.15.0）。
@@ -66,8 +67,113 @@ function nextDigest(): string {
   return `sha256:${probeSequence.toString(16).padStart(64, '0')}`
 }
 
-export function imageUpdateHandlers(scenario: () => MockScenario) {
-  async function readBody(request: Request): Promise<Record<string, unknown>> {
+/**
+ * 由种子造一个稳定的摘要（同一个种子永远得到同一个摘要）。
+ *
+ * ⚠️ **必须是稳定的**：界面会把「本地摘要」与「远端摘要」并排显示，
+ * 用户判断的是「这两个一样吗」——每次刷新都变的摘要会让这个判断失去意义。
+ */
+function digestFor(seed: string, kind: string): string {
+  const text = `${kind}:${seed}`
+  let hash = 0
+  for (let index = 0; index < text.length; index += 1) {
+    hash = (hash * 31 + text.charCodeAt(index)) >>> 0
+  }
+
+  return `sha256:${hash.toString(16).padStart(8, '0').repeat(8)}`
+}
+
+/**
+ * 造一条检查结论（0.15.0）。
+ *
+ * ## 五档都要能被 mock 出来
+ * 界面上的图标、颜色、说明文案、按状态分支的按钮全按这五档走，
+ * 只 mock 两档的话其余三档的分支永远没被测到——
+ * 而「查不到」恰恰是旧实现最大的问题（它被塞进「检查失败」）。
+ *
+ * ## 判定依据取自容器真实的镜像引用
+ * 摘要固定的镜像与私有仓库镜像本来就「查不到」，
+ * mock 不该凭空给它们一个「已是最新」。
+ */
+function buildProbeResult(
+  containerId: string,
+  count: number,
+  scenario: MockScenario
+): ContainerImageUpdateResult {
+  const checkedAt = new Date().toISOString()
+  const container = MOCK_CONTAINERS_DEFAULT.find((item) => item.id === containerId)
+  const image = container?.image ?? 'nginx:alpine'
+  const localDigest = digestFor(containerId, 'local')
+  const remoteDigest = digestFor(containerId, 'remote')
+
+  if (scenario === 'error') {
+    return {
+      containerId,
+      state: 'failed',
+      imageReference: image,
+      localDigest: null,
+      remoteDigest: null,
+      reason: 'probe-failed',
+      checkedAt,
+      containerName: container?.name ?? null
+    }
+  }
+
+  // 摘要引用：永远不变，跟踪它没有意义。
+  if (image.includes('@') || image.startsWith('sha256:')) {
+    return {
+      containerId,
+      state: 'undeterminable',
+      imageReference: image,
+      localDigest,
+      remoteDigest: null,
+      reason: 'digest-pinned',
+      checkedAt,
+      containerName: container?.name ?? null
+    }
+  }
+
+  // 私有仓库：没登录就读不到远端摘要。
+  if (image.startsWith('registry.')) {
+    return {
+      containerId,
+      state: 'undeterminable',
+      imageReference: image,
+      localDigest,
+      remoteDigest: null,
+      reason: 'registry-unauthorized',
+      checkedAt,
+      containerName: container?.name ?? null
+    }
+  }
+
+  // 奇数次 = 还没变；偶数次 = 远端已经指向新摘要。
+  if (count % 2 === 1) {
+    return {
+      containerId,
+      state: 'current',
+      imageReference: image,
+      localDigest: remoteDigest,
+      remoteDigest,
+      reason: 'none',
+      checkedAt,
+      containerName: container?.name ?? null
+    }
+  }
+
+  return {
+    containerId,
+    state: 'available',
+    imageReference: image,
+    localDigest,
+    remoteDigest,
+    reason: 'none',
+    checkedAt,
+    containerName: container?.name ?? null
+  }
+}
+
+export function imageUpdateHandlers(scenario: () => MockScenario) {  async function readBody(request: Request): Promise<Record<string, unknown>> {
     try {
       return (await request.json()) as Record<string, unknown>
     } catch {
@@ -121,15 +227,52 @@ export function imageUpdateHandlers(scenario: () => MockScenario) {
     http.post('*/api/v1/hosts/:hostId/images/update-policies/probe-containers', async ({ request, params }) => {
       await delay(delayFor(scenario()))
       const body = await readBody(request)
+      // `containerIds` 为 null = 检查全机（后端按权限收窄后列容器）。
+      const ids = body.containerIds === null || body.containerIds === undefined
+        ? MOCK_CONTAINERS_DEFAULT.map((container) => container.id)
+        : body.containerIds
+      if (!Array.isArray(ids) || ids.length === 0 ||
+          ids.length > 100 || ids.some((id) => typeof id !== 'string' || !id.trim())) {
+        return HttpResponse.json(fail(ErrorCode.ValidationFailed), { status: 400 })
+      }
+      return HttpResponse.json(ok([...new Set<string>(ids)].map((containerId) => {
+        const key = `${String(params.hostId)}/${containerId}`
+        const count = (probeCounts.get(key) ?? 0) + 1
+        probeCounts.set(key, count)
+        return buildProbeResult(containerId, count, scenario())
+      })))
+    }),
+
+    /**
+     * 容器级「拉取并重建」（0.15.0）。
+     *
+     * ⚠️ **重建换 ID**：返回的 `newContainerId` 与 `replacedContainerId` 不同，
+     * 界面据此提示「旧容器被改名保留」——这个语义要 mock 出来，
+     * 否则「重建后 ID 变了」这条在 mock 模式下完全测不到。
+     */
+    http.post('*/api/v1/hosts/:hostId/containers/update-image', async ({ request }) => {
+      await delay(delayFor(scenario()))
+      const body = await readBody(request)
       if (!Array.isArray(body.containerIds) || body.containerIds.length === 0 ||
           body.containerIds.length > 100 || body.containerIds.some((id) => typeof id !== 'string' || !id.trim())) {
         return HttpResponse.json(fail(ErrorCode.ValidationFailed), { status: 400 })
       }
+      if (scenario() === 'error') {
+        return HttpResponse.json(fail(ErrorCode.InternalError), {
+          status: httpStatusOf(ErrorCode.InternalError)
+        })
+      }
       return HttpResponse.json(ok([...new Set<string>(body.containerIds)].map((containerId) => {
-        const key = `${String(params.hostId)}/${containerId}`
-        const count = (probeCounts.get(key) ?? 0) + 1
-        probeCounts.set(key, count)
-        return { containerId, state: scenario() === 'error' ? 'failed' : count % 2 ? 'current' : 'available' }
+        const container = MOCK_CONTAINERS_DEFAULT.find((item) => item.id === containerId)
+        return {
+          containerId,
+          name: container?.name ?? containerId.slice(0, 12),
+          status: 'updated',
+          message: null,
+          newContainerId: `${containerId}-recreated`,
+          replacedContainerId: containerId,
+          running: true
+        }
       })))
     }),
     http.post('*/api/v1/hosts/:hostId/images/update-policies/list', async () => {

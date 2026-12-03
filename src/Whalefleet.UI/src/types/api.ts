@@ -2313,10 +2313,63 @@ export interface ImageUpdatePolicy {
   lastAppliedAt: string | null
 }
 
+/**
+ * 单个容器的镜像更新结论。
+ *
+ * `state` 有**四档**，`undeterminable` 必须与 `failed` 分开：
+ * 前者是「查不到」（镜像固定在摘要上 / 本地镜像没有仓库摘要 / 仓库要认证或不可达），
+ * 后者是「检查本身出错」。合成一档的后果是列表上出现一片红色，
+ * 用户从此不再相信这一列——而它们需要的处置完全不同。
+ */
+export type ContainerImageUpdateState =
+  | 'unchecked'
+  | 'current'
+  | 'available'
+  | 'undeterminable'
+  | 'failed'
+
+/** 「查不到」与「检查出错」的具体原因（kebab-case）。 */
+export type ContainerImageUpdateReason =
+  | 'none'
+  | 'digest-pinned'
+  | 'no-repo-digest'
+  | 'no-image-reference'
+  | 'registry-not-found'
+  | 'registry-unauthorized'
+  | 'registry-rate-limited'
+  | 'registry-unreachable'
+  | 'probe-failed'
+
 /** 立即检查的结果。 */
 export interface ContainerImageUpdateResult {
   containerId: string
-  state: 'available' | 'current' | 'failed'
+  state: ContainerImageUpdateState
+  /** 容器用的镜像引用（仓库名 + 标签，或固定摘要）。 */
+  imageReference: string | null
+  /** 本地镜像的仓库摘要（`sha256:…`）。 */
+  localDigest: string | null
+  /** 仓库里该标签当前的摘要（`sha256:…`）。 */
+  remoteDigest: string | null
+  /** 查不到 / 出错的原因（`state` 为 `current` / `available` 时是 `none`）。 */
+  reason: ContainerImageUpdateReason | null
+  /** 本次检查的完成时刻（UTC）。 */
+  checkedAt: string | null
+  /** 容器名（后端已去掉 Docker 内部的前导斜杠）。 */
+  containerName: string | null
+}
+
+/** 单个容器的「拉取并重建」结果。 */
+export interface ContainerImageUpdateApplyResult {
+  containerId: string
+  name: string
+  /** `updated` = 已重建；`failed` = 失败；`skipped` = 跳过（原因见 `message`）。 */
+  status: 'updated' | 'failed' | 'skipped'
+  message: string | null
+  /** 重建后的新容器 ID。 */
+  newContainerId: string | null
+  /** 让位保留的旧容器 ID（`whalefleet-replaced-…`）——回滚的后手。 */
+  replacedContainerId: string | null
+  running: boolean
 }
 
 export interface ImageUpdateCheckResult {

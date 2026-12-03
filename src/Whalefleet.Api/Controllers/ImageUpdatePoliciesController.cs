@@ -69,14 +69,40 @@ public sealed class ImageUpdatePoliciesController : ControllerBase
         return this.Ok(ApiResults.Ok(await _updates.ListAsync(hostId, cancellationToken).ConfigureAwait(false)));
     }
 
-    /// <summary>检查容器的镜像是否有更新。</summary>
+    /// <summary>
+    /// 检查容器的镜像是否有更新。
+    /// </summary>
+    /// <param name="hostId">主机标识（主机名）。</param>
+    /// <param name="request">请求；<c>containerIds</c> 省略或为 <see langword="null"/> 时检查这台主机的全部容器。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>统一响应，<c>data</c> 为逐个容器的检查结论。</returns>
+    /// <response code="200">查询成功。</response>
+    /// <response code="400"><c>containerIds</c> 给了但为空或超过 100 个（<c>1000</c>）。</response>
+    /// <response code="401">未认证（<c>1100</c> / <c>1101</c>）。</response>
+    /// <response code="403">无权访问某个指定的容器（<c>1502</c>）。</response>
+    /// <response code="404">主机不存在（<c>1300</c>）。</response>
+    /// <remarks>
+    /// <b>省略 <c>containerIds</c> 即「检查全机」</b>：界面上的「有 N 个容器有更新」
+    /// 是主机级口径，而可见容器由服务端按权限收窄——
+    /// 前端为了凑 ID 再拉一次完整列表，既多一次往返，又可能与权限口径对不上。
+    /// </remarks>
     [HttpPost("probe-containers")]
     [ProducesResponseType(typeof(ApiResult<IReadOnlyList<ContainerImageUpdateResult>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ProbeContainersAsync(
         string hostId,
         [FromBody] ProbeContainerImageUpdatesRequest request,
         CancellationToken cancellationToken)
     {
+        if (request.ContainerIds is null)
+        {
+            return this.Ok(ApiResults.Ok(await _updates.ProbeContainersAsync(hostId, null, cancellationToken)
+                .ConfigureAwait(false)));
+        }
+
         if (request.ContainerIds is not { Count: > 0 and <= 100 } ids || ids.Any(String.IsNullOrWhiteSpace))
             throw new BusinessException(ErrorCodes.ValidationFailed, "containerIds 必须包含 1 至 100 个容器 ID");
 

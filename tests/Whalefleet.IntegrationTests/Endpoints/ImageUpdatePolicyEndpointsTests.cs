@@ -117,6 +117,71 @@ public class ImageUpdatePolicyEndpointsTests : IAsyncLifetime
         }
     }
 
+    [DockerImageFact]
+    public async Task 容器镜像检测_省略容器列表即检查全机()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync();
+        var reference = DockerAvailability.ImageReference!;
+        var (repository, _) = Whalefleet.Application.Images.ImageReference.Split(reference);
+        using var imageResponse = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/images/inspect", new { imageId = reference });
+        imageResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var digest = (await ReadDataAsync(imageResponse))
+            .GetProperty("repoDigests").EnumerateArray().First().GetString()!.Split('@', 2)[1];
+        _probe.WithDigest(repository, digest);
+
+        var endpoint = $"/api/v1/hosts/{_localHost}/containers";
+        using var created = await client.PostAsJsonAsync(
+            $"{endpoint}/create", new { image = reference, name = $"update-all-{Guid.NewGuid():N}" });
+        created.StatusCode.Should().Be(HttpStatusCode.OK);
+        var containerId = (await ReadDataAsync(created)).GetProperty("containerId").GetString();
+        try
+        {
+            // 省略 containerIds = 检查这台主机的全部容器（页头那个数字的口径）。
+            var all = await PostAsync(client, "probe-containers", new { containerIds = (string[]?)null });
+            var reported = all.EnumerateArray().Should().Contain(item => item.GetProperty("containerId").GetString() == containerId)
+                .Which;
+            reported.GetProperty("state").GetString().Should().Be("current");
+            // 容器名随结论一起回来：更新中心要按名字列，而不是再拉一次列表。
+            reported.GetProperty("containerName").GetString().Should().NotBeNullOrEmpty();
+        }
+        finally
+        {
+            using var removed = await client.PostAsJsonAsync($"{endpoint}/remove", new { containerId, force = true });
+            removed.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+    }
+
+    [DockerImageFact]
+    public async Task 容器镜像检测_仓库不可达时是查不到而不是检查失败()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync();
+        var reference = DockerAvailability.ImageReference!;
+        var (repository, _) = Whalefleet.Application.Images.ImageReference.Split(reference);
+        _probe.WithFailure(repository, RegistryProbeStatus.Unreachable, "仓库连不上");
+
+        var endpoint = $"/api/v1/hosts/{_localHost}/containers";
+        using var created = await client.PostAsJsonAsync(
+            $"{endpoint}/create", new { image = reference, name = $"update-unreachable-{Guid.NewGuid():N}" });
+        created.StatusCode.Should().Be(HttpStatusCode.OK);
+        var containerId = (await ReadDataAsync(created)).GetProperty("containerId").GetString();
+        try
+        {
+            var reported = (await PostAsync(client, "probe-containers", new { containerIds = new[] { containerId } }))
+                .EnumerateArray().Should().ContainSingle().Which;
+
+            // ⚠️ **不能是 failed**：仓库连不上不是「检查本身出错」，
+            // 而是我们判断不出来——两者的处置完全不同，混成一档会满屏红色。
+            reported.GetProperty("state").GetString().Should().Be("undeterminable");
+            reported.GetProperty("reason").GetString().Should().Be("registry-unreachable");
+        }
+        finally
+        {
+            using var removed = await client.PostAsJsonAsync($"{endpoint}/remove", new { containerId, force = true });
+            removed.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+    }
+
     [Fact]
     public async Task 容器镜像检测_拒绝空批次()
     {
