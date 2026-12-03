@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import EmptyState from '@/components/common/EmptyState.vue'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import { downloadContainerFile, downloadVolumeFile, listContainerFiles, listVolumeFiles, writeContainerFile, writeVolumeFile } from '@/api/transfer'
 import { formatDateTime } from '@/utils/datetime'
 import { saveBlob } from '@/utils/download'
@@ -364,18 +365,25 @@ function formatBytes(bytes: number): string {
         </template>
       </el-table-column>
 
-      <el-table-column width="90" align="right">
+      <!--
+        行动作：与容器列表**同一套外观**（`appearance="outlined"`）——
+        方形描边图标按钮（28px 见方）。
+        列宽 60px：一个 28px 按钮 + EP `.cell` 的左右各 12px 内边距 = 52px，取 60。
+        ⚠️ 原先是一个 `el-button text` + `:title`：`title` 只是浏览器原生提示，
+        既不是 tooltip 也不是 `aria-label`（读屏读不到），改用组件的 `label`。
+      -->
+      <el-table-column width="60" align="right">
         <template #default="{ row }">
-          <el-button
-            v-if="row.kind !== 'directory'"
-            text
-            size="small"
-            :loading="downloading === row.path"
-            :title="t('fileBrowser.download')"
-            @click="download(row)"
-          >
-            <span class="i-carbon-download" aria-hidden="true" />
-          </el-button>
+          <div class="flex items-center justify-end">
+            <IconActionButton
+              v-if="row.kind !== 'directory'"
+              icon="i-carbon-download"
+              :label="t('fileBrowser.download')"
+              appearance="outlined"
+              :loading="downloading === row.path"
+              @click="download(row)"
+            />
+          </div>
         </template>
       </el-table-column>
 

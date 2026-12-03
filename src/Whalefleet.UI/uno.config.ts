@@ -5,6 +5,22 @@ import { fileURLToPath } from 'node:url'
 
 import { defineConfig, presetIcons, presetTypography, presetUno } from 'unocss'
 
+// 行内动作按钮的外观类名。
+// ⚠️ 必须显式 safelist：它们写在一个 **`.ts`** 文件里，而 UnoCSS 默认的扫描范围
+// **不含 `.ts`**（只有 vue / jsx / tsx / md / html）——静态提取器扫不到，
+// 产物里就没有这几条规则，按钮会渲染成「没尺寸、没边框、没底色」的样子，
+// 而且**没有任何报错**（与「主题变量写错 → 类全部静默失效」是同一类坑）。
+// 从这里 import 而不是抄一份字符串：类名的唯一出处是 row-action-style.ts。
+import {
+  ROW_ACTION_BASE_TOKENS,
+  ROW_ACTION_DANGER_TOKENS,
+  ROW_ACTION_NEUTRAL_TOKENS
+} from './src/components/common/row-action-style'
+
+// 图标盒的尺寸类名（1em 见方）。
+// ⚠️ 同上：写在 `.ts` 里 ⇒ 必须 safelist，否则图标会静默恢复成 1.2em 的压扁形。
+import { ICON_BOX_TOKENS } from './src/components/common/icon-box-style'
+
 const require = createRequire(import.meta.url)
 
 /** Carbon 图标集：图标名是否存在，唯一的事实来源 */
@@ -322,7 +338,8 @@ export default defineConfig({
   // 免得每次 dev/build 都被 "failed to load icon" 刷屏（见 commentIconBlocklist）
   blocklist: commentIconBlocklist(),
   // 一律过一遍存在性校验：Carbon 无 `-alt` 变体，写错名字只会静默丢图标（见 assertIconsExist）
-  safelist: assertIconsExist([
+  safelist: [
+    ...assertIconsExist([
     // ===== 路由 meta.icon 自动同步（见 collectRouteIcons）=====
     // 侧边栏图标以动态字符串出现，必须显式 safelist，否则不会生成 CSS
     ...collectRouteIcons(),
@@ -365,5 +382,15 @@ export default defineConfig({
     // 而 `play` 同时表示「启动已停止的容器」——因此「继续」在界面上仍用 play，
     // 靠文案区分（两者不可能同时出现在同一处）。
     'i-carbon-pause'
-  ])
+    ]),
+    // ===== 行内动作按钮的外观类名（0.16.0）=====
+    // ⚠️ 它们写在 `.ts` 文件里，静态提取器扫不到（见本文件顶部的 import 说明），
+    // 不 safelist 就没有这几条规则——按钮会静默变成「没有样式的裸按钮」。
+    ...ROW_ACTION_BASE_TOKENS,
+    ...ROW_ACTION_NEUTRAL_TOKENS,
+    ...ROW_ACTION_DANGER_TOKENS,
+    // ===== 图标盒尺寸（1em 见方）=====
+    // ⚠️ 同样写在 `.ts` 里；不 safelist 则图标会被 1em 外壳压扁（图形变形）。
+    ...ICON_BOX_TOKENS
+  ]
 })

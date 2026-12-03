@@ -5,6 +5,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import {
   createAlertRule,
   createNotificationChannel,
@@ -319,10 +320,31 @@ onMounted(load)
                 />
               </template>
             </el-table-column>
-            <el-table-column v-if="canWrite" :label="t('common.actions')" width="160" align="right">
+            <!--
+              行动作：与容器列表**同一套外观**（`appearance="outlined"`）——
+              方形描边图标按钮（28px 见方），一排等大的方框读成一个「按钮组」。
+              ⚠️ 原先这里是两个 `el-button text` 文字按钮，全站只有这一页还留着
+              文字按钮——同一类「行内动作」在别的页是方框、这里是一行字，读起来是两套体系。
+              列宽 120px：两个 28px 按钮 + 一个 4px 间隙 = 60px，
+              加 EP `.cell` 的左右各 12px 内边距 → 120px 刚好。
+            -->
+            <el-table-column v-if="canWrite" :label="t('common.actions')" width="120" align="right">
               <template #default="{ row }">
-                <el-button text size="small" @click="openEditRule(row)">{{ t('common.edit') }}</el-button>
-                <el-button text type="danger" size="small" @click="removeRule(row)">{{ t('common.delete') }}</el-button>
+                <div class="flex items-center justify-end gap-1">
+                  <IconActionButton
+                    icon="i-carbon-edit"
+                    :label="t('common.edit')"
+                    appearance="outlined"
+                    @click="openEditRule(row)"
+                  />
+                  <IconActionButton
+                    icon="i-carbon-trash-can"
+                    :label="t('common.delete')"
+                    tone="danger"
+                    appearance="outlined"
+                    @click="removeRule(row)"
+                  />
+                </div>
               </template>
             </el-table-column>
           </el-table>
@@ -354,11 +376,36 @@ onMounted(load)
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column v-if="canWrite" :label="t('common.actions')" width="240" align="right">
+            <!--
+              行动作：同规则表（`appearance="outlined"`）。
+              列宽 124px：三个 28px 按钮 + 两个 4px 间隙 = 92px，
+              加 EP `.cell` 的左右各 12px 内边距 → 124px 刚好。
+              「测试」用 `i-carbon-send-alt`（发出一个测试通知），
+              不用 `i-carbon-play`——那在别处表示「启动容器」。
+            -->
+            <el-table-column v-if="canWrite" :label="t('common.actions')" width="124" align="right">
               <template #default="{ row }">
-                <el-button text size="small" @click="testChannel(row)">{{ t('alert.channel.test') }}</el-button>
-                <el-button text size="small" @click="openEditChannel(row)">{{ t('common.edit') }}</el-button>
-                <el-button text type="danger" size="small" @click="removeChannel(row)">{{ t('common.delete') }}</el-button>
+                <div class="flex items-center justify-end gap-1">
+                  <IconActionButton
+                    icon="i-carbon-send-alt"
+                    :label="t('alert.channel.test')"
+                    appearance="outlined"
+                    @click="testChannel(row)"
+                  />
+                  <IconActionButton
+                    icon="i-carbon-edit"
+                    :label="t('common.edit')"
+                    appearance="outlined"
+                    @click="openEditChannel(row)"
+                  />
+                  <IconActionButton
+                    icon="i-carbon-trash-can"
+                    :label="t('common.delete')"
+                    tone="danger"
+                    appearance="outlined"
+                    @click="removeChannel(row)"
+                  />
+                </div>
               </template>
             </el-table-column>
           </el-table>

@@ -250,6 +250,51 @@ DDD 战术模式（聚合根 / 领域事件 / 领域服务）**已整体移除**
   刷新按钮用 `i-carbon-renew` 图标，且图标要放在 `el-button` 的 **`icon` 插槽**里
   （不是默认插槽）：EP 在 `loading` 时会用转圈图标**替换** `icon` 插槽的内容，
   两个都渲染就成了「转圈 + 图标」
+- **行内动作按钮是「方形描边」，不是裸图标**（`appearance="outlined"`）：
+  28×28、8px 圆角、1px `--border-subtle` 描边、底色 `--surface-card-hover`。
+  ⚠️ **全站统一**（容器 / 镜像 / 卷 / 网络 / Compose / 主机 / 用户 / 团队 / 角色 / 仓库 /
+  变量卡），跨页由 `tests/row-action-consistency.spec.ts` 守卫——
+  「长得一样」没有编译期保证，漏一个 `appearance="outlined"` 只是「那行圆一点」，
+  **不报错、不告警、测试全绿**。
+  类名集中在 `components/common/row-action-style.ts`（`rowActionOutlinedClass(tone)`），
+  **「更多」下拉的触发器必须与 `IconActionButton` 共用它**（同一排里混着两种框，
+  用户会以为是两套东西），而两者**不能合并实现**：下拉触发器必须是根节点为单一元素的
+  `el-button`（EP 的 `el-dropdown` 用 `ElOnlyChild` 取插槽第一个节点并挂 forwardRef 指令，
+  组件是多根 fragment 时指令挂不上去 → **菜单永远点不开**，见陷阱 56）。
+  五条硬约束：① **危险动作（停止 / 删除）只把图标换成 `--status-down`，框体保持中性**
+  ——满屏红框会把整张表变成警报器；② 悬停样式用 `enabled:hover:` 限定符（EP 禁用态只换颜色，
+  我们的 `!` 类会盖过它），禁用态用 `[&.is-disabled]:!opacity-50` 而**不是 `disabled:`**
+  （`loading` 时 EP 也置原生 disabled，转圈的按钮会被一起调暗）；③ ⚠️ **类名写在 `.ts` 里
+  ⇒ UnoCSS 默认不扫 `.ts`** ⇒ 必须由 `uno.config.ts` import 进 safelist，否则产物里
+  没有这些规则、按钮静默变成「没尺寸没边框的裸按钮」且**无任何报错**（与陷阱 11 同类）；
+  ④ ⚠️ **图标盒必须钉成 1em 见方**（类名在 `components/common/icon-box-style.ts`）：
+  Carbon 图标是 1.2em、EP 的 `.el-icon` 外壳只有 1em ⇒ 不钉住则**图形被压扁成竖条**；
+  且**必须在 `#icon` 插槽里**才有外壳约束，不在里面的图标要自己给同一份类名
+  （见陷阱 97 / 98）；⑤ ⚠️ **prop 名是 `label` / `tone`，不是 `title` / `danger`**——
+  写错时它们落成普通 attribute ⇒ **既没有 tooltip 也没有 `aria-label`**，
+  且危险色不生效（`pnpm typecheck` 是空跑 ⇒ 这个错能一直藏着，见陷阱 99）；
+  ⑥ ⚠️ **行动作列宽要按「按钮数最多的那一档」算**：
+  N 个 28px 按钮 + (N−1) 个 4px 间隙 + EP `.cell` 的左右各 12px 内边距
+  ⇒ 2 个=92px、3 个=124px、4 个=156px、5 个=188px（取 120/124/160/180），
+  少算一列就会把最后一个按钮裁掉一截（**看着像渲染坏了**，见陷阱 100）
+  ⑦ ⚠️ **行动作格里不许直接写 `el-button`**（包括 `text` 文字按钮与裸图标按钮）：
+   行动作的唯一入口是 `IconActionButton` —— 它自带 tooltip / `aria-label`、自绘 28px 描边，
+   而 `el-button` **没有任何属性组合**能长得和它一样（`text` 会清掉边框，`plain` 走 EP 中性色
+   而不是我们的 token，`size` 管不到 outlined 的尺寸）。这条最容易漏：上面 ①–⑥ 只约束
+   **已经用了 `IconActionButton` 的地方**，而「压根没用它、直接写个文字按钮」恰好全绿。
+   2026-12-02 全站推广时就漏了 9 处（告警规则两个表 / 通知 / 标签管理 / 会话管理 /
+   团队成员 / 团队角色 / 文件浏览 / 网络详情里的「断开连接」），
+   `tests/row-action-consistency.spec.ts` 已补一条守卫：**列头文案带 `actions` 且行插槽里
+   出现 `el-button`** 即失败（唯一例外是主机**标签列**里的 `+`：它是单元格内容的一部分，
+   紧跟在一排 tag chip 后面，换成方框反而与 chip 对不齐）
+  ⑧ ⚠️ **「只有图标、没有文字」的 `el-button` 一律不许出现**（页面级的除外，
+   且必须在守卫测试的 `ICON_ONLY_BUTTON_EXCEPTIONS` 里**按「文件 + 图标」**登记）：
+   ⑦ 只管**表格行动作格**，而表格外的行内动作最容易漏——
+   **卡片行**（主机卡片的编辑 / 状态）、**表单行**（环境变量 / 端口 / 挂载编辑器的删除）、
+   **列表行**（容器角色分配的撤销）。这三类在 2026-12-03 的补漏里各留了几处，
+   症状与 ⑦ 完全一样：编译通过、测试全绿，只是在一排方框旁边多一个裸圆点。
+   例外**不按图标名单列**：同一个 `i-carbon-renew`，在工具条里是页面级刷新（豁免），
+   在行里就可能是行内动作（不豁免）。
 - **列表的搜索与筛选一律走服务端**：分页也是服务端内存切片，
   前端过滤只能筛到当前页——页脚会显示一个与翻页结果对不上的数字
 - **端口展示用 `describePorts()`**（`utils/container-status.ts`）：
@@ -375,6 +420,16 @@ DDD 战术模式（聚合根 / 领域事件 / 领域服务）**已整体移除**
 | 93 | **不声明 `color-scheme`，移动端浏览器会替你对页面做「强制暗色」** | Chrome / Edge 在系统暗色下会给**没声明支持暗色**的网页套一层反相：文字被压成灰块、`mask` 出来的图标变成实心方块、颜色也不成体系——看着像「渲染坏了」，其实是两套主题叠在一起。声明办法：`index.html` 的 `<meta name="color-scheme" content="light dark">` + `main.css` 的 `:root { color-scheme: light dark }` / `html.dark { color-scheme: dark }`。⚠️ **必须写 `light dark` 而不是 `light`**：写 `light`（或 `only light`）等于声明「我只有亮色」，浏览器照样会来反相；也**不要**补 `html:not(.dark) { color-scheme: light }`，那等于把声明撤回去。⚠️ 页面开着时系统切主题**不会触发重载**，所以「跟随系统」必须自己做（见陷阱 92） |
 | 94 | **EP 变量桥接只写 `:root` 时，暗色下整段失效** | EP 暗色包 `element-plus/theme-chalk/dark/css-vars.css` 用的是 `html.dark`（特异度 0,1,1），压得过 `:root`（0,1,0）——暗色下弹窗 / 下拉 / 输入框用的是 EP 的中性灰 `#141414`，而卡片是我们的 `#141a21`，两套灰并排出现（就是「浮层和卡片颜色对不上」那种显示问题）。桥接必须写成 `:root, html.dark`（同特异度，再靠 `main.ts` 里本文件**排在 EP 样式表之后**取胜） |
 | 95 | **首屏主题要靠 `index.html` 的内联脚本，不能等 Vue 挂载** | Vue 挂载前页面是「无主题」状态，暗色用户会先看到一帧白底（移动端网络慢时能闪几百毫秒）。内联脚本读**同一个持久化键**（`whalefleet:theme`）直接给 `<html>` 打 class。⚠️ **键名与数据形状必须与 `stores/theme.ts` 一致**，改一处要改另一处，否则首屏按旧值渲染（症状是「刷新后主题先错一下才对」） |
+
+### 0.16.0 行内按钮新增的陷阱
+
+| # | 陷阱 | 后果 / 正确做法 |
+|---|------|----------------|
+| 96 | **EP 按钮的默认插槽只要「存在」就会渲染一个空 `<span>`** | `IconActionButton` 里写 `<template v-if="showLabel">{{ label }}</template>` ⇒ **插槽始终存在**（只是内容为空）⇒ EP 照样渲染 `<span class="el-button__text">` ⇒ 它紧跟在 `.el-icon` 之后，吃到 `.el-button [class*=el-icon]+span{margin-left:6px}`（small 尺寸 4px）⇒ **图标相对按钮框偏左 2px**（实测 `dx = -1.99px`）。正解：写成 `<template v-if="showLabel" #default>` —— 条件插槽为假时**插槽不存在**，EP 走 `createCommentVNode` 分支，不渲染那个 span。⚠️ 两种写法**编译产物不同**（前者 `default` 是静态插槽，后者是 `DYNAMIC_SLOTS`），不是风格问题 |
+| 97 | **Carbon 图标是 `1.2em`，EP 的 `.el-icon` 外壳只有 `1em`** | 不钉住图标盒尺寸时，flex 把图标宽度压到外壳宽、高度仍是 1.2em ⇒ **图标盒变成 16 宽 × 19.2 高**，而 Carbon 的 `mask-size` 是 `100% 100%`（拉伸填充）⇒ 原本 32×32 的方形 SVG 被画成竖条 ⇒ **图形本身变形**（看着就是「图标歪了」）。正解：图标盒钉成 **1em 见方**（`!w-[1em] !h-[1em]`，类名在 `components/common/icon-box-style.ts`）。⚠️ **必须用 `em` 不能用 `w-4`**：图标尺寸要跟随按钮字号（EP 的 small 是 12px），钉死 16px 会让 small 按钮的图标**比外壳还大** |
+| 98 | **不在 `#icon` 插槽里的图标没有 1em 的外壳约束** | 「更多」下拉的触发器把图标包在 `el-tooltip` 里（**不能**进 `#icon` 插槽——tooltip 的根是多根 fragment，`ElOnlyChild` 拿不到真实 DOM ⇒ tooltip 失效）⇒ 它**没有** `.el-icon` 外壳 ⇒ 1.2em 的图标在 28px 按钮里是 19.2px，**比旁边四个（16px）大一圈**。正解：自己给同一份尺寸类名（与 `IconActionButton` 共用 `icon-box-style.ts`，否则两处各写一份就会漂） |
+| 99 | **`IconActionButton` 的 prop 是 `label` / `tone`，不是 `title` / `danger`** | 写成 `:title` 与 `danger` 时它们**落成普通 attribute**（组件从未有过这两个 prop）⇒ ① `label` 缺失 ⇒ **既没有 tooltip 也没有 `aria-label`**（屏幕阅读器读不出这个按钮是干什么的）；② `tone` 缺失 ⇒ 危险色不生效，「删除」跟「详情」长得一样。⚠️ 症状是**静默**的——按钮照常显示、照常能点。而 `pnpm typecheck` 是空跑（陷阱 39），`vue-tsc` 能报 TS2345 但没人跑 ⇒ 这个错能一直藏着。卷页 / 网络页就中过这个招（2026-12-02 修复）。正解： prop 名写对；`tests/row-action-consistency.spec.ts` 跨页扫描守它 |
+| 100 | **行动作列的宽度要按「按钮数最多的那一档」算** | N 个 28px 按钮 + (N−1) 个 4px 间隙 + EP `.cell` 的左右各 12px 内边距 ⇒ 2 个=92px、3 个=124px、5 个=188px。少算一列 ⇒ **最后一个按钮被单元格裁掉一截**，症状是「那行的按钮看着像渲染坏了 / 少了一个」（⚠️ **不报错**，只是被裁）。镜像页就中过这个招：124px 的列塞了五个 28px 按钮，**实测溢出 24px**。⚠️ 有的行按钮**更少**（悬空镜像没有「打标签 / 推送」）⇒ 列宽不能按最少的那档算，否则那一行反而空一大截 |
 
 > **Dapper 物化能力（已核实，勿再沿用旧判断）**：Dapper **可以**物化「非公开构造 + 非公开 setter」
 > 的充血实体，用 `skipVisibility` 动态方法。**不需要** Row DTO，**不需要** `InternalsVisibleTo`。

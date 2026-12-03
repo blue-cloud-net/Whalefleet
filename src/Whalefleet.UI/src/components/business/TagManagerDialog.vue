@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { createHostTag, deleteHostTag, listHostTags } from '@/api/host-tag'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import type { HostTag } from '@/types/api'
 
 /**
@@ -115,11 +116,23 @@ async function remove(tag: HostTag): Promise<void> {
         </template>
       </el-table-column>
 
-      <el-table-column width="60">
+      <!--
+        行动作：与容器列表**同一套外观**（`appearance="outlined"`）——
+        方形描边图标按钮（28px 见方）。
+        列宽 60px：一个 28px 按钮 + EP `.cell` 的左右各 12px 内边距 = 52px，取 60。
+        ⚠️ 原先是一个 `el-button text`：无边框的裸图标，与别处的方框不是一个控件。
+      -->
+      <el-table-column width="60" align="right">
         <template #default="{ row }">
-          <el-button text size="small" @click="remove(row)">
-            <span class="i-carbon-trash-can text-sm" />
-          </el-button>
+          <div class="flex items-center justify-end">
+            <IconActionButton
+              icon="i-carbon-trash-can"
+              :label="t('common.delete')"
+              tone="danger"
+              appearance="outlined"
+              @click="remove(row)"
+            />
+          </div>
         </template>
       </el-table-column>
     </el-table>

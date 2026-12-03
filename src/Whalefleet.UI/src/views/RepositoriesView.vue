@@ -196,14 +196,21 @@ onMounted(load)
             </template>
           </el-table-column>
 
-          <el-table-column :label="t('container.col.actions')" :width="canWrite ? 92 : 44">
+          <el-table-column :label="t('container.col.actions')" :width="canWrite ? 120 : 44">
             <template #default="{ row }">
-              <div class="flex items-center">
+              <!--
+                ⚠️ 与容器列表**同一套外观**（`appearance="outlined"`）：
+                方形描边按钮（28px 见方）。
+                列宽 120px：两个 28px 按钮 + 一个 4px 间隙 = 60px，
+                再加 EP `.cell` 的左右各 12px 内边距 → 120px 刚好。
+              -->
+              <div class="flex items-center gap-1">
                 <IconActionButton
                   v-if="canWrite"
                   icon="i-carbon-data-check"
                   :label="t('repository.action.test')"
                   :loading="testingIds.has(row.id)"
+                  appearance="outlined"
                   @click="onTest(row)"
                 />
                 <IconActionButton
@@ -212,6 +219,7 @@ onMounted(load)
                   :label="t('common.delete')"
                   tone="danger"
                   :loading="removingIds.has(row.id)"
+                  appearance="outlined"
                   @click="onRemove(row)"
                 />
               </div>

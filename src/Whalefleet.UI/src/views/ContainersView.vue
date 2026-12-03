@@ -1536,18 +1536,35 @@ onBeforeUnmount(() => {
             藏进「更多」等于把它藏起来。
           -->
           <template #group-actions="{ group }">
+            <!--
+              ⚠️ 与容器行用**同一套外观**（`appearance="outlined"`）：
+              组行与容器行在**同一列**里，两者长得不一样会被读成两套控件。
+            -->
+            <!--
+              ⚠️ **图标是 `i-carbon-stop`（■）而不是 `i-carbon-pause`（⏸）**：
+              「暂停」与「停止」是两个不同的语义——暂停挂起进程、停止才终止运行，
+              用 ⏸ 表示「停止项目」会被读成「挂起项目」。
+              容器行的「停止」用的也是 ■，组行用同一个图标才读得出
+              「这是同一件事，作用对象从容器换成了项目」。
+
+              ⚠️ **`tone="danger"`**：它会打断整个项目（容器行「停止」也是红色），
+              危险色只染**图标**、框体保持中性——满屏红框会把整张表变成警报器。
+            -->
             <IconActionButton
-              icon="i-carbon-pause"
+              icon="i-carbon-stop"
               :label="t('container.group.action.stop')"
               placement="bottom"
               :loading="busyProjects.has(group.project)"
               :disabled="group.running === 0"
+              tone="danger"
+              appearance="outlined"
               @click="stopComposeGroup(group.project)"
             />
             <IconActionButton
               icon="i-carbon-launch"
               :label="t('container.group.action.detail')"
               placement="bottom"
+              appearance="outlined"
               @click="openComposeDetail(group.project)"
             />
           </template>

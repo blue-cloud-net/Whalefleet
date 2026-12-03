@@ -512,14 +512,21 @@ watch(() => t, load, { immediate: true })
             与容器 / 镜像 / 用户页共用 IconActionButton：图标 + tooltip 文字标签。
             列宽 64 = 两个 24px 圆形按钮；省略 `align` 即左对齐，表头与图标同侧才不看着错位。
           -->
-          <el-table-column :label="t('container.col.actions')" width="96">
+          <el-table-column :label="t('container.col.actions')" width="124">
             <template #default="{ row }">
-              <div class="flex items-center">
-                <IconActionButton icon="i-carbon-edit" :label="t('common.edit')" @click="openEdit(row)" />
+              <!--
+                ⚠️ 与容器列表**同一套外观**（`appearance="outlined"`）：
+                方形描边按钮（28px 见方）。
+                列宽 124px：三个 28px 按钮 + 两个 4px 间隙 = 92px，
+                加 EP `.cell` 的左右各 12px 内边距 → 124px 刚好。
+              -->
+              <div class="flex items-center gap-1">
+                <IconActionButton icon="i-carbon-edit" :label="t('common.edit')" appearance="outlined" @click="openEdit(row)" />
                 <IconActionButton
                   v-if="row.type !== 'agent'"
                   icon="i-carbon-connection-signal"
                   :label="t('host.agent.migrate')"
+                  appearance="outlined"
                   @click="openAgent(row)"
                 />
                 <IconActionButton
@@ -527,6 +534,7 @@ watch(() => t, load, { immediate: true })
                   :label="t('common.delete')"
                   tone="danger"
                   :loading="busyNames.has(row.name)"
+                  appearance="outlined"
                   @click="onDelete(row)"
                 />
               </div>
@@ -573,12 +581,14 @@ watch(() => t, load, { immediate: true })
               </td>
               <td class="text-right text-sm tabular-nums">{{ group.hostCount }}</td>
               <td class="pr-4">
-                <div class="flex items-center">
-                  <IconActionButton icon="i-carbon-edit" :label="t('common.edit')" @click="openEditGroup(group)" />
+                <!-- ⚠️ 与主机行**同一套外观**（`appearance="outlined"`）：同一张表里两种框会被读成两套控件 -->
+                <div class="flex items-center gap-1">
+                  <IconActionButton icon="i-carbon-edit" :label="t('common.edit')" appearance="outlined" @click="openEditGroup(group)" />
                   <IconActionButton
                     icon="i-carbon-trash-can"
                     :label="t('common.delete')"
                     tone="danger"
+                    appearance="outlined"
                     @click="onDeleteGroup(group)"
                   />
                 </div>

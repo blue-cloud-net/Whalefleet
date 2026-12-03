@@ -460,6 +460,13 @@ interface RowAction {
   key: string
   icon: string
   label: string
+  /**
+   * 危险色（只染图标，框体保持中性）。
+   *
+   * ⚠️ **必须与容器列表页同一口径**：同一个「停止」在两个页面给出两种颜色，
+   * 用户会以为编排详情页那个「少一个危险色」是另一种操作。
+   */
+  tone?: 'default' | 'danger'
   disabled?: boolean
   hint?: string
   run: (container: ContainerSummary) => void
@@ -490,6 +497,10 @@ function rowActions(container: ContainerSummary): RowAction[] {
             ? 'container.action.stop'
             : 'container.action.start'
       ),
+      // ⚠️ **红色 = 「这个动作会打断当前运行」**：运行中按下去是「停止」，
+      // 它终止进程、可能丢数据——和「删除」同属一类。
+      // 「启动 / 继续」不打断任何东西，保持中性色。
+      tone: active && !paused ? 'danger' : 'default',
       disabled: busy,
       run: (c) =>
         runContainerAction(c, () =>
@@ -734,14 +745,20 @@ onBeforeUnmount(() => {
             @open-detail="openInspect"
           >
             <template #row-actions="{ row }">
+              <!--
+                ⚠️ 与容器列表页**同一套外观**（`appearance="outlined"`）：
+                两个页面的行动作列长得不一样，会被读成两套控件。
+                5 个 28px 按钮 + 4 个 4px 间隙 = 156px，放得进 190px 的列。
+              -->
               <IconActionButton
                 v-for="action in rowActions(row)"
                 :key="action.key"
                 :icon="action.icon"
                 :label="action.label"
+                :tone="action.tone ?? 'default'"
                 :disabled="action.disabled"
                 :hint="action.hint"
-                size="medium"
+                appearance="outlined"
                 @click="action.run(row)"
               />
             </template>

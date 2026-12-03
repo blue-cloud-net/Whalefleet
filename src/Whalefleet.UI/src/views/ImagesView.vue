@@ -678,17 +678,24 @@ watch(
             </template>
           </el-table-column>
 
-          <!-- 与容器列表共用 IconActionButton：图标按钮 + tooltip 文字标签。
-               `gap-0` + 124px 定宽：四个 28px 按钮（`medium` 尺寸）= 112px，取 124 留余量。
-               悬空镜像没有标签，打标签（要源标识）与推送（要 仓库:标签）都不成立，
-               那一行只剩「详情 / 删除」两个按钮。 -->
-          <el-table-column :label="t('container.col.actions')" width="124">
+          <!--
+            行动作列：与容器列表**同一套外观**（`appearance="outlined"`）——
+            方形描边按钮（28px 见方），一排等大的方框读成一个「按钮组」。
+
+            ⚠️ **列宽 180px**：五个 28px 按钮 + 四个 4px 间隙 = 156px，
+            再加 EP `.cell` 的左右各 12px 内边距 → 180px 刚好。
+            ⚠️ **0.16.0 之前这里是 124px 却塞了五个 28px 按钮**（140px）——
+            **实测溢出 24px**（最后一个「删除」按钮被单元格裁掉一截，
+            看着像渲染坏了）。悬空镜像只有三个按钮（详情 / 导出 / 删除），
+            但列宽按**最多的那一档**算。
+          -->
+          <el-table-column :label="t('container.col.actions')" width="180">
             <template #default="{ row }">
-              <div class="flex items-center">
+              <div class="flex items-center gap-1">
                 <IconActionButton
                   icon="i-carbon-document-view"
                   :label="t('container.action.detail')"
-                  size="medium"
+                  appearance="outlined"
                   @click="openInspect(row)"
                 />
                 <IconActionButton
@@ -696,20 +703,20 @@ watch(
                   icon="i-carbon-tag"
                   :label="t('image.action.tag')"
                   :disabled="busyIds.has(row.id)"
-                  size="medium"
+                  appearance="outlined"
                   @click="openTag(row)"
                 />
                 <IconActionButton
                   v-if="!isDangling(row.repoTags)"
                   icon="i-carbon-container-image-push"
                   :label="t('image.action.push')"
-                  size="medium"
+                  appearance="outlined"
                   @click="openPush(row)"
                 />
                 <IconActionButton
                   icon="i-carbon-download"
                   :label="t('image.action.export')"
-                  size="medium"
+                  appearance="outlined"
                   @click="openExport(row)"
                 />
                 <IconActionButton
@@ -717,7 +724,7 @@ watch(
                   :label="t('common.delete')"
                   tone="danger"
                   :loading="busyIds.has(row.id)"
-                  size="medium"
+                  appearance="outlined"
                   @click="onRemove(row)"
                 />
               </div>

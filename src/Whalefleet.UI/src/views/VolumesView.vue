@@ -595,20 +595,34 @@ watch(
             </template>
           </el-table-column>
 
-          <el-table-column :label="t('common.actions')" width="96" align="right">
+          <el-table-column :label="t('common.actions')" width="120" align="right">
             <template #default="{ row }">
-              <IconActionButton
-                icon="i-carbon-information"
-                :title="t('volume.action.detail')"
-                @click="openDetail(row)"
-              />
-              <IconActionButton
-                icon="i-carbon-trash-can"
-                :title="t('volume.action.remove')"
-                danger
-                :loading="busyNames.has(row.name)"
-                @click="removeOne(row)"
-              />
+              <!--
+                ⚠️ **prop 名是 `label` / `tone`，不是 `title` / `danger`**：
+                早先这里写成了 `:title` 与 `danger`，而组件**从来没有**这两个 prop
+                ⇒ 它们落成了普通 attribute ⇒
+                ① `label` 缺失 ⇒ **既没有 tooltip 也没有 `aria-label`**
+                   （屏幕阅读器读不出这个按钮是干什么的）；
+                ② `tone` 缺失 ⇒ 危险色没生效，「删除」跟「详情」长得一样。
+                这个错**编译期能抓到**（vue-tsc 报 TS2345），但 `pnpm typecheck`
+                是空跑（见 AGENTS.md 陷阱 39），于是它一直没被发现。
+              -->
+              <div class="flex items-center justify-end gap-1">
+                <IconActionButton
+                  icon="i-carbon-information"
+                  :label="t('volume.action.detail')"
+                  appearance="outlined"
+                  @click="openDetail(row)"
+                />
+                <IconActionButton
+                  icon="i-carbon-trash-can"
+                  :label="t('volume.action.remove')"
+                  tone="danger"
+                  appearance="outlined"
+                  :loading="busyNames.has(row.name)"
+                  @click="removeOne(row)"
+                />
+              </div>
             </template>
           </el-table-column>
         </el-table>

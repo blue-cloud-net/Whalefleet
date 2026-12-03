@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
 import { assignUserRole, listRoles, listUserRoleAssignments, revokeUserRole } from '@/api/role'
 import type { RoleAssignmentSummary, RoleSummary } from '@/types/api'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 const props = defineProps<{
   userId?: string
   host?: string
@@ -194,9 +195,19 @@ async function revoke(row: RoleAssignmentSummary) {
         <span class="break-all">
           {{ row.hostName }} · {{ row.containerId }} · {{ row.roleDisplayName || row.role }}
         </span>
-        <el-button :disabled="busy || !auth.hasPermission('role.write')" @click="revoke(row)">
-          {{ t('containerRbac.revoke') }}
-        </el-button>
+        <!--
+          ⚠️ 与「撤销分配」同类的行内动作，外观统一成方形描边
+          （`appearance="outlined"`）：危险色只落在图标上（`tone="danger"`），
+          框体保持中性——满屏红框会把整页变成警报器。
+        -->
+        <IconActionButton
+          icon="i-carbon-trash-can"
+          :label="t('containerRbac.revoke')"
+          tone="danger"
+          appearance="outlined"
+          :disabled="busy || !auth.hasPermission('role.write')"
+          @click="revoke(row)"
+        />
       </li>
     </ul>
   </section>

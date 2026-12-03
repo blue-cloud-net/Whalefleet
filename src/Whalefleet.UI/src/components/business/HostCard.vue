@@ -10,6 +10,7 @@ import { useHostStore } from '@/stores/host'
 import type { AdminHostSummary, HostOverview, HostCounts } from '@/types/api'
 import { hostTone, HOST_TONE_CHIP, HOST_TONE_LABEL_KEY, HOST_TONE_RAIL } from '@/utils/host-status'
 import StatusDot from '@/components/common/StatusDot.vue'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import HostFormDialog from '@/components/business/HostFormDialog.vue'
 
 const props = defineProps<{
@@ -274,31 +275,32 @@ function onKeydown(e: KeyboardEvent) {
       <div
         class="flex items-center gap-0.5 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200 focus-within:opacity-100"
       >
-        <el-tooltip :content="t('host.actions.edit')" placement="top">
-          <el-button
-            v-if="auth.isAdmin"
-            text
-            size="small"
-            class="!px-1.5"
-            :loading="loadingEditor"
-            :aria-label="t('host.actions.edit')"
-            @click.stop="editHost"
-          >
-            <span class="i-carbon-edit text-base" />
-          </el-button>
-        </el-tooltip>
+        <!--
+          ⚠️ **与其它列表页的行内动作同一套外观**（`appearance="outlined"`）：
+          方形描边按钮（28×28、8px 圆角、1px 描边）。
 
-        <el-tooltip :content="t('host.actions.status')" placement="top">
-          <el-button
-            text
-            size="small"
-            class="!px-1.5"
-            :aria-label="t('host.actions.status')"
-            @click.stop="openStatus"
-          >
-            <span class="i-carbon-activity text-base" />
-          </el-button>
-        </el-tooltip>
+          早先这里是两个裸图标（`text` + `!px-1.5`）：无边框、常态半透明、
+          悬停整行才显形——放在别的页面的方框按钮旁边读起来像两套控件，
+          而「没有描边」也让它们**不像能点的东西**。
+          外观定义见 `components/common/row-action-style.ts`。
+
+          ⚠️ `@click.stop` 仍然要留：卡片整行可点，按钮必须拦住冒泡。
+        -->
+        <IconActionButton
+          v-if="auth.isAdmin"
+          icon="i-carbon-edit"
+          :label="t('host.actions.edit')"
+          appearance="outlined"
+          :loading="loadingEditor"
+          @click.stop="editHost"
+        />
+
+        <IconActionButton
+          icon="i-carbon-activity"
+          :label="t('host.actions.status')"
+          appearance="outlined"
+          @click.stop="openStatus"
+        />
       </div>
 
       <span class="i-carbon-arrow-right text-sm text-content-faint shrink-0" aria-hidden="true" />

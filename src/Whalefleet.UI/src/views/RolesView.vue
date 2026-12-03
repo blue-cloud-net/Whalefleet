@@ -335,19 +335,27 @@ async function onDelete(role: RoleSummary): Promise<void> {
           </template>
         </el-table-column>
 
-        <el-table-column :label="t('container.col.actions')" width="140">
+        <el-table-column :label="t('container.col.actions')" width="124">
           <template #default="{ row }">
-            <div class="flex items-center gap-0.5">
+            <!--
+              ⚠️ 与容器列表**同一套外观**（`appearance="outlined"`）：
+              方形描边按钮（28px 见方）。
+              列宽 124px：三个 28px 按钮 + 两个 4px 间隙 = 92px，
+              再加 EP `.cell` 的左右各 12px 内边距 → 124px 刚好。
+            -->
+            <div class="flex items-center gap-1">
               <IconActionButton
                 icon="i-carbon-star"
                 :label="t('roles.action.setDefault')"
                 :hint="t('roles.action.setDefaultHint')"
                 :disabled="row.isDefault"
+                appearance="outlined"
                 @click="onSetDefault(row)"
               />
               <IconActionButton
                 icon="i-carbon-edit"
                 :label="t('common.edit')"
+                appearance="outlined"
                 @click="openEdit(row)"
               />
               <IconActionButton
@@ -356,6 +364,7 @@ async function onDelete(role: RoleSummary): Promise<void> {
                 :hint="t('roles.delete.hint')"
                 tone="danger"
                 :disabled="row.isBuiltIn"
+                appearance="outlined"
                 @click="onDelete(row)"
               />
             </div>

@@ -561,22 +561,31 @@ watch(
           </template>
         </el-table-column>
 
-        <el-table-column :label="t('common.actions')" width="96" align="right">
+        <el-table-column :label="t('common.actions')" width="120" align="right">
           <template #default="{ row }">
-            <IconActionButton
-              icon="i-carbon-information"
-              :title="t('network.action.detail')"
-              @click="openDetail(row)"
-            />
-            <!-- 内置网络不给删除入口：按了也必然 1404 -->
-            <IconActionButton
-              v-if="isNetworkRemovable(row)"
-              icon="i-carbon-trash-can"
-              :title="t('network.action.remove')"
-              danger
-              :loading="busyNames.has(row.name)"
-              @click="removeOne(row)"
-            />
+            <!--
+              ⚠️ **prop 名是 `label` / `tone`，不是 `title` / `danger`**：
+              写错时它们落成普通 attribute ⇒ **既没有 tooltip 也没有 `aria-label`**，
+              且危险色不生效（详见 `VolumesView` 同行注释）。
+            -->
+            <div class="flex items-center justify-end gap-1">
+              <IconActionButton
+                icon="i-carbon-information"
+                :label="t('network.action.detail')"
+                appearance="outlined"
+                @click="openDetail(row)"
+              />
+              <!-- 内置网络不给删除入口：按了也必然 1404 -->
+              <IconActionButton
+                v-if="isNetworkRemovable(row)"
+                icon="i-carbon-trash-can"
+                :label="t('network.action.remove')"
+                tone="danger"
+                appearance="outlined"
+                :loading="busyNames.has(row.name)"
+                @click="removeOne(row)"
+              />
+            </div>
           </template>
         </el-table-column>
         </el-table>
@@ -726,16 +735,24 @@ watch(
                   </span>
                 </template>
               </el-table-column>
-              <el-table-column :label="t('network.detail.actions')" width="90">
+              <!--
+                行动作：与容器列表**同一套外观**（`appearance="outlined"`）——
+                方形描边图标按钮（28px 见方）。
+                列宽 60px：一个 28px 按钮 + EP `.cell` 的左右各 12px 内边距 = 52px，取 60。
+                ⚠️ 用 `i-carbon-unplug`（拔插头）而不是 `i-carbon-close`：
+                叉号在别处表示「关闭对话框」，这里要的是「切断这个容器的网络接入」。
+              -->
+              <el-table-column :label="t('network.detail.actions')" width="60" align="right">
                 <template #default="{ row }">
-                  <el-button
-                    text
-                    size="small"
-                    :loading="detachingContainerId === row.id"
-                    @click="detachContainer(row.id, row.name)"
-                  >
-                    {{ t('network.disconnect.action') }}
-                  </el-button>
+                  <div class="flex items-center justify-end">
+                    <IconActionButton
+                      icon="i-carbon-unplug"
+                      :label="t('network.disconnect.action')"
+                      appearance="outlined"
+                      :loading="detachingContainerId === row.id"
+                      @click="detachContainer(row.id, row.name)"
+                    />
+                  </div>
                 </template>
               </el-table-column>
             </el-table>

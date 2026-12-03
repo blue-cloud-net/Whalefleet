@@ -905,8 +905,13 @@ function formatRate(bytesPerSecond: number | null): string {
 
     <!--
       行动作列：内容由调用方给（`row-actions` 插槽；组行用 `group-actions`）。
-      宽度固定 180px：六个 28px 圆形按钮（`IconActionButton` 的 `medium` 尺寸）
-      紧邻排列，6×28=168px，留 12px 余量。
+      宽度固定 190px：**四个 28px 方形描边按钮 + 一个「更多」触发器**
+      （5×28 = 140px）+ 4 个 4px 间隙 = 156px，
+      再减去 EP `.cell` 的左右各 12px 内边距 → 190px 刚好放得下。
+
+      ⚠️ 0.16.0 之前这里是 180px 却塞了**六个** 28px 圆形按钮（168px），
+      加上内边距需要 192px —— **最后一个（删除）按钮被裁掉约 12px**，
+      看着像渲染坏了。现在平铺区减到四个，低频动作收进「更多」下拉。
 
       ⚠️ **`column-key="actions"`**：组行的合并单元格靠它认列——
       行动作列不在合并范围内，组级动作（停止项目 / 更多）要落在这一格。
@@ -915,10 +920,11 @@ function formatRate(bytesPerSecond: number | null): string {
       v-if="isColumnVisible('actions')"
       column-key="actions"
       :label="t('container.col.actions')"
-      width="180"
+      width="190"
     >
       <template #default="{ row }">
-        <div class="flex items-center">
+        <!-- ⚠️ `gap-1`：行内按钮读成一个按钮组，靠的是「彼此挨着但不贴住」。 -->
+        <div class="flex items-center gap-1">
           <!--
             组行：组级动作（停止整个项目 / 进入编排详情）。
             与子行的动作**分开**：两者的作用对象不同（项目 vs 容器），

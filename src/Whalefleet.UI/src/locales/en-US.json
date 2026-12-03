@@ -207,6 +207,7 @@
       "disabled": {
         "kill": "The container is not running",
         "pause": "The container is not running",
+        "permission": "No permission to modify containers",
         "remove": "The container cannot be removed in its current state",
         "restart": "The container is not running",
         "resume": "The container is not paused",

@@ -263,17 +263,21 @@ onMounted(load)
           </template>
         </el-table-column>
 
-        <el-table-column v-if="canWrite" :label="t('common.actions')" width="110" align="right">
+        <el-table-column v-if="canWrite" :label="t('common.actions')" width="120" align="right">
           <template #default="{ row }">
+            <!-- ⚠️ 与容器列表**同一套外观**（`appearance="outlined"`）：方形描边按钮 -->
             <div class="flex items-center justify-end gap-1">
               <IconActionButton
                 icon="i-carbon-edit"
                 :label="t('common.edit')"
+                appearance="outlined"
                 @click="openEdit(row)"
               />
               <IconActionButton
                 icon="i-carbon-trash-can"
                 :label="t('common.delete')"
+                tone="danger"
+                appearance="outlined"
                 @click="remove(row)"
               />
             </div>

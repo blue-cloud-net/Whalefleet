@@ -297,19 +297,27 @@ watch(() => auth.user?.username, load, { immediate: true })
           </template>
         </el-table-column>
 
-        <el-table-column :label="t('container.col.actions')" width="112">
+        <el-table-column :label="t('container.col.actions')" width="180">
           <template #default="{ row }">
-            <div class="flex items-center gap-0.5">
+            <!--
+              ⚠️ 与容器列表**同一套外观**（`appearance="outlined"`）：
+              方形描边按钮（28px 见方）。
+              列宽 180px：五个 28px 按钮 + 四个 4px 间隙 = 156px，
+              再加 EP `.cell` 的左右各 12px 内边距 → 180px 刚好。
+            -->
+            <div class="flex items-center gap-1">
               <IconActionButton
                 icon="i-carbon-user-role"
                 :label="t('user.action.roles')"
                 :hint="t('user.action.rolesHint')"
+                appearance="outlined"
                 @click="openAccess(row)"
               />
               <IconActionButton
                 icon="i-carbon-screen"
                 :label="t('user.action.sessions')"
                 :hint="t('user.action.sessionsHint')"
+                appearance="outlined"
                 @click="openSessions(row)"
               />
               <IconActionButton
@@ -318,11 +326,13 @@ watch(() => auth.user?.username, load, { immediate: true })
                 :hint="row.isDisabled ? t('user.action.enableHint') : t('user.action.disableHint')"
                 :disabled="isSelf(row) && !row.isDisabled"
                 :loading="busyIds.has(row.id)"
+                appearance="outlined"
                 @click="toggleEnabled(row)"
               />
               <IconActionButton
                 icon="i-carbon-password"
                 :label="t('user.action.resetPassword')"
+                appearance="outlined"
                 @click="openReset(row)"
               />
               <!-- 自己那一行禁用删除：后端有同样的护栏，让按钮命中一次错误不如直接挡住。
@@ -334,6 +344,7 @@ watch(() => auth.user?.username, load, { immediate: true })
                 tone="danger"
                 :disabled="isSelf(row)"
                 :loading="busyIds.has(row.id)"
+                appearance="outlined"
                 @click="onDelete(row)"
               />
             </div>

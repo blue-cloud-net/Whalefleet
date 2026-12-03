@@ -354,29 +354,39 @@ watch(() => auth.user?.username, load, { immediate: true })
 
         <el-table-column :label="t('container.col.actions')" width="180">
           <template #default="{ row }">
-            <div class="flex items-center gap-0.5">
+            <!--
+              ⚠️ 与容器列表**同一套外观**（`appearance="outlined"`）：
+              方形描边按钮（28px 见方）。
+              列宽 180px：五个 28px 按钮 + 四个 4px 间隙 = 156px，
+              再加 EP `.cell` 的左右各 12px 内边距 → 180px 刚好。
+            -->
+            <div class="flex items-center gap-1">
               <IconActionButton
                 icon="i-carbon-user-multiple"
                 :label="t('team.action.addMembers')"
+                appearance="outlined"
                 @click="openMembers(row)"
               />
               <IconActionButton
                 icon="i-carbon-user-role"
                 :label="t('team.action.assignRole')"
+                appearance="outlined"
                 @click="openRoles(row)"
               />
               <IconActionButton
                 icon="i-carbon-renew"
                 :label="t('team.action.sync')"
                 :disabled="!canWrite"
+                appearance="outlined"
                 @click="onSync(row)"
               />
               <template v-if="canWrite">
-                <IconActionButton icon="i-carbon-edit" :label="t('common.edit')" @click="openEdit(row)" />
+                <IconActionButton icon="i-carbon-edit" :label="t('common.edit')" appearance="outlined" @click="openEdit(row)" />
                 <IconActionButton
                   icon="i-carbon-trash-can"
                   :label="t('common.delete')"
                   tone="danger"
+                  appearance="outlined"
                   @click="onRemove(row)"
                 />
               </template>
@@ -449,11 +459,24 @@ watch(() => auth.user?.username, load, { immediate: true })
             <el-tag v-else size="small" type="success">{{ t('user.status.enabled') }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('container.col.actions')" width="110">
+        <!--
+          行动作：与容器列表**同一套外观**（`appearance="outlined"`）——
+          方形描边图标按钮（28px 见方）。
+          列宽 60px：一个 28px 按钮 + EP `.cell` 的左右各 12px 内边距 = 52px，取 60。
+          ⚠️ 「移出成员」用 `i-carbon-user-minus`（人 + 减号），不是 `i-carbon-trash-can`：
+          移出团队**不删除用户**，垃圾桶会被读成「把这个账号删了」。
+        -->
+        <el-table-column :label="t('container.col.actions')" width="60" align="right">
           <template #default="{ row }">
-            <el-button v-if="canWrite" size="small" type="danger" plain @click="removeMember(row.userId)">
-              {{ t('team.action.removeMembers') }}
-            </el-button>
+            <div v-if="canWrite" class="flex items-center justify-end">
+              <IconActionButton
+                icon="i-carbon-user-minus"
+                :label="t('team.action.removeMembers')"
+                tone="danger"
+                appearance="outlined"
+                @click="removeMember(row.userId)"
+              />
+            </div>
           </template>
         </el-table-column>
         <template #empty>
@@ -496,11 +519,18 @@ watch(() => auth.user?.username, load, { immediate: true })
             <code class="text-xs">{{ row.containerId || '—' }}</code>
           </template>
         </el-table-column>
-        <el-table-column :label="t('container.col.actions')" width="110">
+        <!-- 行动作：同成员表（`appearance="outlined"`）；这是**撤销一条角色分配**，不是删角色本身 -->
+        <el-table-column :label="t('container.col.actions')" width="60" align="right">
           <template #default="{ row }">
-            <el-button v-if="canWrite" size="small" type="danger" plain @click="revokeRole(row)">
-              {{ t('common.delete') }}
-            </el-button>
+            <div v-if="canWrite" class="flex items-center justify-end">
+              <IconActionButton
+                icon="i-carbon-trash-can"
+                :label="t('common.delete')"
+                tone="danger"
+                appearance="outlined"
+                @click="revokeRole(row)"
+              />
+            </div>
           </template>
         </el-table-column>
         <template #empty>

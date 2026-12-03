@@ -7,6 +7,7 @@ import {
   parsePortText,
   type PortMapping
 } from '@/utils/container-input'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 
 /**
  * 端口映射编辑器。
@@ -190,14 +191,18 @@ function removeRow(index: number): void {
           <el-option value="tcp" label="TCP" />
           <el-option value="udp" label="UDP" />
         </el-select>
-        <el-button
-          text
-          :aria-label="t('common.delete')"
-          class="!px-1.5 text-status-down"
+        <!--
+          ⚠️ 行内动作统一用 `IconActionButton`（方形描边，28×28）：
+          危险色只落在图标上（`tone="danger"`），框体保持中性——
+          满屏红框会把整页变成警报器。
+        -->
+        <IconActionButton
+          icon="i-carbon-trash-can"
+          :label="t('common.delete')"
+          tone="danger"
+          appearance="outlined"
           @click="removeRow(index)"
-        >
-          <span class="i-carbon-trash-can" />
-        </el-button>
+        />
       </div>
 
       <el-button size="small" class="self-start" @click="addRow">

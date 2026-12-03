@@ -475,8 +475,14 @@ watch(
             </template>
           </el-table-column>
 
-          <el-table-column :label="t('common.actions')" width="160" align="right">
+          <el-table-column :label="t('common.actions')" width="124" align="right">
             <template #default="{ row }">
+              <!--
+                ⚠️ 与容器列表**同一套外观**（`appearance="outlined"`）：
+                方形描边按钮（28px 见方）。
+                列宽 124px：三个 28px 按钮 + 两个 4px 间隙 = 92px，
+                再加 EP `.cell` 的左右各 12px 内边距 → 124px 刚好。
+              -->
               <div class="flex items-center justify-end gap-1">
                 <IconActionButton
                   icon="i-carbon-edit"
@@ -484,6 +490,7 @@ watch(
                   placement="bottom"
                   :disabled="!row.managed || busyNames.has(row.name)"
                   :hint="row.managed ? undefined : t('compose.managed.hint')"
+                  appearance="outlined"
                   @click="openUpdate(row)"
                 />
                 <IconActionButton
@@ -491,6 +498,7 @@ watch(
                   :label="t('compose.action.stop')"
                   placement="bottom"
                   :disabled="busyNames.has(row.name) || row.runningCount === 0"
+                  appearance="outlined"
                   @click="stopComposeProjectByName(row)"
                 />
                 <IconActionButton
@@ -499,6 +507,7 @@ watch(
                   tone="danger"
                   placement="bottom"
                   :disabled="busyNames.has(row.name)"
+                  appearance="outlined"
                   @click="removeComposeProjectByName(row)"
                 />
               </div>

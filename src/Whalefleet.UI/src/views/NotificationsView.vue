@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import { listNotifications, markNotificationsRead, removeNotifications } from '@/api/notification'
 import { describeNotification } from '@/stores/notifications'
 import { formatDateTime } from '@/utils/datetime'
@@ -162,11 +163,24 @@ onMounted(load)
         <el-table-column :label="t('notification.source')" width="160">
           <template #default="{ row }">{{ t(`notification.sourceValue.${row.sourceKind}`) }}</template>
         </el-table-column>
-        <el-table-column :label="t('common.actions')" width="140" align="right">
+        <!--
+          行动作：与容器列表**同一套外观**（`appearance="outlined"`）——
+          方形描边图标按钮（28px 见方）。
+          列宽 60px：只占一个按钮（28px）+ EP `.cell` 的左右各 12px 内边距 = 52px，取 60 留余量。
+          ⚠️ 原先是一个 `el-button text` 的「删除」文字按钮（列宽 140），
+          全站唯一还会「一行字」的行动作——同一类控件在不同页长得不一样。
+        -->
+        <el-table-column :label="t('common.actions')" width="60" align="right">
           <template #default="{ row }">
-            <el-button text type="danger" size="small" @click="onRemove(row)">
-              {{ t('common.delete') }}
-            </el-button>
+            <div class="flex items-center justify-end gap-1">
+              <IconActionButton
+                icon="i-carbon-trash-can"
+                :label="t('common.delete')"
+                tone="danger"
+                appearance="outlined"
+                @click="onRemove(row)"
+              />
+            </div>
           </template>
         </el-table-column>
       </el-table>

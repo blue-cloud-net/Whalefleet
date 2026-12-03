@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listUserSessions, revokeAllUserSessions, revokeUserSession } from '@/api/user'
 import { formatDateTime } from '@/utils/datetime'
+import IconActionButton from '@/components/common/IconActionButton.vue'
 import type { AdminUserSummary, UserSessionSummary } from '@/types/api'
 
 /**
@@ -164,11 +165,27 @@ watch(
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('container.col.actions')" width="110">
+      <!--
+        行动作：与容器列表**同一套外观**（`appearance="outlined"`）——
+        方形描边图标按钮（28px 见方）。
+        列宽 60px：一个 28px 按钮 + EP `.cell` 的左右各 12px 内边距 = 52px，取 60。
+        ⚠️ 「撤销会话」用 `i-carbon-logout`（把人从这次会话里踢出去），
+        不是 `i-carbon-close`——叉号在别处表示「关闭对话框」。
+        ⚠️ 危险色只给**图标**（`tone="danger"`），框体保持中性：
+        满屏红框会把整张表变成警报器（见 `row-action-style.ts`）。
+      -->
+      <el-table-column :label="t('container.col.actions')" width="60" align="right">
         <template #default="{ row }">
-          <el-button size="small" type="danger" plain :loading="busy" @click="revoke(row)">
-            {{ t('user.session.revoke') }}
-          </el-button>
+          <div class="flex items-center justify-end">
+            <IconActionButton
+              icon="i-carbon-logout"
+              :label="t('user.session.revoke')"
+              tone="danger"
+              appearance="outlined"
+              :loading="busy"
+              @click="revoke(row)"
+            />
+          </div>
         </template>
       </el-table-column>
 

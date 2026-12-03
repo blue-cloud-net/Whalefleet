@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { rowActionOutlinedClass } from '@/components/common/row-action-style'
+import { ICON_BOX_TOKENS } from '@/components/common/icon-box-style'
 
 /**
  * 行内图标动作按钮：图标 + 悬浮提示。
@@ -27,6 +29,18 @@ const props = withDefaults(
     /** 悬浮提示文案，同时作为无障碍标签 */
     label: string
     tone?: 'default' | 'danger'
+    /**
+     * 外观形态：
+     *  - `icon`（默认）：**无边框圆形**图标按钮——行内动作的既有形态；
+     *  - `outlined`：**方形描边**按钮（28px 见方、1px 描边、图标着色），
+     *    对齐参考实现 kiri 的行内按钮：一排等大的方框读成一个「按钮组」，
+     *    悬停时才亮起边框，比无边框的圆点更容易被当成可点的按钮。
+     *
+     * ⚠️ `outlined` 与 `showLabel` **互斥**：带文字的是工具条上的批量动作，
+     * 那里要的是标准带框按钮（`plain`），尺寸由文字撑开；
+     * 两者同时给时以 `showLabel` 为准。
+     */
+    appearance?: 'icon' | 'outlined'
     /**
      * 按钮尺寸：
      *  - `small`：EP 原生 small 圆形按钮（24px），行内动作的常规尺寸；
@@ -73,6 +87,7 @@ const props = withDefaults(
   }>(),
   {
     tone: 'default',
+    appearance: 'icon',
     size: 'small',
     loading: false,
     disabled: false,
@@ -96,13 +111,30 @@ const MEDIUM_CLASS = '!w-7 !h-7 !p-0 !text-base'
 
 const elButtonSize = computed(() => (props.size === 'medium' ? 'small' : props.size))
 
+/** 方形描边形态（带文字时无效——见 `appearance` 的注释）。 */
+const isOutlined = computed(() => props.appearance === 'outlined' && !props.showLabel)
+
+/**
+ * 图标盒的类名：把图标**钉成 1em 见方**。
+ *
+ * ⚠️ **不钉的话图形会被压扁**（不是溢出，是被压扁）：
+ * `.el-icon` 外壳是 1em 见方，而 Carbon 图标是 1.2em
+ * ⇒ flex 把它的宽度压到外壳宽、高度仍是 1.2em
+ * ⇒ 图标盒变成 16 宽 × 19.2 高，而 `mask-size:100% 100%`
+ * 会把方形 SVG 拉伸填满 ⇒ **图形本身变形**。
+ * 详见 `icon-box-style.ts`。
+ */
+const iconBoxClass = computed(() => ICON_BOX_TOKENS.join(' '))
+
 /**
  * 覆写类只作用于**纯图标**形态：`showLabel` 是标准带框按钮，
  * 尺寸由文字撑开，套圆形尺寸会把它压扁。
  */
-const buttonClass = computed(() =>
-  props.size === 'medium' && !props.showLabel ? MEDIUM_CLASS : undefined
-)
+const buttonClass = computed(() => {
+  if (isOutlined.value) return rowActionOutlinedClass(props.tone)
+  if (props.size === 'medium' && !props.showLabel) return MEDIUM_CLASS
+  return undefined
+})
 
 /**
  * tooltip 延迟：相邻几个按钮鼠标横扫过去时，无延迟会连成一片闪。
@@ -124,11 +156,16 @@ const SHOW_AFTER = 300
         ⚠️ `text` 与 `plain` 互斥：行内动作用 `text`（无边框的纯图标），
         工具条上的批量动作用 `plain`（标准带框按钮）——两套外观区分
         「表格里的小图标」与「工具条上可以点的正式动作」。
+
+        ⚠️ 方形描边形态（`appearance="outlined"`）**三个都不加**：
+        `text` 会把边框宽度清成 0（EP 的 `.el-button.is-text{border:0 solid transparent}`），
+        `circle` 会把圆角改成 50%。它走 EP 的默认按钮，再由
+        `row-action-style.ts` 的类名覆写尺寸 / 底色 / 描边 / 图标色。
       -->
       <el-button
-        :text="!showLabel"
+        :text="!showLabel && !isOutlined"
         :plain="showLabel"
-        :circle="!showLabel"
+        :circle="!showLabel && !isOutlined"
         :size="elButtonSize"
         :class="buttonClass"
         :type="tone"
@@ -140,9 +177,31 @@ const SHOW_AFTER = 300
         <!--
           ⚠️ 图标必须放在 `icon` 插槽里（不是默认插槽）：EP 在 `loading` 时
           会用转圈图标**替换** `icon` 插槽的内容，两个都渲染就成了「转圈 + 图标」。
+
+          ⚠️ **图标盒必须钉成 1em 见方**（`iconBoxClass`）：不钉的话
+          1.2em 的 Carbon 图标会被 1em 的 `.el-icon` 外壳**压扁**，
+          方形 SVG 被 `mask-size:100% 100%` 拉成竖条——看着就是「图标歪了」。
         -->
-        <template #icon><span :class="icon" aria-hidden="true" /></template>
-        <template v-if="showLabel">{{ label }}</template>
+        <template #icon>
+          <span :class="[icon, iconBoxClass]" aria-hidden="true" />
+        </template>
+        <!--
+          ⚠️ **默认插槽必须是「条件插槽」**（`#default` + `v-if`），不能写成
+          `<template v-if="showLabel">`。
+
+          区别不是写法风格，而是**渲染结果不同**：
+          - `<template v-if="showLabel">`：**插槽始终存在**，只是内容为空
+            ⇒ EP 照样渲染出 `<span class="el-button__text">`（空标签）
+            ⇒ 它紧跟在 `.el-icon` 之后，吃到
+            `.el-button [class*=el-icon]+span{margin-left:6px}`
+            （small 尺寸是 4px）⇒ **整个图标被左推 2px**，与按钮框不同心。
+          - `<template #default v-if="showLabel">`：条件为假时插槽**不存在**
+            ⇒ EP 走 `createCommentVNode` 分支 ⇒ **不渲染那个 span**
+            ⇒ 图标真正居中。
+
+          ⚠️ 实测偏左量：`dx = -1.99px`（图标中心相对按钮框中心）。
+        -->
+        <template v-if="showLabel" #default>{{ label }}</template>
       </el-button>
     </span>
   </el-tooltip>
