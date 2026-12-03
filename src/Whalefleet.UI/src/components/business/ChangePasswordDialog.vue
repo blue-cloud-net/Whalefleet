@@ -95,10 +95,30 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
+  <!--
+    ⚠️ **`append-to-body` 是必需的，不能省**（AGENTS.md 陷阱 101）。
+
+    `el-dialog` 的 `append-to-body` 默认是 **false** ⇒ 对话框**就地渲染**在调用点的父节点里。
+    而本组件挂在**顶栏**（`UserMenu` → `AppLayout` 的 `<header>`）里，顶栏带
+    `backdrop-blur-md backdrop-saturate-150` —— 按 CSS Filter Effects 规范，
+    `backdrop-filter` 不为 `none` 时会让元素成为其 `position: fixed` 后代的**包含块**。
+
+    于是遮罩（`.el-overlay`，`position: fixed; inset: 0`）不再相对**视口**，
+    而是相对**顶栏那条 56~64px 的窄条**：屏幕上只多出一条压在顶栏上的暗色阴影带，
+    而 `.el-overlay-dialog` 同样只有顶栏那么高（`overflow: auto`），
+    对话框本体的 `margin-top: 15vh` 把它推到这块可视区之外 ⇒ **对话框完全看不见**。
+
+    症状极具迷惑性：**点「修改密码」毫无反应，只有头部有阴影效果**——
+    看起来像事件没绑上，实际是遮罩被关在了顶栏里。
+
+    正解：`append-to-body` 把对话框传送到 `<body>`，`position: fixed` 重新相对视口。
+    （`HostCard.vue` 里也有同类注释，讲的是遮罩事件冒泡到整行点击的另一个后果。）
+  -->
   <el-dialog
     v-model="visible"
     :title="t('user.change.title')"
     width="min(480px, 92vw)"
+    append-to-body
     :close-on-click-modal="!submitting"
     :close-on-press-escape="!submitting"
   >
