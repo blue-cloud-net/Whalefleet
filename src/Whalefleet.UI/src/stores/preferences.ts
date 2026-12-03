@@ -167,8 +167,7 @@ export const usePreferencesStore = defineStore('preferences', {
      * 不是一次性的临时开关——用户切到「仅未运行」排查完问题后，
      * 下次进页面往往还是想看那类。不记住的话每次都要重新点一遍。
      *
-     * `stopped` 的口径是「未运行且**不是失败**」（已退出 / 已死亡 / 从未启动），
-     * 与后端 `ContainerStateFilter` 一致；`failed` 是单独的一档（已停止且退出码 ∉ {0, 143}）。
+     * `stopped` 包含已退出和从未启动的容器；`failed` 对应 Docker 的 dead 状态。
      */
     containerStateFilter: 'all' as ContainerStateFilter,
 

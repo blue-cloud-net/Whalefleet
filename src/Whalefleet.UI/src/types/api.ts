@@ -644,7 +644,7 @@ export interface ContainerListCounts {
   running: number
   /** 已停止且**不是**失败的容器数 */
   stopped: number
-  /** 失败容器数（已停止，且退出码表明它不是被正常停下的） */
+  /** 失败容器数（Docker 状态为 dead） */
   failed: number
   /**
    * 按 Compose 项目统计的容器数量：**项目名 → 该项目的计数**。

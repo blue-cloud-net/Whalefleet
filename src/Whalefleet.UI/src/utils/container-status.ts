@@ -80,6 +80,7 @@ export type ContainerDisplayState =
   | 'unhealthy'
   | 'running'
   | 'stopped'
+  | 'failed'
   | 'transition'
   | 'unknown'
 
@@ -110,17 +111,14 @@ export function containerDisplayState(
     return 'running'
   }
 
+  if (isFailedContainer(state)) return 'failed'
+
   const tone = containerTone(state)
   if (tone === 'down') return 'stopped'
   if (tone === 'warn') return 'transition'
 
   return 'unknown'
 }
-
-/**
- * 「正常停止」的退出码：<c>docker stop</c> 发的 SIGTERM（128 + 15 = 143）。
- */
-const GRACEFUL_STOP_EXIT_CODE = 143
 
 /**
  * 列表 <c>Status</c> 文本 → 退出码。
@@ -160,31 +158,9 @@ export function parseExitCodeFromStatus(status?: string | null): number | null {
   return /^-?\d+$/.test(digits) ? Number(digits) : null
 }
 
-/**
- * 容器是否「失败」（已停止，且退出码表明它不是被正常停下的）。
- *
- * 与后端 `ContainerStatus.IsFailed` **同口径**：
- * - 退出码未知（`null`）→ **不算失败**（宁可漏报，绝不谎报）；
- * - 退出码 `0` → 干净退出，不算失败；
- * - 退出码 `143`（SIGTERM，`docker stop`）→ 被要求停下，不算失败；
- * - 其余非零退出码（含 OOM 的 137）→ 算失败。
- *
- * @param state Docker 原始状态文本（如 `exited`）
- * @param exitCode 退出码；`null` 表示「不知道」
- */
-export function isFailedContainer(state?: string | null, exitCode?: number | null): boolean {
-  const normalized = String(state ?? '').toLowerCase()
-
-  // 运行类（运行中 / 已暂停 / 重启中）即便带着退出码也不是失败。
-  if (normalized === 'running' || normalized === 'paused' || normalized === 'restarting') {
-    return false
-  }
-
-  if (exitCode === null || exitCode === undefined) return false
-  if (exitCode === 0) return false
-  if (exitCode === GRACEFUL_STOP_EXIT_CODE) return false
-
-  return true
+/** Docker 标记为 dead 的容器归入「失败」。 */
+export function isFailedContainer(state?: string | null): boolean {
+  return state?.trim().toLowerCase() === 'dead'
 }
 
 /**
@@ -227,7 +203,7 @@ export function countContainerFacets(items: {
       continue
     }
 
-    if (isFailedContainer(item.state, item.exitCode)) {
+    if (isFailedContainer(item.state)) {
       failed++
     }
   }
@@ -286,6 +262,7 @@ export const CONTAINER_DISPLAY_TONE: Record<ContainerDisplayState, ContainerTone
   unhealthy: 'warn',
   running: 'ok',
   stopped: 'down',
+  failed: 'down',
   transition: 'warn',
   unknown: 'idle'
 }
@@ -296,6 +273,7 @@ export const CONTAINER_DISPLAY_LABEL_KEY: Record<ContainerDisplayState, string> 
   unhealthy: 'container.health.unhealthy',
   running: 'container.state.running',
   stopped: 'container.state.stopped',
+  failed: 'container.filter.failed',
   transition: 'container.state.transition',
   unknown: 'container.state.unknown'
 }

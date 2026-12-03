@@ -432,8 +432,8 @@ export function containerHandlers(scenario: () => MockScenario) {
         const running = runningStates.includes(item.state)
 
         if (state === 'running') return running
-        if (state === 'stopped') return !running && !isFailedContainer(item.state, item.exitCode)
-        if (state === 'failed') return isFailedContainer(item.state, item.exitCode)
+        if (state === 'stopped') return !running && !isFailedContainer(item.state)
+        if (state === 'failed') return isFailedContainer(item.state)
         if (state === 'all') return true
 
         return all || running

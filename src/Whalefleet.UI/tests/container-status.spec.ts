@@ -85,7 +85,7 @@ describe('containerDisplayState', () => {
     // 健康状态是 none，若先判健康就会误显示成「运行中」。
     expect(containerDisplayState('exited', 'none')).toBe('stopped')
     expect(containerDisplayState('exited', 'healthy')).toBe('stopped')
-    expect(containerDisplayState('dead', null)).toBe('stopped')
+    expect(containerDisplayState('dead', null)).toBe('failed')
     // 建好但从未启动：界面上读作「已停止」，而不是「未知」。
     expect(containerDisplayState('created', null)).toBe('stopped')
     expect(containerDisplayState('Created', 'none')).toBe('stopped')
@@ -262,13 +262,14 @@ describe('countContainerFacets', () => {
     { state: 'paused', exitCode: null },
     { state: 'exited', exitCode: 0 },
     { state: 'exited', exitCode: 143 },
-    { state: 'exited', exitCode: 137 }
+    { state: 'exited', exitCode: 2 },
+    { state: 'dead', exitCode: null }
   ]
 
   it('四档互斥且加起来等于全部', () => {
     const counts = countContainerFacets(items)
 
-    expect(counts).toEqual({ all: 5, running: 2, stopped: 2, failed: 1 })
+    expect(counts).toEqual({ all: 6, running: 2, stopped: 3, failed: 1 })
     expect(counts.running + counts.stopped + counts.failed).toBe(counts.all)
   })
 
