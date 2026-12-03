@@ -167,6 +167,9 @@ public sealed record ContainerDetail(
     IReadOnlyList<ContainerNetworkDetail> Networks,
     IReadOnlyList<ContainerPort> Ports)
 {
+    /// <summary>Docker image content identifier.</summary>
+    public string? ImageId { get; init; }
+
     /// <summary>当前用户在该容器上的有效权限。</summary>
     public IReadOnlyList<string> EffectivePermissions { get; init; } = [];
 }
@@ -197,7 +200,13 @@ public sealed record ContainerState(
     long? ExitCode,
     bool OomKilled,
     long RestartCount,
-    ContainerHealthStatus HealthStatus);
+    ContainerHealthStatus HealthStatus)
+{
+    /// <summary>Consecutive failed health checks.</summary>
+    public long? HealthFailingStreak { get; init; }
+    /// <summary>Completion time of the latest health check.</summary>
+    public DateTimeOffset? HealthLastCheckedAt { get; init; }
+}
 
 /// <summary>
 /// 容器启动配置（精选）。
@@ -242,7 +251,13 @@ public sealed record ContainerHostConfigDetail(
     string NetworkMode,
     bool Privileged,
     long? MemoryLimitBytes,
-    long? NanoCpus);
+    long? NanoCpus)
+{
+    /// <summary>Docker logging driver.</summary>
+    public string? LogDriver { get; init; }
+    /// <summary>Whether the root filesystem is read-only.</summary>
+    public bool? ReadOnlyRootFilesystem { get; init; }
+}
 
 /// <summary>
 /// 挂载。

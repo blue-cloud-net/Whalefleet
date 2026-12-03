@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 
 using Docker.DotNet;
 using Docker.DotNet.Models;
@@ -659,6 +660,37 @@ public sealed partial class ContainerService
             cancellationToken).ConfigureAwait(false);
 
         return MapDetail(container) with { EffectivePermissions = [.. await _authorization.GetPermissionsAsync(hostId, container.ID ?? containerId, cancellationToken).ConfigureAwait(false)] };
+    }
+
+    /// <summary>Reads and audits the original Docker inspect response.</summary>
+    public async Task<JsonElement> InspectRawAsync(
+        string hostId, InspectContainerRequest request, CancellationToken cancellationToken)
+    {
+        var id = RequireContainerId(request.ContainerId);
+        if (id.StartsWith('/')) id = id[1..];
+        if (id.Length == 0 || !Char.IsAsciiLetterOrDigit(id[0]) ||
+            id.Any(character => !Char.IsAsciiLetterOrDigit(character) && character is not ('.' or '_' or '-')))
+            throw BusinessException.Validation("容器标识无效");
+
+        id = await _authorization.EnsureAsync(hostId, id, Permission.ContainerRead, cancellationToken).ConfigureAwait(false);
+        var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
+        var json = await DockerErrorTranslator.ExecuteAsync(
+            () => RawContainerInspect.ReadAsync(client, id, cancellationToken),
+            $"容器 {id}", cancellationToken).ConfigureAwait(false);
+        await _audit.RecordAsync(new AuditLogDraft
+        {
+            Category = AuditCategory.Activity,
+            Action = AuditActions.ContainerInspect,
+            Outcome = AuditOutcome.Success,
+            HostName = hostId,
+            TargetType = AuditTargetTypes.Container,
+            TargetId = json.TryGetProperty("Id", out var identifier) && identifier.ValueKind == JsonValueKind.String
+                ? identifier.GetString() : id,
+            TargetName = json.TryGetProperty("Name", out var name) && name.ValueKind == JsonValueKind.String
+                ? name.GetString()?.TrimStart('/') : null,
+            Detail = "inspect-raw",
+        }, cancellationToken).ConfigureAwait(false);
+        return json;
     }
 
     /// <summary>
@@ -1906,7 +1938,7 @@ public sealed partial class ContainerService
         HostConfig: MapHostConfig(source.HostConfig),
         Mounts: source.Mounts is null ? [] : [.. source.Mounts.Select(MapMount)],
         Networks: MapNetworks(source.NetworkSettings?.Networks),
-        Ports: MapInspectPorts(source));
+        Ports: MapInspectPorts(source)) { ImageId = source.Image };
 
     /// <summary>
     /// 把 inspect 里的端口映射投影成对外结构，并按<b>确定性顺序</b>排列。
@@ -2002,7 +2034,12 @@ public sealed partial class ContainerService
         RestartCount: restartCount,
         // 未配健康检查时 Docker 不返回 Health 对象，统一归到 None（不是 null）——
         // 「没配」与「查不到」是两件事，混成一个值就没法在界面上分开表达
-        HealthStatus: ContainerHealth.FromInspect(source?.Health?.Status));
+        HealthStatus: ContainerHealth.FromInspect(source?.Health?.Status))
+    {
+        HealthFailingStreak = source?.Health?.FailingStreak,
+        HealthLastCheckedAt = source?.Health?.Log?.LastOrDefault() is { End: var end } && end != default
+            ? ToUtc(end) : null,
+    };
 
     /// <summary>
     /// 投影启动配置。
@@ -2037,7 +2074,11 @@ public sealed partial class ContainerService
         NetworkMode: source?.NetworkMode ?? String.Empty,
         Privileged: source?.Privileged ?? false,
         MemoryLimitBytes: source is null || source.Memory == 0 ? null : source.Memory,
-        NanoCpus: source is null || source.NanoCPUs == 0 ? null : source.NanoCPUs);
+        NanoCpus: source is null || source.NanoCPUs == 0 ? null : source.NanoCPUs)
+    {
+        LogDriver = source?.LogConfig?.Type,
+        ReadOnlyRootFilesystem = source?.ReadonlyRootfs,
+    };
 
     /// <summary>
     /// 把重启策略枚举还原成 Docker 的线上写法。
