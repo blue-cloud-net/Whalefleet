@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { inject, onScopeDispose, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { resourceBreadcrumbKey } from '@/composables/useResourceBreadcrumb'
 import { TIP_DELAY_MS } from '@/utils/tooltip'
 
 /**
@@ -17,11 +20,13 @@ import { TIP_DELAY_MS } from '@/utils/tooltip'
  * 页面主体里了。常驻一行只是把标题栏往下推，还占掉一屏里最值钱的位置。
  * 收起成悬浮提示后，标题栏矮一截，列表能多露几行。
  */
-withDefaults(
+const props = withDefaults(
   defineProps<{
     icon?: string
     title: string
     subtitle?: string
+    resourceName?: string
+    resourceImage?: string
     /** 标题悬浮提示；给了就不显示副标题 */
     titleTip?: string
     /** 副标题最大宽度，防止长文撑满整行 */
@@ -29,6 +34,22 @@ withDefaults(
   }>(),
   { narrow: false }
 )
+const breadcrumb = inject(resourceBreadcrumbKey, null)
+const path = breadcrumb ? useRoute()?.path : undefined
+
+if (breadcrumb && path) {
+  watch(() => props.resourceName, (name) => {
+    if (name) {
+      breadcrumb.value = { path, name }
+    } else if (breadcrumb.value?.path === path) {
+      breadcrumb.value = null
+    }
+  }, { immediate: true })
+
+  onScopeDispose(() => {
+    if (breadcrumb.value?.path === path) breadcrumb.value = null
+  })
+}
 </script>
 
 <template>
@@ -91,7 +112,18 @@ withDefaults(
       </div>
     </div>
 
+    <p v-if="resourceName || resourceImage" class="page-resource app-page-subtitle">
+      <span v-if="resourceName" class="font-medium">{{ resourceName }}</span>
+      <span v-if="resourceName && resourceImage" aria-hidden="true"> · </span>
+      <span v-if="resourceImage">{{ resourceImage }}</span>
+    </p>
+
     <!-- 标题区下方的次级内容（如统计条、标签页） -->
     <slot name="extra" />
   </header>
 </template>
+<style scoped>
+.page-resource {
+  overflow-wrap: anywhere;
+}
+</style>

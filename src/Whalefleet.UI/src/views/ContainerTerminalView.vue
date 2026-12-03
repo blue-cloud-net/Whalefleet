@@ -60,10 +60,6 @@ const disabledReason = computed(() =>
 )
 
 /** 页头副标题：容器名 + 镜像，用来确认「没连错容器」。 */
-const subtitle = computed(() =>
-  detail.value ? `${detail.value.name} · ${detail.value.image}` : undefined
-)
-
 async function load(): Promise<void> {
   if (!hostId.value || !containerId.value) return
 
@@ -79,6 +75,10 @@ async function load(): Promise<void> {
   }
 }
 
+function backToList(): void {
+  void router.push({ name: 'host-containers', params: { hostId: hostId.value } })
+}
+
 function backToInspect(): void {
   void router.push({
     name: 'host-container-inspect',
@@ -91,8 +91,14 @@ watch(containerId, load, { immediate: true })
 
 <template>
   <div>
-    <PageHeader icon="i-carbon-terminal" :title="t('container.terminal.title')" :subtitle="subtitle">
+    <PageHeader
+      icon="i-carbon-terminal"
+      :title="t('container.terminal.title')"
+      :resource-name="detail?.name"
+      :resource-image="detail?.image"
+    >
       <template #actions>
+        <el-button @click="backToList">{{ t('container.backToList') }}</el-button>
         <el-button @click="backToInspect">{{ t('container.detail.title') }}</el-button>
         <el-button :loading="loading" type="primary" @click="load">
           {{ t('container.action.refresh') }}

@@ -570,7 +570,8 @@ onBeforeUnmount(() => {
   <div>
     <PageHeader
       icon="i-carbon-layers"
-      :title="t('compose.detail.title', { name: composeName })"
+      :title="t('compose.detail.pageTitle')"
+      :resource-name="composeName"
       :title-tip="t('page.composes.subtitle')"
       narrow
     >

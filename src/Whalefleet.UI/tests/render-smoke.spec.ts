@@ -807,7 +807,8 @@ describe('0.5.0 实时通道组件渲染冒烟', () => {
 
     expect(templateBugs(), '渲染期告警').toEqual([])
     // 标题带项目名：裸项目名看不出「这是个编排」
-    expect(wrapper.text()).toContain('编排：shop')
+    expect(wrapper.text()).toContain('编排详情')
+    expect(wrapper.text()).toContain('shop')
     // 容器区（复用容器列表的那张表）
     expect(wrapper.text()).toContain('容器')
     expect(wrapper.text()).toContain('Webhook')

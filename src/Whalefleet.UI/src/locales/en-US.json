@@ -1928,7 +1928,7 @@
       "emptyHint": "Containers appear here once the Compose file is applied."
     },
     "detail": {
-      "title": "Compose project: {name}"
+      "pageTitle": "Compose details"
     },
     "empty": "No Compose projects yet",
     "emptyHint": "Use “Deploy Compose project” in the top right to submit a Compose file.",

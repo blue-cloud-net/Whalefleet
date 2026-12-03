@@ -39,6 +39,10 @@ const hostId = computed(() => String(route.params.hostId ?? ''))
 const imageId = computed(() => String(route.params.id ?? ''))
 
 const detail = ref<ImageDetail | null>(null)
+const imageName = computed(() => {
+  const image = detail.value
+  return image ? (isDangling(image.repoTags) ? image.id : primaryImageName(image.repoTags)) : undefined
+})
 const loading = ref(false)
 const error = ref<string | null>(null)
 
@@ -76,18 +80,17 @@ watch(imageId, load, { immediate: true })
 
 <template>
   <div v-loading="loading">
-    <PageHeader icon="i-carbon-archive" :title="t('image.detail.title')" narrow>
+    <PageHeader
+      icon="i-carbon-archive"
+      :title="t('image.detail.title')"
+      :resource-name="imageName"
+      narrow
+    >
       <template #actions>
         <el-button @click="backToList">{{ t('image.backToList') }}</el-button>
         <el-button :loading="loading" type="primary" @click="load">
           {{ t('common.refresh') }}
         </el-button>
-      </template>
-
-      <template v-if="detail" #badge>
-        <span class="ml-2 align-middle text-sm text-content-muted">
-          {{ primaryImageName(detail.repoTags) }}
-        </span>
       </template>
     </PageHeader>
 

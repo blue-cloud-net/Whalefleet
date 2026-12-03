@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { useContainerIdentity } from '@/composables/useContainerIdentity'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -32,6 +33,7 @@ const router = useRouter()
 
 const hostId = computed(() => String(route.params.hostId ?? ''))
 const containerId = computed(() => String(route.params.id ?? ''))
+const identity = useContainerIdentity(hostId, containerId)
 
 /** 首屏拉取的尾行数。 */
 const tail = ref(500)
@@ -138,9 +140,11 @@ onMounted(load)
 <template>
   <div>
     <PageHeader
+      :resource-name="identity?.name"
+      :resource-image="identity?.image"
       icon="i-carbon-cube"
       :title="t('container.logs.title')"
-      :subtitle="t('container.logs.subtitle')"
+      :title-tip="t('container.logs.subtitle')"
       narrow
     >
       <template #actions>

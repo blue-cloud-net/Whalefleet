@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useHostStore } from '@/stores/host'
-import { buildCrumbs } from '@/utils/breadcrumbs'
+import { resourceBreadcrumbKey } from '@/composables/useResourceBreadcrumb'
+import { buildCrumbs, type Crumb } from '@/utils/breadcrumbs'
 
 /**
  * 顶栏面包屑：**自动从路由 meta 派生**，各页面不需要自己维护。
@@ -16,21 +17,18 @@ const route = useRoute()
 const { t } = useI18n()
 const host = useHostStore()
 
-/**
- * 当前页的具体名称（从路由参数取）。
- *
- * ⚠️ **取的是「原值」而不是解码后的值**：vue-router 的 `route.params`
- * 已经是解码过的，再解一次会把含 `%` 的名字解坏
- * （AGENTS.md 陷阱 12：路由参数不要自己 encodeURIComponent）。
- */
-const currentLabel = computed(() => {
-  const key = route.meta?.titleParam
+const resourceBreadcrumb = inject(resourceBreadcrumbKey, null)
+const containerPages = new Set(['host-container-logs', 'host-container-terminal', 'host-container-files'])
 
-  if (typeof key !== 'string') return null
+const resourceParent = computed<Crumb | null>(() => {
+  const resource = resourceBreadcrumb?.value
+  if (!resource || resource.path !== route.path) return null
 
-  const value = route.params[key]
-
-  return typeof value === 'string' ? value : null
+  const to =
+    typeof route.name === 'string' && containerPages.has(route.name)
+      ? { name: 'host-container-inspect', params: { hostId: route.params.hostId, id: route.params.id } }
+      : undefined
+  return { key: 'resource', label: resource.name, to }
 })
 
 const crumbs = computed(() =>
@@ -38,25 +36,47 @@ const crumbs = computed(() =>
     titleKey: route.meta?.title,
     isHostScope: route.meta?.scope === 'host',
     currentHost: host.currentHost,
-    currentLabel: currentLabel.value,
+    parent: resourceParent.value,
     t: (key: string) => t(key)
   })
 )
 </script>
 
 <template>
-  <!--
-    `hidden lg:block`：与顶栏里包裹它的容器保持一致——
-    面包屑只在 `lg` 起显示（EP 的面包屑会换行，窄屏下竖着摞起来像渲染坏了）。
-    `whitespace-nowrap`：即便空间不足也宁可被裁切，也不要折行。
-  -->
-  <el-breadcrumb class="hidden lg:block whitespace-nowrap" separator="/">
+  <el-breadcrumb class="app-breadcrumb whitespace-nowrap" separator="/">
     <el-breadcrumb-item
       v-for="(crumb, index) in crumbs"
       :key="crumb.key"
+      :class="{ 'app-breadcrumb__resource': crumb.key === 'resource' }"
       :to="index < crumbs.length - 1 ? crumb.to : undefined"
     >
-      {{ crumb.label }}
+      <span :title="crumb.label">{{ crumb.label }}</span>
     </el-breadcrumb-item>
   </el-breadcrumb>
 </template>
+
+<style scoped>
+.app-breadcrumb {
+  display: flex;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.app-breadcrumb :deep(.el-breadcrumb__item) {
+  flex: 0 0 auto;
+}
+
+.app-breadcrumb :deep(.app-breadcrumb__resource) {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.app-breadcrumb__resource :deep(.el-breadcrumb__inner) {
+  display: block;
+  min-width: 0;
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+</style>

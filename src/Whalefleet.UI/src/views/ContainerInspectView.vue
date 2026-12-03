@@ -459,7 +459,8 @@ watch(
     <PageHeader
       icon="i-carbon-cube"
       :title="t('container.detail.title')"
-      :subtitle="detail ? `${detail.name} · ${detail.image}` : undefined"
+      :resource-name="detail?.name"
+      :resource-image="detail?.image"
       narrow
     >
       <template #actions>

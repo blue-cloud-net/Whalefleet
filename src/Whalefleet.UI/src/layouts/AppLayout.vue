@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, provide, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { resourceBreadcrumbKey, type ResourceBreadcrumb } from '@/composables/useResourceBreadcrumb'
 import { useTheme } from '@/composables/useTheme'
 import { useShortcuts } from '@/composables/useShortcuts'
 import { requestCreateContainer, requestPullImage } from '@/composables/useActionBus'
@@ -29,6 +30,8 @@ import HostSelector from '@/components/business/HostSelector.vue'
  * 早期版本把语言 + 主题模式 + 主题色三个控件并排挂在右侧，顶栏右半边读起来像一排图标；
  * 现在右侧只留「主机切换 + 用户头像」两件真正需要反复点的东西。
  */
+
+provide(resourceBreadcrumbKey, shallowRef<ResourceBreadcrumb | null>(null))
 
 const route = useRoute()
 const router = useRouter()

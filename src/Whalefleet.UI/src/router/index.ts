@@ -239,13 +239,10 @@ const routes: RouteRecordRaw[] = [
         path: 'hosts/:hostId/composes/:name',
         name: 'host-compose-detail',
         component: () => import('@/views/ComposeDetailView.vue'),
-        // titleParam：面包屑末项用**项目名**而不是分类名「编排」——
-        // 深链进来时用户需要知道是**哪个**项目。
         meta: {
           scope: 'host',
           showInSidebar: false,
-          title: 'nav.composes',
-          titleParam: 'name',
+          title: 'compose.detail.pageTitle',
           narrow: true
         }
       },

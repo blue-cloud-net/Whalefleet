@@ -1928,7 +1928,7 @@
       "emptyHint": "应用 Compose 文件后，容器会出现在这里。"
     },
     "detail": {
-      "title": "编排：{name}"
+      "pageTitle": "编排详情"
     },
     "empty": "还没有 Compose 项目",
     "emptyHint": "点右上角「部署 Compose 项目」提交一份 Compose 文件。",

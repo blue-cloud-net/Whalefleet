@@ -61,6 +61,21 @@ describe('面包屑 — 主机作用域', () => {
     expect(crumbs[1]?.to).toEqual({ name: 'host-dashboard', params: { hostId: 'local' } })
   })
 
+  it('日志页在主机和页名之间插入容器详情入口', () => {
+    const to = { name: 'host-container-inspect', params: { hostId: 'local', id: 'abc' } }
+    const crumbs = buildCrumbs(source({
+      titleKey: 'container.logs.title',
+      isHostScope: true,
+      currentHost: localHost,
+      parent: { key: 'container', label: 'shop-worker', to }
+    }))
+
+    expect(crumbs.map((crumb) => crumb.label)).toEqual([
+      'nav.overview', 'local', 'shop-worker', 'container.logs.title'
+    ])
+    expect(crumbs[2]?.to).toEqual(to)
+  })
+
   it('主机未知时不插入主机段（避免出现空的一级）', () => {
     const crumbs = buildCrumbs(
       source({ titleKey: 'nav.containers', isHostScope: true, currentHost: null })
@@ -106,43 +121,21 @@ describe('面包屑 — 链接可点性', () => {
   })
 })
 
-describe('面包屑 — 当前页的具体名称', () => {
-  it('给了具体名称就用它（详情页要看出是「哪个」项目）', () => {
-    const crumbs = buildCrumbs(
-      source({
-        titleKey: 'nav.composes',
-        isHostScope: true,
-        currentHost: { id: 'local', name: 'local' },
-        currentLabel: 'shop'
-      })
-    )
+describe('面包屑 — 资源子页', () => {
+  it.each([
+    ['container.terminal.title', 'shop-worker'],
+    ['image.detail.title', 'registry.example/team/api:latest'],
+    ['fileBrowser.volume.title', 'shop-data'],
+    ['compose.detail.pageTitle', 'shop']
+  ])('在 %s 保留资源名 %s 和页名', (titleKey, name) => {
+    const crumbs = buildCrumbs(source({
+      titleKey,
+      isHostScope: true,
+      currentHost: { id: 'local', name: 'local' },
+      parent: { key: 'resource', label: name }
+    }))
 
-    expect(crumbs.map((crumb) => crumb.label)).toEqual(['nav.overview', 'local', 'shop'])
-  })
-
-  it('没给具体名称时退回分类名', () => {
-    const crumbs = buildCrumbs(source({ titleKey: 'nav.composes', currentLabel: null }))
-
-    expect(crumbs.map((crumb) => crumb.label)).toEqual(['nav.overview', 'nav.composes'])
-  })
-
-  it('空串当作没给（避免面包屑出现一个空的一级）', () => {
-    const crumbs = buildCrumbs(source({ titleKey: 'nav.composes', currentLabel: '' }))
-
-    expect(crumbs.map((crumb) => crumb.label)).toEqual(['nav.overview', 'nav.composes'])
-  })
-
-  it('具体名称不改变层级数（末项仍不可点）', () => {
-    const crumbs = buildCrumbs(
-      source({
-        titleKey: 'nav.composes',
-        isHostScope: true,
-        currentHost: { id: 'local', name: 'local' },
-        currentLabel: 'shop'
-      })
-    )
-
-    expect(crumbs).toHaveLength(3)
-    expect(crumbs.map((crumb) => crumb.to !== undefined)).toEqual([true, true, false])
+    expect(crumbs.map((crumb) => crumb.label)).toEqual(['nav.overview', 'local', name, titleKey])
+    expect(crumbs.at(-1)?.to).toBeUndefined()
   })
 })

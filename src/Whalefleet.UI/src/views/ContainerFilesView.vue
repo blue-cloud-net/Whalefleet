@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { useContainerIdentity } from '@/composables/useContainerIdentity'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import FileBrowser from '@/components/business/FileBrowser.vue'
@@ -27,6 +28,7 @@ const auth = useAuthStore()
 
 const hostId = computed(() => String(route.params.hostId ?? ''))
 const containerId = computed(() => String(route.params.id ?? ''))
+const identity = useContainerIdentity(hostId, containerId)
 const allowWrite = ref(auth.hasPermission('container.write'))
 
 /** 回容器列表。 */
@@ -46,6 +48,8 @@ function backToInspect(): void {
 <template>
   <div class="app-page">
     <PageHeader
+      :resource-name="identity?.name"
+      :resource-image="identity?.image"
       icon="i-carbon-folder"
       :title="t('fileBrowser.container.title')"
       :title-tip="t('fileBrowser.container.emptyHint')"

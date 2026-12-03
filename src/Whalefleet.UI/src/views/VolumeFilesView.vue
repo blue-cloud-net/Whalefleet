@@ -39,7 +39,7 @@ function backToList(): void {
     <PageHeader
       icon="i-carbon-folder"
       :title="t('fileBrowser.volume.title')"
-      :subtitle="volumeName"
+      :resource-name="volumeName"
       :title-tip="t('fileBrowser.volume.helperHint')"
     >
       <template #actions>
