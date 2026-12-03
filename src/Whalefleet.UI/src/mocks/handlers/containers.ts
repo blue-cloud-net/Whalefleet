@@ -491,6 +491,59 @@ export function containerHandlers(scenario: () => MockScenario) {
       )
     }),
 
+    http.post('*/api/v1/hosts/:hostId/containers/inspect-raw', async ({ request }) => {
+      await delay(delayFor(scenario()))
+      const body = await readBody(request)
+      const id = String(body.containerId ?? '').trim().replace(/^\//, '')
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(id)) {
+        return HttpResponse.json(fail(ErrorCode.ValidationFailed), {
+          status: httpStatusOf(ErrorCode.ValidationFailed)
+        })
+      }
+
+      const detail = detailsFor(scenario()).find((item) => item.id.startsWith(id) || item.name === id)
+      if (!detail) {
+        return HttpResponse.json(fail(ErrorCode.DockerResourceNotFound), {
+          status: httpStatusOf(ErrorCode.DockerResourceNotFound)
+        })
+      }
+
+      const exposedPorts = Object.fromEntries(detail.ports.map((port) => [
+        `${port.privatePort}/${port.type}`, {}
+      ]))
+      if (detail.image.startsWith('mysql:')) exposedPorts['33060/tcp'] = {}
+      return new HttpResponse(JSON.stringify({
+        Id: detail.id,
+        Name: `/${detail.name}`,
+        Created: detail.created,
+        Image: detail.imageId ?? null,
+        State: {
+          Status: detail.state.status,
+          Running: detail.state.running,
+          ExitCode: detail.state.exitCode ?? 0
+        },
+        Config: {
+          Image: detail.image,
+          Env: detail.config.env,
+          Cmd: detail.config.cmd,
+          Entrypoint: detail.config.entrypoint,
+          ExposedPorts: exposedPorts,
+          Labels: detail.config.labels
+        },
+        HostConfig: { NetworkMode: detail.hostConfig.networkMode },
+        Mounts: detail.mounts.map((mount) => ({
+          Type: mount.type, Source: mount.source, Destination: mount.destination, RW: mount.readWrite
+        })),
+        NetworkSettings: {
+          Networks: Object.fromEntries(detail.networks.map((network) => [
+            network.name, { IPAddress: network.ipAddress, Gateway: network.gateway }
+          ]))
+        }
+      }, null, 2), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
+      })
+    }),
+
     http.post('*/api/v1/hosts/:hostId/containers/inspect', async ({ request }) => {
       await delay(delayFor(scenario()))
 

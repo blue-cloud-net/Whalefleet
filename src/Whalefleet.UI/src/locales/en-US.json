@@ -411,6 +411,17 @@
       "workingDir": "Working directory"
     },
     "detail": {
+      "overview": "Overview",
+      "settings": "Configuration",
+      "inspectJson": "Inspect JSON",
+      "publishedPorts": "Published ports",
+      "mountType": "Type",
+      "copyJson": "Copy JSON",
+      "inspectSensitive": "The raw data may contain passwords, tokens, and host paths.",
+      "imageId": "Image ID",
+      "healthFailingStreak": "Consecutive failures",
+      "healthLastCheckedAt": "Last health check",
+      "readOnlyRootFilesystem": "Read-only root filesystem",
       "all": "All",
       "basic": "Basics",
       "config": "Startup config",

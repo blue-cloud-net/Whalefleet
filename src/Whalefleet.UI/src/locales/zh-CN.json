@@ -411,6 +411,17 @@
       "workingDir": "工作目录"
     },
     "detail": {
+      "overview": "概览",
+      "settings": "配置",
+      "inspectJson": "Inspect JSON",
+      "publishedPorts": "端口映射",
+      "mountType": "类型",
+      "copyJson": "复制 JSON",
+      "inspectSensitive": "原始数据可能包含密码、令牌和宿主机路径。",
+      "imageId": "镜像 ID",
+      "healthFailingStreak": "连续检查失败次数",
+      "healthLastCheckedAt": "最近健康检查",
+      "readOnlyRootFilesystem": "只读根文件系统",
       "all": "全部",
       "basic": "基本信息",
       "config": "启动配置",

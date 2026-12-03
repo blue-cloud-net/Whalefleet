@@ -514,6 +514,8 @@ export interface LoginResult {
  * 未登记的状态由 `container-tone.ts` 统一落到「未知」色。
  */
 export interface ContainerState {
+  healthFailingStreak?: number | null
+  healthLastCheckedAt?: string | null
   /** 状态文本，如 `running` / `exited` / `paused` */
   status: string
   running: boolean
@@ -689,6 +691,8 @@ export interface ContainerConfigDetail {
 
 /** 容器宿主侧配置（详情页用） */
 export interface ContainerHostConfigDetail {
+  logDriver?: string | null
+  readOnlyRootFilesystem?: boolean | null
   /** Docker 线上写法：`no` / `always` / `on-failure` / `unless-stopped` */
   restartPolicy: string
   autoRemove: boolean
@@ -719,6 +723,7 @@ export interface ContainerNetworkDetail {
 
 /** 容器详情（对应后端 inspect 的精选投影） */
 export interface ContainerDetail {
+  imageId?: string | null
   effectivePermissions: string[]
   id: string
   name: string

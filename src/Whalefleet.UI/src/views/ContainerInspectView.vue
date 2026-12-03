@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import ContainerRawInspect from '@/components/business/ContainerRawInspect.vue'
 import ContainerRoleAssignments from '@/components/business/ContainerRoleAssignments.vue'
 import { useAuthStore } from '@/stores/auth'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -24,7 +25,7 @@ import { ApiRequestError } from '@/api'
 import { probeContainerImageUpdates, updateContainerImages } from '@/api/image-update'
 import { useContainerStats } from '@/composables/useContainerStats'
 import { usePreferencesStore } from '@/stores/preferences'
-import { formatBytes } from '@/utils/container-status'
+import { describePorts, formatBytes } from '@/utils/container-status'
 import { formatDateTime } from '@/utils/datetime'
 import { splitEnvEntry } from '@/utils/env'
 import { formatMemory, formatNetwork, formatPercent, memoryPercent } from '@/utils/log-format'
@@ -41,20 +42,6 @@ const MetricsChart = defineAsyncComponent(
   () => import('@/components/business/MetricsChart.vue')
 )
 
-/**
- * 容器详情页（0.0.11）。
- *
- * ## 为什么是分组卡片而不是一个 JSON 树
- * `docs/features.md` 早期写的是「Inspect 完整配置信息」，实现时改成
- * **基本信息 + 四组结构化卡片**，理由是：JSON 树要求用户自己找字段，
- * 而「这个容器占多少内存、挂在哪个卷上、有没有暴露端口」这些问题
- * 答在结构化视图里只需一眼。为此牺牲的是「一个字段不落」——
- * 未展示的字段不在后端契约里（后端已经是精选投影），所以不存在遗漏。
- *
- * ## 为什么 env 单独警示
- * 详情里的 `config.env` 常含数据库连接串、API Token。后端已在类型注释里写明这一点，
- * 前端再警示一次：这是唯一一个「展示它可能造成泄漏」的区域。
- */
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -66,6 +53,9 @@ const containerId = computed(() => String(route.params.id ?? ''))
 
 const detail = ref<ContainerDetail | null>(null)
 const loading = ref(false)
+const activeTab = ref('overview')
+const ports = computed(() => describePorts(detail.value?.ports ?? []))
+let loadSequence = 0
 const error = ref<string | null>(null)
 
 /**
@@ -180,17 +170,20 @@ const envEntries = computed(() =>
 async function load(): Promise<void> {
   if (!hostId.value || !containerId.value) return
 
+  const sequence = ++loadSequence
   loading.value = true
   error.value = null
   try {
-    detail.value = await inspectContainer(hostId.value, containerId.value)
+    const result = await inspectContainer(hostId.value, containerId.value)
+    if (sequence === loadSequence) detail.value = result
   } catch (e) {
+    if (sequence !== loadSequence) return
     error.value = e instanceof ApiRequestError ? e.message : String(e)
     detail.value = null
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
-  void loadImageUpdate()
+  if (sequence === loadSequence) void loadImageUpdate()
 }
 
 /**
@@ -231,7 +224,7 @@ async function loadImageUpdate(): Promise<void> {
   } catch {
     // 查不到不是错误：可能没有读权限，也可能守护进程暂时不可达。
     // 页面上已经有别的地方在报错，这里不再叠加一条。
-    imageUpdate.value = null
+    if (hostId.value === host && containerId.value === id) imageUpdate.value = null
   }
 }
 
@@ -439,11 +432,16 @@ function cpuQuota(nanoCpus: number | null): string {
   return `${cores >= 1 ? cores.toFixed(1) : cores.toFixed(2)} ${t('container.detail.cores')}`
 }
 
-watch(containerId, load, { immediate: true })
+watch([hostId, containerId], () => {
+  activeTab.value = 'overview'
+  detail.value = null
+  imageUpdate.value = null
+  void load()
+}, { immediate: true })
 
 // 容器变了 → 重订阅指标；开关变了 → 跟着开关建/断连接。
 watch(
-  [containerId, () => preferences.realtimeStats],
+  [hostId, containerId, () => preferences.realtimeStats],
   () => {
     void stats.stop()
     if (preferences.realtimeStats) {
@@ -624,318 +622,355 @@ watch(
     </div>
 
     <template v-else-if="detail">
-      <div class="flex flex-col gap-4">
-        <!--
-          **镜像更新**（0.15.0）。
+      <el-tabs v-model="activeTab">
+        <el-tab-pane :label="t('container.detail.overview')" name="overview">
+          <div class="flex flex-col gap-4">
+            <SectionCard :title="t('container.detail.basic')">
+              <dl class="app-facts">
+                <div v-if="detail.imageId"><dt>{{ t('container.detail.imageId') }}</dt><dd class="font-mono text-xs">{{ detail.imageId }}</dd></div>
+                <div v-if="detail.state.healthFailingStreak != null">
+                  <dt>{{ t('container.detail.healthFailingStreak') }}</dt>
+                  <dd>{{ detail.state.healthFailingStreak }}</dd>
+                </div>
+                <div v-if="detail.state.healthLastCheckedAt">
+                  <dt>{{ t('container.detail.healthLastCheckedAt') }}</dt>
+                  <dd>{{ formatDateTime(detail.state.healthLastCheckedAt) }}</dd>
+                </div>
+                <div><dt>{{ t('container.id') }}</dt><dd class="font-mono text-xs">{{ detail.id }}</dd></div>
+                <div><dt>{{ t('container.col.created') }}</dt><dd>{{ formatDateTime(detail.created) }}</dd></div>
+                <div>
+                  <dt>{{ t('container.detail.startedAt') }}</dt>
+                  <dd>{{ formatDateTime(detail.state.startedAt) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ t('container.detail.finishedAt') }}</dt>
+                  <dd>{{ formatDateTime(detail.state.finishedAt) }}</dd>
+                </div>
+                <!-- ⚠️ 运行中时后端刻意把 exitCode 抹成 null（Docker 给的 0 会被读成「已正常退出」），
+                     因此这里只在已停止时展示，不能给个 0 糊弄过去。 -->
+                <div v-if="!detail.state.running">
+                  <dt>{{ t('container.detail.exitCode') }}</dt>
+                  <dd :class="{ 'text-status-down': detail.state.exitCode !== 0 }">
+                    {{ detail.state.exitCode ?? '—' }}
+                  </dd>
+                </div>
+                <div v-if="detail.state.healthStatus">
+                  <dt>{{ t('container.detail.health') }}</dt>
+                  <dd
+                    :class="{
+                      'text-status-ok': detail.state.healthStatus === 'healthy',
+                      'text-status-down': detail.state.healthStatus === 'unhealthy'
+                    }"
+                  >
+                    {{ t(HEALTH_LABEL_KEY[detail.state.healthStatus]) }}
+                  </dd>
+                </div>
+                <!-- 重启计数：反复重启的容器靠这一行才能被看见（退出码为 0 时尤其如此） -->
+                <div v-if="detail.state.restartCount > 0">
+                  <dt>{{ t('container.detail.restartCount') }}</dt>
+                  <dd class="text-status-warn">{{ detail.state.restartCount }}</dd>
+                </div>
+                <div v-if="detail.state.oomKilled">
+                  <dt>{{ t('container.detail.oomKilled') }}</dt>
+                  <dd class="text-status-down">{{ t('container.detail.yes') }}</dd>
+                </div>
+              </dl>
+            </SectionCard>
 
-          ⚠️ **放在最前面**：这是用户来详情页最常见的理由之一，
-          埋在最后一屏等于没有。
-          ⚠️ **摘要要能横向对比**：本地与远端各占一行，
-          用户要判断的是「这两个不一样」——写成「本地 → 远端」一行反而更难比。
-        -->
-        <SectionCard :title="t('container.imageUpdate.title')">
-          <div class="flex flex-col gap-3">
-            <div class="flex items-center gap-2">
-              <ImageUpdateIndicator
-                :state="imageUpdate?.state ?? 'unchecked'"
-                :reason="imageUpdate?.reason ?? null"
-                :local-digest="imageUpdate?.localDigest ?? null"
-                :remote-digest="imageUpdate?.remoteDigest ?? null"
-                :published-at="imageUpdate?.publishedAt ?? null"
-                show-label
-              />
-              <span
-                v-if="imageUpdate?.checkedAt"
-                class="text-xs text-content-muted"
-              >{{ formatDateTime(imageUpdate.checkedAt) }}</span>
-            </div>
+            <SectionCard
+              v-if="detail.state.running"
+              :title="t('container.detail.metrics')"
+              :description="t('container.detail.metricsHint')"
+            >
+              <div v-if="sample" class="flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-4">
+                  <span class="text-sm text-content-muted">{{ t('container.detail.cpu') }}</span>
+                  <span class="font-mono text-sm">{{ formatPercent(sample.cpuPercent) }}</span>
+                </div>
 
-            <dl class="app-facts">
-              <div>
-                <dt>{{ t('container.imageUpdate.colLocalDigest') }}</dt>
-                <dd class="font-mono text-xs">{{ shortDigest(imageUpdate?.localDigest) || '—' }}</dd>
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-center justify-between gap-4">
+                    <span class="text-sm text-content-muted">{{ t('container.detail.memory') }}</span>
+                    <span class="font-mono text-sm">
+                      {{ formatMemory(sample.memoryUsage, sample.memoryLimit) }}
+                    </span>
+                  </div>
+                  <!-- ⚠️ 上限未知（守护进程没设限）时不画进度条：一条空条会被读成「没占内存」。 -->
+                  <el-progress
+                    v-if="memoryUsagePercent !== null"
+                    :percentage="memoryUsagePercent"
+                    :stroke-width="6"
+                    :show-text="false"
+                  />
+                </div>
+
+                <div class="flex items-center justify-between gap-4">
+                  <span class="text-sm text-content-muted">{{ t('container.detail.networkIo') }}</span>
+                  <span class="font-mono text-sm">
+                    {{ formatNetwork(sample.networkRxBytes, sample.networkTxBytes) }}
+                  </span>
+                </div>
+
+                <!--
+                  多指标叠加图（0.6.0）：CPU / 内存走左轴（百分比），网络速率走右轴（字节/秒）。
+                  量纲不同不能共用一个轴——否则网络曲线会把 CPU 压成一条直线。
+                -->
+                <div class="mt-2">
+                  <div class="mb-1.5 flex items-center justify-between gap-3">
+                    <span class="text-xs text-content-muted">{{ t('container.detail.metricsChart') }}</span>
+                    <el-radio-group v-model="windowSeconds" size="small">
+                      <el-radio-button :value="60">1m</el-radio-button>
+                      <el-radio-button :value="120">2m</el-radio-button>
+                      <el-radio-button :value="0">{{ t('container.detail.all') }}</el-radio-button>
+                    </el-radio-group>
+                  </div>
+
+                  <MetricsChart :samples="visibleSamples" />
+                </div>
               </div>
-              <div>
-                <dt>{{ t('container.imageUpdate.colRemoteDigest') }}</dt>
-                <dd class="font-mono text-xs">{{ shortDigest(imageUpdate?.remoteDigest) || '—' }}</dd>
+
+              <p v-else class="text-sm text-content-faint">
+                {{ stats.status.value === 'error' ? (stats.error.value ?? '—') : t('container.detail.metricsWaiting') }}
+              </p>
+            </SectionCard>
+
+            <SectionCard :title="t('container.detail.publishedPorts')">
+              <ul v-if="ports.length" class="grid gap-2 font-mono text-xs">
+                <li v-for="port in ports" :key="port.text">
+                  {{ port.text }}<span v-if="port.extraIps.length"> · {{ port.extraIps.join(', ') }}</span>
+                </li>
+              </ul>
+              <p v-else class="text-sm text-content-faint">—</p>
+            </SectionCard>
+
+            <SectionCard :title="t('container.detail.mounts')">
+              <div v-if="detail.mounts.length > 0" class="app-table-wrap">
+                <table class="app-table">
+                  <thead>
+                    <tr>
+                      <th>{{ t('container.detail.mountType') }}</th>
+                      <th>{{ t('container.detail.mountSource') }}</th>
+                      <th>{{ t('container.detail.mountTarget') }}</th>
+                      <th class="text-right">{{ t('container.detail.mountMode') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(mount, index) in detail.mounts" :key="index">
+                      <td>{{ mount.type }}</td>
+                      <td class="font-mono text-xs">{{ mount.source || '—' }}</td>
+                      <td class="font-mono text-xs">{{ mount.destination }}</td>
+                      <td class="text-right text-xs">
+                        {{ mount.readWrite ? t('container.detail.readWrite') : t('container.detail.readOnly') }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
+              <p v-else class="text-sm text-content-faint">—</p>
+            </SectionCard>
+
+            <SectionCard :title="t('container.detail.networks')">
+              <div v-if="detail.networks.length > 0" class="app-table-wrap">
+                <table class="app-table">
+                  <thead>
+                    <tr>
+                      <th>{{ t('nav.networks') }}</th>
+                      <th>{{ t('container.detail.networkIp') }}</th>
+                      <th>{{ t('container.detail.networkGateway') }}</th>
+                      <th>{{ t('container.detail.networkMac') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="network in detail.networks" :key="network.name">
+                      <td>{{ network.name }}</td>
+                      <td class="font-mono text-xs">{{ orDash(network.ipAddress) }}</td>
+                      <td class="font-mono text-xs">{{ orDash(network.gateway) }}</td>
+                      <td class="font-mono text-xs">{{ orDash(network.macAddress) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p v-else class="text-sm text-content-faint">—</p>
+            </SectionCard>
+
+            <SectionCard :title="t('container.imageUpdate.title')">
+              <div class="flex flex-col gap-3">
+                <div class="flex items-center gap-2">
+                  <ImageUpdateIndicator
+                    :state="imageUpdate?.state ?? 'unchecked'"
+                    :reason="imageUpdate?.reason ?? null"
+                    :local-digest="imageUpdate?.localDigest ?? null"
+                    :remote-digest="imageUpdate?.remoteDigest ?? null"
+                    :published-at="imageUpdate?.publishedAt ?? null"
+                    show-label
+                  />
+                  <span
+                    v-if="imageUpdate?.checkedAt"
+                    class="text-xs text-content-muted"
+                  >{{ formatDateTime(imageUpdate.checkedAt) }}</span>
+                </div>
+
+                <dl class="app-facts">
+                  <div>
+                    <dt>{{ t('container.imageUpdate.colLocalDigest') }}</dt>
+                    <dd class="font-mono text-xs">{{ shortDigest(imageUpdate?.localDigest) || '—' }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ t('container.imageUpdate.colRemoteDigest') }}</dt>
+                    <dd class="font-mono text-xs">{{ shortDigest(imageUpdate?.remoteDigest) || '—' }}</dd>
+                  </div>
+                  <!--
+                    发布时间：仓库里那个版本的构建时刻。
+                    ⚠️ **查不到就显示「—」**：它是附注，
+                    显示成「未知」会让人以为这个版本没有发布时间。
+                  -->
+                  <div>
+                    <dt>{{ t('container.imageUpdate.colPublishedAt') }}</dt>
+                    <dd class="text-xs">{{ imageUpdate?.publishedAt ? formatDateTime(imageUpdate.publishedAt) : '—' }}</dd>
+                  </div>
+                </dl>
+
+                <div class="flex items-center gap-2">
+                  <el-button :loading="checkingImageUpdate" @click="checkImageUpdate">
+                    {{ t('container.imageUpdate.check') }}
+                  </el-button>
+                  <el-button
+                    v-if="imageUpdate?.state === 'available'"
+                    type="primary"
+                    :loading="updatingImage"
+                    :disabled="!detail?.effectivePermissions.includes('container.write')"
+                    @click="updateImage"
+                  >
+                    {{ t('container.imageUpdate.updateOne') }}
+                  </el-button>
+                </div>
+              </div>
+            </SectionCard>
+          </div>
+        </el-tab-pane>
+        <el-tab-pane :label="t('container.detail.settings')" name="config" lazy>
+          <div class="flex flex-col gap-4">
+            <SectionCard :title="t('container.detail.hostConfig')">
+              <dl class="app-facts">
+                <div>
+                  <dt>{{ t('container.create.restartPolicy') }}</dt>
+                  <dd>{{ restartPolicyLabel(detail.hostConfig.restartPolicy) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ t('container.create.autoRemove') }}</dt>
+                  <dd>{{ detail.hostConfig.autoRemove ? t('container.detail.yes') : t('container.detail.no') }}</dd>
+                </div>
+                <div><dt>{{ t('container.create.network') }}</dt><dd>{{ orDash(detail.hostConfig.networkMode) }}</dd></div>
+                <div>
+                  <dt>{{ t('container.detail.memoryLimit') }}</dt>
+                  <dd>{{ formatBytes(detail.hostConfig.memoryLimitBytes, byteUnits) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ t('container.detail.nanoCpus') }}</dt>
+                  <dd>{{ cpuQuota(detail.hostConfig.nanoCpus) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ t('container.detail.privileged') }}</dt>
+                  <dd>{{ detail.hostConfig.privileged ? t('container.detail.yes') : t('container.detail.no') }}</dd>
+                </div>
+                <div v-if="detail.hostConfig.logDriver">
+                  <dt>{{ t('container.create.logDriver') }}</dt><dd>{{ detail.hostConfig.logDriver }}</dd>
+                </div>
+                <div v-if="detail.hostConfig.readOnlyRootFilesystem != null">
+                  <dt>{{ t('container.detail.readOnlyRootFilesystem') }}</dt>
+                  <dd>{{ detail.hostConfig.readOnlyRootFilesystem ? t('container.detail.yes') : t('container.detail.no') }}</dd>
+                </div>
+              </dl>
+            </SectionCard>
+
+            <SectionCard :title="t('container.detail.config')">
+              <dl class="app-facts">
+                <div>
+                  <dt>{{ t('container.create.cmd') }}</dt>
+                  <dd class="font-mono text-xs">{{ orDash(detail.config.cmd.join(' ')) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ t('container.create.entrypoint') }}</dt>
+                  <dd class="font-mono text-xs">{{ orDash(detail.config.entrypoint.join(' ')) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ t('container.create.workingDir') }}</dt>
+                  <dd class="font-mono text-xs">{{ orDash(detail.config.workingDir) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ t('container.create.hostname') }}</dt>
+                  <dd class="font-mono text-xs">{{ orDash(detail.config.hostname) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ t('container.create.user') }}</dt><dd>{{ orDash(detail.config.user) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ t('container.create.tty') }}</dt>
+                  <dd>{{ detail.config.tty ? t('container.detail.yes') : t('container.detail.no') }}</dd>
+                </div>
+              </dl>
+            </SectionCard>
+
+            <SectionCard :title="t('container.detail.env')" :description="t('container.detail.envHint')">
               <!--
-                发布时间：仓库里那个版本的构建时刻。
-                ⚠️ **查不到就显示「—」**：它是附注，
-                显示成「未知」会让人以为这个版本没有发布时间。
+                环境变量用**两列表格**而不是逐行原文：
+                `KEY=VALUE` 逐行输出时，值里的连接串会把一行拉到几百字符，
+                键与值其实是两列信息，混在一行里就没法比对（同一组键的值长短参差）。
+                ⚠️ 值列必须 `break-all`：token / 连接串里没有断行点，否则卡片会被撑破。
               -->
-              <div>
-                <dt>{{ t('container.imageUpdate.colPublishedAt') }}</dt>
-                <dd class="text-xs">{{ imageUpdate?.publishedAt ? formatDateTime(imageUpdate.publishedAt) : '—' }}</dd>
+              <div v-if="envEntries.length > 0" class="app-table-wrap">
+                <table class="app-table">
+                  <thead>
+                    <tr>
+                      <th class="w-1/3">{{ t('common.key') }}</th>
+                      <th>{{ t('common.value') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(entry, index) in envEntries" :key="`${entry.key}-${index}`">
+                      <td class="font-mono text-xs break-all">{{ entry.key }}</td>
+                      <td class="font-mono text-xs break-all">
+                        <!-- 空值是合法配置（`FOO=`），给一个浅色占位符比留空更容易辨认 -->
+                        <span v-if="entry.value">{{ entry.value }}</span>
+                        <span v-else class="text-content-faint">—</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
-            </dl>
+              <p v-else class="text-sm text-content-faint">—</p>
+            </SectionCard>
 
-            <div class="flex items-center gap-2">
-              <el-button :loading="checkingImageUpdate" @click="checkImageUpdate">
-                {{ t('container.imageUpdate.check') }}
-              </el-button>
-              <el-button
-                v-if="imageUpdate?.state === 'available'"
-                type="primary"
-                :loading="updatingImage"
-                :disabled="!detail?.effectivePermissions.includes('container.write')"
-                @click="updateImage"
-              >
-                {{ t('container.imageUpdate.updateOne') }}
-              </el-button>
-            </div>
-          </div>
-        </SectionCard>
-
-        <SectionCard :title="t('container.detail.basic')">
-          <dl class="app-facts">
-            <div><dt>{{ t('container.id') }}</dt><dd class="font-mono text-xs">{{ detail.id }}</dd></div>
-            <div><dt>{{ t('container.col.created') }}</dt><dd>{{ formatDateTime(detail.created) }}</dd></div>
-            <div>
-              <dt>{{ t('container.detail.startedAt') }}</dt>
-              <dd>{{ formatDateTime(detail.state.startedAt) }}</dd>
-            </div>
-            <div>
-              <dt>{{ t('container.detail.finishedAt') }}</dt>
-              <dd>{{ formatDateTime(detail.state.finishedAt) }}</dd>
-            </div>
-            <!-- ⚠️ 运行中时后端刻意把 exitCode 抹成 null（Docker 给的 0 会被读成「已正常退出」），
-                 因此这里只在已停止时展示，不能给个 0 糊弄过去。 -->
-            <div v-if="!detail.state.running">
-              <dt>{{ t('container.detail.exitCode') }}</dt>
-              <dd :class="{ 'text-status-down': detail.state.exitCode !== 0 }">
-                {{ detail.state.exitCode ?? '—' }}
-              </dd>
-            </div>
-            <div v-if="detail.state.healthStatus">
-              <dt>{{ t('container.detail.health') }}</dt>
-              <dd
-                :class="{
-                  'text-status-ok': detail.state.healthStatus === 'healthy',
-                  'text-status-down': detail.state.healthStatus === 'unhealthy'
-                }"
-              >
-                {{ t(HEALTH_LABEL_KEY[detail.state.healthStatus]) }}
-              </dd>
-            </div>
-            <!-- 重启计数：反复重启的容器靠这一行才能被看见（退出码为 0 时尤其如此） -->
-            <div v-if="detail.state.restartCount > 0">
-              <dt>{{ t('container.detail.restartCount') }}</dt>
-              <dd class="text-status-warn">{{ detail.state.restartCount }}</dd>
-            </div>
-            <div v-if="detail.state.oomKilled">
-              <dt>{{ t('container.detail.oomKilled') }}</dt>
-              <dd class="text-status-down">{{ t('container.detail.yes') }}</dd>
-            </div>
-          </dl>
-        </SectionCard>
-
-        <SectionCard
-          v-if="detail.state.running"
-          :title="t('container.detail.metrics')"
-          :description="t('container.detail.metricsHint')"
-        >
-          <div v-if="sample" class="flex flex-col gap-3">
-            <div class="flex items-center justify-between gap-4">
-              <span class="text-sm text-content-muted">{{ t('container.detail.cpu') }}</span>
-              <span class="font-mono text-sm">{{ formatPercent(sample.cpuPercent) }}</span>
-            </div>
-
-            <div class="flex flex-col gap-1">
-              <div class="flex items-center justify-between gap-4">
-                <span class="text-sm text-content-muted">{{ t('container.detail.memory') }}</span>
-                <span class="font-mono text-sm">
-                  {{ formatMemory(sample.memoryUsage, sample.memoryLimit) }}
-                </span>
+            <SectionCard v-if="Object.keys(detail.config.labels).length > 0" :title="t('container.detail.labels')">
+              <!-- 标签的键是动态的（`com.docker.compose.*` 之类），同样走两列表 -->
+              <div class="app-table-wrap">
+                <table class="app-table">
+                  <thead>
+                    <tr>
+                      <th class="w-1/3">{{ t('common.key') }}</th>
+                      <th>{{ t('common.value') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(value, key) in detail.config.labels" :key="key">
+                      <td class="font-mono text-xs break-all">{{ key }}</td>
+                      <td class="font-mono text-xs break-all">{{ value }}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
-              <!-- ⚠️ 上限未知（守护进程没设限）时不画进度条：一条空条会被读成「没占内存」。 -->
-              <el-progress
-                v-if="memoryUsagePercent !== null"
-                :percentage="memoryUsagePercent"
-                :stroke-width="6"
-                :show-text="false"
-              />
-            </div>
-
-            <div class="flex items-center justify-between gap-4">
-              <span class="text-sm text-content-muted">{{ t('container.detail.networkIo') }}</span>
-              <span class="font-mono text-sm">
-                {{ formatNetwork(sample.networkRxBytes, sample.networkTxBytes) }}
-              </span>
-            </div>
-
-            <!--
-              多指标叠加图（0.6.0）：CPU / 内存走左轴（百分比），网络速率走右轴（字节/秒）。
-              量纲不同不能共用一个轴——否则网络曲线会把 CPU 压成一条直线。
-            -->
-            <div class="mt-2">
-              <div class="mb-1.5 flex items-center justify-between gap-3">
-                <span class="text-xs text-content-muted">{{ t('container.detail.metricsChart') }}</span>
-                <el-radio-group v-model="windowSeconds" size="small">
-                  <el-radio-button :value="60">1m</el-radio-button>
-                  <el-radio-button :value="120">2m</el-radio-button>
-                  <el-radio-button :value="0">{{ t('container.detail.all') }}</el-radio-button>
-                </el-radio-group>
-              </div>
-
-              <MetricsChart :samples="visibleSamples" />
-            </div>
+            </SectionCard>
           </div>
-
-          <p v-else class="text-sm text-content-faint">
-            {{ stats.status.value === 'error' ? (stats.error.value ?? '—') : t('container.detail.metricsWaiting') }}
-          </p>
-        </SectionCard>
-
-        <SectionCard :title="t('container.detail.hostConfig')">
-          <dl class="app-facts">
-            <div>
-              <dt>{{ t('container.create.restartPolicy') }}</dt>
-              <dd>{{ restartPolicyLabel(detail.hostConfig.restartPolicy) }}</dd>
-            </div>
-            <div>
-              <dt>{{ t('container.create.autoRemove') }}</dt>
-              <dd>{{ detail.hostConfig.autoRemove ? t('container.detail.yes') : t('container.detail.no') }}</dd>
-            </div>
-            <div><dt>{{ t('container.create.network') }}</dt><dd>{{ orDash(detail.hostConfig.networkMode) }}</dd></div>
-            <div>
-              <dt>{{ t('container.detail.memoryLimit') }}</dt>
-              <dd>{{ formatBytes(detail.hostConfig.memoryLimitBytes, byteUnits) }}</dd>
-            </div>
-            <div>
-              <dt>{{ t('container.detail.nanoCpus') }}</dt>
-              <dd>{{ cpuQuota(detail.hostConfig.nanoCpus) }}</dd>
-            </div>
-            <div>
-              <dt>{{ t('container.detail.privileged') }}</dt>
-              <dd>{{ detail.hostConfig.privileged ? t('container.detail.yes') : t('container.detail.no') }}</dd>
-            </div>
-          </dl>
-        </SectionCard>
-
-        <SectionCard :title="t('container.detail.config')">
-          <dl class="app-facts">
-            <div>
-              <dt>{{ t('container.create.cmd') }}</dt>
-              <dd class="font-mono text-xs">{{ orDash(detail.config.cmd.join(' ')) }}</dd>
-            </div>
-            <div>
-              <dt>{{ t('container.create.entrypoint') }}</dt>
-              <dd class="font-mono text-xs">{{ orDash(detail.config.entrypoint.join(' ')) }}</dd>
-            </div>
-            <div>
-              <dt>{{ t('container.create.workingDir') }}</dt>
-              <dd class="font-mono text-xs">{{ orDash(detail.config.workingDir) }}</dd>
-            </div>
-            <div>
-              <dt>{{ t('container.create.hostname') }}</dt>
-              <dd class="font-mono text-xs">{{ orDash(detail.config.hostname) }}</dd>
-            </div>
-            <div>
-              <dt>{{ t('container.create.tty') }}</dt>
-              <dd>{{ detail.config.tty ? t('container.detail.yes') : t('container.detail.no') }}</dd>
-            </div>
-          </dl>
-        </SectionCard>
-
-        <SectionCard :title="t('container.detail.mounts')">
-          <div v-if="detail.mounts.length > 0" class="app-table-wrap">
-            <table class="app-table">
-              <thead>
-                <tr>
-                  <th>{{ t('container.detail.mountSource') }}</th>
-                  <th>{{ t('container.detail.mountTarget') }}</th>
-                  <th class="text-right">{{ t('container.detail.mountMode') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(mount, index) in detail.mounts" :key="index">
-                  <td class="font-mono text-xs">{{ mount.source || '—' }}</td>
-                  <td class="font-mono text-xs">{{ mount.destination }}</td>
-                  <td class="text-right text-xs">
-                    {{ mount.readWrite ? t('container.detail.readWrite') : t('container.detail.readOnly') }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p v-else class="text-sm text-content-faint">—</p>
-        </SectionCard>
-
-        <SectionCard :title="t('container.detail.networks')">
-          <div v-if="detail.networks.length > 0" class="app-table-wrap">
-            <table class="app-table">
-              <thead>
-                <tr>
-                  <th>{{ t('nav.networks') }}</th>
-                  <th>{{ t('container.detail.networkIp') }}</th>
-                  <th>{{ t('container.detail.networkGateway') }}</th>
-                  <th>{{ t('container.detail.networkMac') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="network in detail.networks" :key="network.name">
-                  <td>{{ network.name }}</td>
-                  <td class="font-mono text-xs">{{ orDash(network.ipAddress) }}</td>
-                  <td class="font-mono text-xs">{{ orDash(network.gateway) }}</td>
-                  <td class="font-mono text-xs">{{ orDash(network.macAddress) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p v-else class="text-sm text-content-faint">—</p>
-        </SectionCard>
-
-        <SectionCard :title="t('container.detail.env')" :description="t('container.detail.envHint')">
-          <!--
-            环境变量用**两列表格**而不是逐行原文：
-            `KEY=VALUE` 逐行输出时，值里的连接串会把一行拉到几百字符，
-            键与值其实是两列信息，混在一行里就没法比对（同一组键的值长短参差）。
-            ⚠️ 值列必须 `break-all`：token / 连接串里没有断行点，否则卡片会被撑破。
-          -->
-          <div v-if="envEntries.length > 0" class="app-table-wrap">
-            <table class="app-table">
-              <thead>
-                <tr>
-                  <th class="w-1/3">{{ t('common.key') }}</th>
-                  <th>{{ t('common.value') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(entry, index) in envEntries" :key="`${entry.key}-${index}`">
-                  <td class="font-mono text-xs break-all">{{ entry.key }}</td>
-                  <td class="font-mono text-xs break-all">
-                    <!-- 空值是合法配置（`FOO=`），给一个浅色占位符比留空更容易辨认 -->
-                    <span v-if="entry.value">{{ entry.value }}</span>
-                    <span v-else class="text-content-faint">—</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p v-else class="text-sm text-content-faint">—</p>
-        </SectionCard>
-
-        <SectionCard v-if="Object.keys(detail.config.labels).length > 0" :title="t('container.detail.labels')">
-          <!-- 标签的键是动态的（`com.docker.compose.*` 之类），同样走两列表 -->
-          <div class="app-table-wrap">
-            <table class="app-table">
-              <thead>
-                <tr>
-                  <th class="w-1/3">{{ t('common.key') }}</th>
-                  <th>{{ t('common.value') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(value, key) in detail.config.labels" :key="key">
-                  <td class="font-mono text-xs break-all">{{ key }}</td>
-                  <td class="font-mono text-xs break-all">{{ value }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </SectionCard>
-      </div>
+        </el-tab-pane>
+        <el-tab-pane :label="t('container.detail.inspectJson')" name="raw">
+          <ContainerRawInspect
+            v-if="activeTab === 'raw'"
+            :key="JSON.stringify([hostId, detail.id])"
+            :host-id="hostId"
+            :container-id="detail.id"
+          />
+        </el-tab-pane>
+      </el-tabs>
     </template>
 
     <!--

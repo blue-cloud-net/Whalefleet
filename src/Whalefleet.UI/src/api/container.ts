@@ -120,6 +120,25 @@ export function inspectContainer(hostId: string, imageId: string): Promise<Conta
   })
 }
 
+/** Keeps the original numeric tokens intact for display and copying. */
+export function inspectContainerRaw(hostId: string, containerId: string, signal: AbortSignal): Promise<string> {
+  return request<string>({
+    url: `${base(hostId)}/inspect-raw`,
+    method: 'post',
+    data: { containerId },
+    signal,
+    responseType: 'text',
+    transformResponse: [(body: string, _headers, status) => {
+      if (status === 200) return body
+      try {
+        return JSON.parse(body)
+      } catch {
+        return body
+      }
+    }]
+  })
+}
+
 /**
  * 批量查询容器健康状态与退出原因（0.6.0 列表健康列的数据源）。
  *
