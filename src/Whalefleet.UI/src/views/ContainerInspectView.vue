@@ -606,6 +606,7 @@ watch(
           :reason="imageUpdate.reason"
           :local-digest="imageUpdate.localDigest"
           :remote-digest="imageUpdate.remoteDigest"
+          :published-at="imageUpdate.publishedAt"
         />
       </template>
     </PageHeader>
@@ -639,6 +640,7 @@ watch(
                 :reason="imageUpdate?.reason ?? null"
                 :local-digest="imageUpdate?.localDigest ?? null"
                 :remote-digest="imageUpdate?.remoteDigest ?? null"
+                :published-at="imageUpdate?.publishedAt ?? null"
                 show-label
               />
               <span
@@ -655,6 +657,15 @@ watch(
               <div>
                 <dt>{{ t('container.imageUpdate.colRemoteDigest') }}</dt>
                 <dd class="font-mono text-xs">{{ shortDigest(imageUpdate?.remoteDigest) || '—' }}</dd>
+              </div>
+              <!--
+                发布时间：仓库里那个版本的构建时刻。
+                ⚠️ **查不到就显示「—」**：它是附注，
+                显示成「未知」会让人以为这个版本没有发布时间。
+              -->
+              <div>
+                <dt>{{ t('container.imageUpdate.colPublishedAt') }}</dt>
+                <dd class="text-xs">{{ imageUpdate?.publishedAt ? formatDateTime(imageUpdate.publishedAt) : '—' }}</dd>
               </div>
             </dl>
 

@@ -23,6 +23,11 @@ function parse(iso: string | undefined | null): Date | null {
   return Number.isNaN(d.getTime()) ? null : d
 }
 
+/** 两位补零。 */
+function pad2(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
 /**
  * 把毫秒时长格式化为「3 天 4 小时」这类紧凑时长。
  *
@@ -86,9 +91,37 @@ export function formatDateTime(iso: string | undefined | null): string {
   const d = parse(iso)
   if (!d) return EMPTY
 
-  const pad = (n: number) => String(n).padStart(2, '0')
   return (
-    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
-    `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+    `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ` +
+    `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
   )
+}
+
+/**
+ * 格式化日期部分（按浏览器本地时区）。
+ *
+ * 例：`2026-10-10`。入参缺失 / 非法时返回 `EMPTY`。
+ *
+ * ## 为什么要单独拆一个
+ * 窄列里放不下「2026-10-10 14:32:05」——它要么被截断、要么换行。
+ * 把日期与时间分成两行（各占一行）比整行截断更耐看，
+ * 这也是镜像更新中心那张表里摘要列分两行的同一个理由。
+ */
+export function formatDate(iso: string | undefined | null): string {
+  const d = parse(iso)
+  if (!d) return EMPTY
+
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+}
+
+/**
+ * 格式化时间部分（按浏览器本地时区）。
+ *
+ * 例：`14:32:05`。入参缺失 / 非法时返回 `EMPTY`。
+ */
+export function formatTime(iso: string | undefined | null): string {
+  const d = parse(iso)
+  if (!d) return EMPTY
+
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
 }

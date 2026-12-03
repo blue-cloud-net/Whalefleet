@@ -150,11 +150,17 @@ public sealed record ProbeContainerImageUpdatesRequest(IReadOnlyList<string>? Co
 /// 无法判定 / 失败的具体原因，取值见 <see cref="ContainerImageUpdateReason"/> 的文本形态。
 /// </param>
 /// <param name="CheckedAt">本次检查的完成时刻（UTC）。</param>
+/// <param name="PublishedAt">
+/// 仓库里这个标签当前指向的版本的发布时间（UTC）；查不到时为空。
+/// </param>
 /// <remarks>
 /// <para><b>为什么不把原因并进状态</b>：「查不到」有五种完全不同的原因，
 /// 处置方式也各不相同（改引用 / 配凭据 / 换网络 / 重试 / 看日志）。
 /// 只有一个状态字段的话，界面只能统一显示「检查失败」，用户既不知道发生了什么，
 /// 也不知道该做什么，于是这一列很快就没人看了。</para>
+/// <para><b>发布时间是附注，不是结论</b>：它回答的是「仓库里那个版本是什么时候发布的」，
+/// 而<b>拿不到它不影响「有没有更新」的判定</b>——因此这一项允许为空，
+/// 空的时候界面不显示这一行，而不是显示成「未知」。</para>
 /// </remarks>
 public sealed record ContainerImageUpdateResult(
     string ContainerId,
@@ -164,7 +170,8 @@ public sealed record ContainerImageUpdateResult(
     string? RemoteDigest = null,
     string? Reason = null,
     DateTime? CheckedAt = null,
-    string? ContainerName = null);
+    string? ContainerName = null,
+    DateTime? PublishedAt = null);
 
 /// <summary>
 /// 要「拉取最新镜像并重建」的容器 ID，每批最多 100 个。

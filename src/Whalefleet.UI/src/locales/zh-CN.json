@@ -205,6 +205,8 @@
       "colDigest": "摘要",
       "colLocalDigest": "本地摘要",
       "colRemoteDigest": "远端摘要",
+      "publishedAt": "发布时间：{time}",
+      "colPublishedAt": "发布时间",
       "empty": "还没有检查过镜像更新",
       "checkedCount": "已检查 {count} 个容器",
       "availableCount": "{count} 个容器有更新",

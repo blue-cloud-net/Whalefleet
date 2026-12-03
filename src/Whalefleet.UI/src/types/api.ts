@@ -2356,6 +2356,13 @@ export interface ContainerImageUpdateResult {
   checkedAt: string | null
   /** 容器名（后端已去掉 Docker 内部的前导斜杠）。 */
   containerName: string | null
+  /**
+   * 仓库里这个标签当前指向的版本的发布时间（UTC）；查不到时为空。
+   *
+   * ⚠️ 它是**附注**，不是结论：拿不到不影响「有没有更新」的判定，
+   * 因此为空时界面不显示这一行，而不是显示成「未知」。
+   */
+  publishedAt: string | null
 }
 
 /** 单个容器的「拉取并重建」结果。 */

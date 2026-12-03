@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY, formatDateTime, formatDuration, formatDurationFrom } from '../src/utils/datetime'
+import {
+  EMPTY,
+  formatDate,
+  formatDateTime,
+  formatDuration,
+  formatDurationFrom,
+  formatTime
+} from '../src/utils/datetime'
 
 const UNITS = { day: '天', hour: '小时', minute: '分', second: '秒' }
 
@@ -55,5 +62,25 @@ describe('formatDateTime', () => {
   it('合法时间戳输出 YYYY-MM-DD HH:mm:ss', () => {
     const d = new Date(2026, 0, 2, 3, 4, 5)
     expect(formatDateTime(d.toISOString())).toBe('2026-01-02 03:04:05')
+  })
+})
+
+describe('formatDate / formatTime', () => {
+  it('拆开输出日期与时间', () => {
+    const d = new Date(2026, 0, 2, 3, 4, 5)
+    expect(formatDate(d.toISOString())).toBe('2026-01-02')
+    expect(formatTime(d.toISOString())).toBe('03:04:05')
+  })
+
+  it('缺失 / 非法时间戳返回占位符', () => {
+    expect(formatDate(undefined)).toBe(EMPTY)
+    expect(formatDate('not-a-date')).toBe(EMPTY)
+    expect(formatTime(undefined)).toBe(EMPTY)
+    expect(formatTime('not-a-date')).toBe(EMPTY)
+  })
+
+  it('与 formatDateTime 的输出对得上', () => {
+    const d = new Date(2026, 11, 31, 23, 59, 59)
+    expect(formatDateTime(d.toISOString())).toBe(`${formatDate(d.toISOString())} ${formatTime(d.toISOString())}`)
   })
 })

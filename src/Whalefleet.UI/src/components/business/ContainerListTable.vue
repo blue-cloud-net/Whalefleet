@@ -753,6 +753,7 @@ function formatRate(bytesPerSecond: number | null): string {
             :reason="imageUpdateResults[row.id]?.reason ?? null"
             :local-digest="imageUpdateResults[row.id]?.localDigest ?? null"
             :remote-digest="imageUpdateResults[row.id]?.remoteDigest ?? null"
+            :published-at="imageUpdateResults[row.id]?.publishedAt ?? null"
           />
           <!-- 镜像名同样始终给提示：长镜像名（带仓库地址 + 标签 + 摘要）会被截断 -->
           <el-tooltip :content="row.image" placement="top-start" :show-after="TIP_DELAY_MS">

@@ -84,6 +84,29 @@ function digestFor(seed: string, kind: string): string {
 }
 
 /**
+ * 造一个稳定的发布时间（同一个容器永远是同一个时刻）。
+ *
+ * ⚠️ **必须是稳定的**：界面上这一行与摘要一样是拿来**对比**的，
+ * 每次刷新都变的时间会让用户以为镜像在反复重发。
+ *
+ * @param seed 种子（一般是容器 ID）。
+ * @returns ISO 8601 字符串。
+ */
+function publishedAtFor(seed: string): string {
+  const text = `published:${seed}`
+  let hash = 0
+  for (let index = 0; index < text.length; index += 1) {
+    hash = (hash * 31 + text.charCodeAt(index)) >>> 0
+  }
+
+  // 2024-01-01 往后推 0–500 天，外加当天的秒数。
+  const base = Date.UTC(2024, 0, 1)
+  const offset = (hash % 500) * 86400000 + (hash % 86400) * 1000
+
+  return new Date(base + offset).toISOString()
+}
+
+/**
  * 造一条检查结论（0.15.0）。
  *
  * ## 五档都要能被 mock 出来
@@ -105,6 +128,8 @@ function buildProbeResult(
   const image = container?.image ?? 'nginx:alpine'
   const localDigest = digestFor(containerId, 'local')
   const remoteDigest = digestFor(containerId, 'remote')
+  // 发布时间：与摘要一样按容器稳定。
+  const publishedAt = publishedAtFor(containerId)
 
   if (scenario === 'error') {
     return {
@@ -115,7 +140,8 @@ function buildProbeResult(
       remoteDigest: null,
       reason: 'probe-failed',
       checkedAt,
-      containerName: container?.name ?? null
+      containerName: container?.name ?? null,
+      publishedAt: null
     }
   }
 
@@ -129,7 +155,8 @@ function buildProbeResult(
       remoteDigest: null,
       reason: 'digest-pinned',
       checkedAt,
-      containerName: container?.name ?? null
+      containerName: container?.name ?? null,
+      publishedAt: null
     }
   }
 
@@ -143,7 +170,8 @@ function buildProbeResult(
       remoteDigest: null,
       reason: 'registry-unauthorized',
       checkedAt,
-      containerName: container?.name ?? null
+      containerName: container?.name ?? null,
+      publishedAt: null
     }
   }
 
@@ -157,7 +185,8 @@ function buildProbeResult(
       remoteDigest,
       reason: 'none',
       checkedAt,
-      containerName: container?.name ?? null
+      containerName: container?.name ?? null,
+      publishedAt
     }
   }
 
@@ -169,7 +198,8 @@ function buildProbeResult(
     remoteDigest,
     reason: 'none',
     checkedAt,
-    containerName: container?.name ?? null
+    containerName: container?.name ?? null,
+    publishedAt
   }
 }
 

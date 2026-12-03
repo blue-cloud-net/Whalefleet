@@ -23,6 +23,7 @@ import { useI18n } from 'vue-i18n'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import { TIP_DELAY_MS } from '@/utils/tooltip'
 import { describeImageUpdateState, imageUpdateReasonKey, shortDigest } from '@/utils/image-update'
+import { formatDateTime } from '@/utils/datetime'
 import type { ContainerImageUpdateReason, ContainerImageUpdateState } from '@/types/api'
 
 const props = withDefaults(
@@ -35,6 +36,8 @@ const props = withDefaults(
     localDigest?: string | null
     /** 仓库里的远端摘要。 */
     remoteDigest?: string | null
+    /** 仓库里这个标签当前指向的版本的发布时间（UTC 字符串）。 */
+    publishedAt?: string | null
     /** 带文字（抽屉表格与详情页用）；不只出一个图标。 */
     showLabel?: boolean
   }>(),
@@ -43,6 +46,7 @@ const props = withDefaults(
     reason: null,
     localDigest: null,
     remoteDigest: null,
+    publishedAt: null,
     showLabel: false
   }
 )
@@ -83,6 +87,19 @@ const digestLine = computed(() => {
 })
 
 const hasDigest = computed(() => Boolean(props.localDigest || props.remoteDigest))
+
+/**
+ * 发布时间。
+ *
+ * ⚠️ **空值就不显示这一行**：发布时间是附注，
+ * 查不到时显示「发布时间：—」反而像是在说「它没有发布时间」。
+ */
+const publishedLine = computed(() => {
+  if (!props.publishedAt) return ''
+  const time = formatDateTime(props.publishedAt)
+  if (!time) return ''
+  return t('container.imageUpdate.publishedAt', { time })
+})
 </script>
 
 <template>
@@ -91,6 +108,7 @@ const hasDigest = computed(() => Boolean(props.localDigest || props.remoteDigest
       <div class="max-w-72 space-y-1">
         <div class="font-medium">{{ label }}</div>
         <div>{{ hint }}</div>
+        <div v-if="publishedLine" class="text-xs opacity-80">{{ publishedLine }}</div>
         <div v-if="hasDigest" class="font-mono text-xs opacity-80">{{ digestLine }}</div>
       </div>
     </template>

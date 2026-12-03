@@ -15,6 +15,7 @@ namespace Whalefleet.IntegrationTests.Infrastructure;
 internal sealed class FakeRegistryManifestProbe : IRegistryManifestProbe
 {
     private readonly Dictionary<string, RegistryProbeResult> _results = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, RegistryPublishedAtResult> _publishedAt = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// 记录每次探测的「仓库:标签」，供断言调用次数与参数。
@@ -30,6 +31,24 @@ internal sealed class FakeRegistryManifestProbe : IRegistryManifestProbe
     public FakeRegistryManifestProbe WithDigest(string repository, string digest)
     {
         _results[repository] = new RegistryProbeResult(RegistryProbeStatus.Digest, digest);
+
+        return this;
+    }
+
+    /// <summary>
+    /// 让某个仓库返回固定摘要与发布时间。
+    /// </summary>
+    /// <param name="repository">仓库名。</param>
+    /// <param name="digest">摘要。</param>
+    /// <param name="publishedAt">发布时间。</param>
+    /// <returns>当前实例，便于链式调用。</returns>
+    public FakeRegistryManifestProbe WithDigest(
+        string repository,
+        string digest,
+        DateTimeOffset publishedAt)
+    {
+        _results[repository] = new RegistryProbeResult(RegistryProbeStatus.Digest, digest);
+        _publishedAt[repository] = new RegistryPublishedAtResult(publishedAt);
 
         return this;
     }
@@ -57,9 +76,9 @@ internal sealed class FakeRegistryManifestProbe : IRegistryManifestProbe
         string tag,
         CancellationToken cancellationToken = default)
     {
-        lock (Calls)
+        lock (this.Calls)
         {
-            Calls.Add($"{repository}:{tag}");
+            this.Calls.Add($"{repository}:{tag}");
         }
 
         return Task.FromResult(
@@ -68,5 +87,24 @@ internal sealed class FakeRegistryManifestProbe : IRegistryManifestProbe
                 : new RegistryProbeResult(
                     RegistryProbeStatus.NotFound,
                     Message: "仓库里没有这个镜像或标签"));
+    }
+
+    /// <inheritdoc />
+    public Task<RegistryPublishedAtResult> ProbePublishedAtAsync(
+        string repository,
+        string tag,
+        string? os = null,
+        string? architecture = null,
+        CancellationToken cancellationToken = default)
+    {
+        lock (this.Calls)
+        {
+            this.Calls.Add($"published-at:{repository}:{tag}");
+        }
+
+        return Task.FromResult(
+            _publishedAt.TryGetValue(repository, out var result)
+                ? result
+                : new RegistryPublishedAtResult(Message: "仓库里没有这个镜像或标签"));
     }
 }

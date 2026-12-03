@@ -182,6 +182,68 @@ public class ImageUpdatePolicyEndpointsTests : IAsyncLifetime
         }
     }
 
+    [DockerImageFact]
+    public async Task 容器镜像检测_可更新时带上远端发布时间()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync();
+        var reference = DockerAvailability.ImageReference!;
+        var (repository, _) = Whalefleet.Application.Images.ImageReference.Split(reference);
+        var publishedAt = new DateTimeOffset(2026, 10, 12, 8, 12, 33, TimeSpan.Zero);
+        // 远端标签已经指向别的摘要了 ⇒ 可更新；同时给出这个新版的发布时间。
+        _probe.WithDigest(repository, _digestB, publishedAt);
+
+        var endpoint = $"/api/v1/hosts/{_localHost}/containers";
+        using var created = await client.PostAsJsonAsync(
+            $"{endpoint}/create", new { image = reference, name = $"update-published-{Guid.NewGuid():N}" });
+        created.StatusCode.Should().Be(HttpStatusCode.OK);
+        var containerId = (await ReadDataAsync(created)).GetProperty("containerId").GetString();
+        try
+        {
+            var reported = (await PostAsync(client, "probe-containers", new { containerIds = new[] { containerId } }))
+                .EnumerateArray().Should().ContainSingle().Which;
+
+            reported.GetProperty("state").GetString().Should().Be("available");
+            // 时间要真的回来——它就是「这个新版有多新」的答案。
+            var returned = reported.GetProperty("publishedAt").GetDateTimeOffset();
+            returned.Should().BeCloseTo(publishedAt, TimeSpan.FromSeconds(1));
+        }
+        finally
+        {
+            using var removed = await client.PostAsJsonAsync($"{endpoint}/remove", new { containerId, force = true });
+            removed.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+    }
+
+    [DockerImageFact]
+    public async Task 容器镜像检测_查不到发布时间时是空而不是报错()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync();
+        var reference = DockerAvailability.ImageReference!;
+        var (repository, _) = Whalefleet.Application.Images.ImageReference.Split(reference);
+        // 只给摘要，不给发布时间——模拟仓库不给这个信息。
+        _probe.WithDigest(repository, _digestB);
+
+        var endpoint = $"/api/v1/hosts/{_localHost}/containers";
+        using var created = await client.PostAsJsonAsync(
+            $"{endpoint}/create", new { image = reference, name = $"update-nopublished-{Guid.NewGuid():N}" });
+        created.StatusCode.Should().Be(HttpStatusCode.OK);
+        var containerId = (await ReadDataAsync(created)).GetProperty("containerId").GetString();
+        try
+        {
+            var reported = (await PostAsync(client, "probe-containers", new { containerIds = new[] { containerId } }))
+                .EnumerateArray().Should().ContainSingle().Which;
+
+            reported.GetProperty("state").GetString().Should().Be("available");
+            // ⚠️ **不能因为拿不到时间就改结论**：有新版仍然是有新版。
+            reported.GetProperty("publishedAt").ValueKind.Should().Be(JsonValueKind.Null);
+        }
+        finally
+        {
+            using var removed = await client.PostAsJsonAsync($"{endpoint}/remove", new { containerId, force = true });
+            removed.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+    }
+
     [Fact]
     public async Task 容器镜像检测_拒绝空批次()
     {

@@ -205,6 +205,8 @@
       "colDigest": "Digests",
       "colLocalDigest": "Local digest",
       "colRemoteDigest": "Remote digest",
+      "publishedAt": "Published at: {time}",
+      "colPublishedAt": "Published at",
       "empty": "Image updates have not been checked yet",
       "checkedCount": "Checked {count} containers",
       "availableCount": "{count} containers have updates",

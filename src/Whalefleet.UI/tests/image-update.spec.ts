@@ -5,6 +5,7 @@ import { renderToString } from '@vue/server-renderer'
 import ElementPlus from 'element-plus'
 import { i18n } from '../src/locales'
 import ImageUpdateIndicator from '../src/components/business/ImageUpdateIndicator.vue'
+import ImageUpdateDrawer from '../src/components/business/ImageUpdateDrawer.vue'
 import {
   describeImageUpdateState,
   imageUpdateReasonKey,
@@ -12,6 +13,7 @@ import {
   summarizeImageUpdates
 } from '../src/utils/image-update'
 import type { ContainerImageUpdateResult, ContainerImageUpdateState } from '../src/types/api'
+import { formatDate, formatDateTime, formatTime } from '../src/utils/datetime'
 
 /**
  * 镜像更新标记（0.15.0）。
@@ -39,6 +41,7 @@ function result(
     reason: null,
     checkedAt: '2026-10-12T08:12:33Z',
     containerName: 'shop-api-1',
+    publishedAt: null,
     ...overrides
   }
 }
@@ -196,5 +199,98 @@ describe('镜像更新标记', () => {
     expect(wrapper.text()).toContain(i18n.global.t('container.imageUpdate.current'))
 
     wrapper.unmount()
+  })
+
+  it('悬浮说明里带发布时间', async () => {
+    const publishedAt = '2026-10-12T08:12:33Z'
+    const wrapper = mount(ImageUpdateIndicator, {
+      props: { state: 'available', publishedAt },
+      global: { plugins: [ElementPlus, i18n] }
+    })
+
+    const text = await tooltipText(wrapper)
+
+    expect(text).toContain(i18n.global.t('container.imageUpdate.publishedAt', {
+      time: formatDateTime(publishedAt)
+    }))
+    expect(warnings).toEqual([])
+
+    wrapper.unmount()
+  })
+
+  it('没有发布时间时就不显示那一行', async () => {
+    const wrapper = mount(ImageUpdateIndicator, {
+      props: { state: 'available', publishedAt: null },
+      global: { plugins: [ElementPlus, i18n] }
+    })
+
+    const text = await tooltipText(wrapper)
+
+    // ⚠️ 不能显示成「发布时间：—」：那像是在说这个版本没有发布时间。
+    expect(text).not.toContain(i18n.global.t('container.imageUpdate.publishedAt', {
+      time: '—'
+    }))
+
+    wrapper.unmount()
+  })
+})
+
+/**
+ * 镜像更新中心（0.16.0）：发布时间这一列。
+ *
+ * ## 为什么守它
+ * 「可更新」只回答「有没有新版」，不回答「这个新版是什么时候的」。
+ * 用户点进去多半是为了这句「多新」——没有发布时间，
+ * 他只能去仓库网页上自己查，那这个抽屉就只是把表格搬了个地方。
+ */
+describe('镜像更新中心的发布时间', () => {
+  const publishedAt = '2026-10-12T08:12:33Z'
+
+  /**
+   * 挂载更新中心并读出表格文本。
+   *
+   * ⚠️ **要等两次 `nextTick`**：`el-drawer` 先渲染遮罩与骨架，
+   * 下一轮才把内容挂上去。
+   */
+  async function readTable(published: string | null): Promise<string> {
+    const wrapper = mount(ImageUpdateDrawer, {
+      props: {
+        modelValue: true,
+        rows: [
+          {
+            id: 'a1b2c3d4e5f6',
+            name: 'shop-api-1',
+            image: 'nginx:1.27-alpine',
+            result: result('available', { publishedAt: published })
+          }
+        ]
+      },
+      global: { plugins: [ElementPlus, i18n] }
+    })
+
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+
+    const text = wrapper.text()
+
+    wrapper.unmount()
+
+    return text
+  }
+
+  it('有一列「发布时间」，且写的是那个时刻', async () => {
+    const text = await readTable(publishedAt)
+
+    expect(text).toContain(i18n.global.t('container.imageUpdate.colPublishedAt'))
+    expect(text).toContain(formatDate(publishedAt))
+    expect(text).toContain(formatTime(publishedAt))
+  })
+
+  it('查不到发布时间时不写「未知」', async () => {
+    const text = await readTable(null)
+
+    expect(text).toContain(i18n.global.t('container.imageUpdate.colPublishedAt'))
+    // 只有占位符，没有「未知」这种说法。
+    expect(text).not.toContain('未知')
   })
 })

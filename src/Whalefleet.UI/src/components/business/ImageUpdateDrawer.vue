@@ -22,6 +22,7 @@ import { useI18n } from 'vue-i18n'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ImageUpdateIndicator from '@/components/business/ImageUpdateIndicator.vue'
 import { shortDigest, summarizeImageUpdates, type ImageUpdateRow } from '@/utils/image-update'
+import { formatDate, formatTime } from '@/utils/datetime'
 
 const props = withDefaults(
   defineProps<{
@@ -83,7 +84,14 @@ const updatableIds = computed(() =>
 </script>
 
 <template>
-  <el-drawer v-model="visible" :title="t('container.imageUpdate.center')" size="820px">
+  <!--
+    宽度：`min(900px, 94vw)`。
+    ⚠️ **为什么是 900 而不是 820**：这张表现在有六列，
+    固定列加起来 512px，而「容器名 + 镜像名」两列至少要 320px 才不截断——
+    820px 时镜像名会被砍掉一截（仓库地址 + 团队 + 名字 + 标签，恰恰是最该看清的部分）。
+    `94vw` 是窄屏兜底：固定 900px 在 800px 宽的屏上会溢出视口。
+  -->
+  <el-drawer v-model="visible" :title="t('container.imageUpdate.center')" size="min(900px, 94vw)">
     <div class="flex flex-col gap-4">
       <!--
         判定口径：写在最上面，因为「可更新」这个词本身有歧义。
@@ -136,6 +144,12 @@ const updatableIds = computed(() =>
               -->
               <th class="app-table-head w-28">{{ t('container.imageUpdate.colState') }}</th>
               <th class="app-table-head w-48">{{ t('container.imageUpdate.colDigest') }}</th>
+              <!--
+                发布时间列：回答「仓库里这个版本是什么时候发布的」。
+                ⚠️ **与摘要列一样分两行**（日期一行、时间一行）：
+                一行放不下 19 个字符，而截断的「2026-12-0…」正好丢掉最要紧的信息。
+              -->
+              <th class="app-table-head w-28">{{ t('container.imageUpdate.colPublishedAt') }}</th>
               <th class="app-table-head w-24 text-right">{{ t('container.col.actions') }}</th>
             </tr>
           </thead>
@@ -153,6 +167,7 @@ const updatableIds = computed(() =>
                   :reason="row.result.reason"
                   :local-digest="row.result.localDigest"
                   :remote-digest="row.result.remoteDigest"
+                  :published-at="row.result.publishedAt"
                   show-label
                 />
               </td>
@@ -166,6 +181,20 @@ const updatableIds = computed(() =>
                 <span class="block whitespace-nowrap text-content-faint">
                   → {{ shortDigest(row.result.remoteDigest) || '—' }}
                 </span>
+              </td>
+              <!--
+                发布时间：仓库里那个版本的构建时刻。
+                ⚠️ **空的时候不写「未知」**：它可能确实查不到（老镜像没写 created），
+                写「未知」会让人以为这个版本没有发布时间。
+              -->
+              <td class="app-table-cell text-xs text-content-muted">
+                <span v-if="row.result.publishedAt" class="block whitespace-nowrap">
+                  {{ formatDate(row.result.publishedAt) }}
+                </span>
+                <span v-if="row.result.publishedAt" class="block whitespace-nowrap text-content-faint">
+                  {{ formatTime(row.result.publishedAt) }}
+                </span>
+                <span v-else class="block whitespace-nowrap text-content-faint">—</span>
               </td>
               <td class="app-table-cell text-right">
                 <el-button

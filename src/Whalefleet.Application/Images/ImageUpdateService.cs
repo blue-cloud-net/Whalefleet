@@ -124,6 +124,7 @@ public sealed class ImageUpdateService
         var targets = containerIds ?? await this.ListVisibleContainerIdsAsync(hostName, cancellationToken).ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostName, cancellationToken).ConfigureAwait(false);
         var probes = new ConcurrentDictionary<(string Repository, string Tag), Lazy<Task<RegistryProbeResult>>>();
+        var publishedAt = new ConcurrentDictionary<(string Repository, string Tag), Lazy<Task<DateTime?>>>();
         var images = new ConcurrentDictionary<string, Lazy<Task<ImageInspectResponse>>>();
         var results = new ContainerImageUpdateResult[targets.Count];
 
@@ -132,7 +133,7 @@ public sealed class ImageUpdateService
             async (index, token) =>
             {
                 var id = targets[index];
-                results[index] = await this.ProbeContainerAsync(client, id, probes, images, token).ConfigureAwait(false);
+                results[index] = await this.ProbeContainerAsync(client, id, probes, publishedAt, images, token).ConfigureAwait(false);
             }).ConfigureAwait(false);
         return results;
     }
@@ -174,6 +175,7 @@ public sealed class ImageUpdateService
         IDockerClient client,
         string containerId,
         ConcurrentDictionary<(string Repository, string Tag), Lazy<Task<RegistryProbeResult>>> probes,
+        ConcurrentDictionary<(string Repository, string Tag), Lazy<Task<DateTime?>>> publishedAt,
         ConcurrentDictionary<string, Lazy<Task<ImageInspectResponse>>> images,
         CancellationToken cancellationToken)
     {
@@ -230,10 +232,29 @@ public sealed class ImageUpdateService
             }
 
             var upToDate = digests.Contains(probe.Digest, StringComparer.Ordinal);
+
+            if (upToDate)
+            {
+                // 已是最新：仓库里这个标签指向的就是本地这一版，
+                // 于是它的发布时间就是本地镜像的构建时刻——**不用再问仓库**。
+                return ProbeResult(containerId, ContainerImageUpdateState.Current,
+                    ContainerImageUpdateReason.None, reference: reference,
+                    localDigest: digests[0], remoteDigest: probe.Digest, checkedAt: checkedAt,
+                    containerName: containerName, publishedAt: LocalPublishedAt(image));
+            }
+
+            // 有新版：发布时间得问仓库——只有**远端那版**的配置里才有它。
+            // 这一步比摘要探测贵（清单 + 镜像配置两个请求），
+            // 因此只在「确实有更新」时才付，且按仓库 + 标签去重。
+            var published = await publishedAt.GetOrAdd(target, key => new Lazy<Task<DateTime?>>(
+                () => this.ProbePublishedAtAsync(key.Repository, key.Tag, image.Os, image.Architecture, cancellationToken)))
+                .Value.ConfigureAwait(false);
+
             return ProbeResult(containerId,
-                upToDate ? ContainerImageUpdateState.Current : ContainerImageUpdateState.Available,
+                ContainerImageUpdateState.Available,
                 ContainerImageUpdateReason.None, reference: reference,
-                localDigest: digests[0], remoteDigest: probe.Digest, checkedAt: checkedAt, containerName: containerName);
+                localDigest: digests[0], remoteDigest: probe.Digest, checkedAt: checkedAt,
+                containerName: containerName, publishedAt: published);
         }
         catch (OperationCanceledException)
         {
@@ -257,6 +278,94 @@ public sealed class ImageUpdateService
         _ => ContainerImageUpdateReason.ProbeFailed,
     };
 
+    /// <summary>
+    /// 本地镜像的构建时刻——<b>它就是仓库里那个版本的发布时间</b>。
+    /// </summary>
+    /// <param name="image">本地镜像的 inspect 结果。</param>
+    /// <returns>UTC 时刻；守护进程没给这个字段时返回 <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para><b>为什么不用再问仓库</b>：「已是最新」意味着仓库里那个标签
+    /// 指向的就是本地这一版镜像，而镜像配置是<b>按摘要寻址</b>的——
+    /// 本地那份与远端那份是同一个 blob，<c>created</c> 自然同一个值。</para>
+    /// <para><b>守护进程可能不给这个字段</b>：镜像配置里没写 <c>created</c> 时，
+    /// inspect 里它要么是空的，要么是零时刻（不是 1970 年），
+    /// 那个值显示出来是「0001-01-01」，比不显示更糟。</para>
+    /// </remarks>
+    private static DateTime? LocalPublishedAt(ImageInspectResponse image)
+    {
+        var created = image.Created;
+
+        if (created is null)
+        {
+            return null;
+        }
+
+        var value = created.Value;
+
+        if (value.Year < 1970)
+        {
+            return null;
+        }
+
+        return value.Kind switch
+        {
+            DateTimeKind.Utc => value,
+            DateTimeKind.Local => value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+        };
+    }
+
+    /// <summary>
+    /// 问仓库要远端那版的发布时间。
+    /// </summary>
+    /// <param name="repository">仓库名。</param>
+    /// <param name="tag">标签。</param>
+    /// <param name="os">目标平台操作系统。</param>
+    /// <param name="architecture">目标平台架构。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>UTC 时刻；拿不到时返回 <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <b>失败只是少一行附注</b>：不能把整条检查结论变成「检查失败」——
+    /// 那会让「有更新」的红点消失，而更新其实还在。
+    /// </remarks>
+    private async Task<DateTime?> ProbePublishedAtAsync(
+        string repository,
+        string tag,
+        string? os,
+        string? architecture,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _probe
+                .ProbePublishedAtAsync(repository, tag, os, architecture, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!result.Succeeded)
+            {
+                _logger.LogDebug(
+                    "读取 {Repository}:{Tag} 的发布时间失败：{Message}",
+                    repository,
+                    tag,
+                    result.Message);
+
+                return null;
+            }
+
+            return result.PublishedAt!.Value.UtcDateTime;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception error)
+        {
+            _logger.LogDebug(error, "读取 {Repository}:{Tag} 的发布时间时出错", repository, tag);
+
+            return null;
+        }
+    }
+
     /// <summary>组装一条检查结果。</summary>
     private static ContainerImageUpdateResult ProbeResult(
         string containerId,
@@ -266,7 +375,8 @@ public sealed class ImageUpdateService
         DateTime checkedAt,
         string? localDigest = null,
         string? remoteDigest = null,
-        string? containerName = null)
+        string? containerName = null,
+        DateTime? publishedAt = null)
     {
         return new ContainerImageUpdateResult(
             containerId,
@@ -276,7 +386,8 @@ public sealed class ImageUpdateService
             remoteDigest,
             ContainerImageUpdateReasonText.ToText(reason),
             checkedAt,
-            containerName);
+            containerName,
+            publishedAt);
     }
 
     private static string CanonicalRepository(string repository)
