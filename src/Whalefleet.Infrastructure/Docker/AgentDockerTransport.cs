@@ -6,6 +6,7 @@ using Microsoft.Net.Http.Client;
 
 using Whalefleet.Agent.Transport;
 using Whalefleet.Application.Common;
+using Whalefleet.Application.Containers;
 
 namespace Whalefleet.Infrastructure.Docker;
 
@@ -17,6 +18,7 @@ internal sealed class AgentDockerTransport : IDockerHandlerFactory<DockerTunnel>
     public static IDockerClient CreateClient(DockerTunnel tunnel, ILogger logger) =>
         new DockerClientBuilder()
             .WithLogger(logger)
+            .WithAuthProvider(new RawContainerInspect(NoopAuthProvider.Instance))
             .WithEndpoint(new Uri("http://docker.agent"))
             .WithTransportOptions(_factory, tunnel)
             .Build();

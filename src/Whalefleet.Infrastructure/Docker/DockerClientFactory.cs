@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 
 using Whalefleet.Application.Abstractions;
 using Whalefleet.Application.Common;
+using Whalefleet.Application.Containers;
 using Whalefleet.Core.Hosts;
 
 namespace Whalefleet.Infrastructure.Docker;
@@ -68,12 +69,7 @@ public sealed class DockerClientFactory : IDockerClientFactory
 
         var authProvider = this.CreateAuthProvider(connection, normalized);
 
-        if (authProvider is not null)
-        {
-            builder = builder.WithAuthProvider(authProvider);
-        }
-
-        return builder.Build();
+        return builder.WithAuthProvider(new RawContainerInspect(authProvider ?? NoopAuthProvider.Instance)).Build();
     }
 
     /// <summary>
