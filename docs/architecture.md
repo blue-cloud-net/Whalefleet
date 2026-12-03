@@ -1098,12 +1098,11 @@ RUN dotnet publish src/Whalefleet.Api -c Release -o /app/publish
 
 # Stage 3: 运行时镜像
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
-RUN useradd -u 10001 -m app
 WORKDIR /app
-COPY --from=backend --chown=app:app /app/publish ./
-COPY --from=frontend --chown=app:app /src/Whalefleet.UI/dist ./wwwroot
+COPY --from=backend /app/publish ./
+COPY --from=frontend /src/Whalefleet.UI/dist ./wwwroot
 COPY scripts/backup.sh /app/scripts/
-USER app
+USER 0:0
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
   CMD wget -qO- http://localhost:8080/healthz || exit 1

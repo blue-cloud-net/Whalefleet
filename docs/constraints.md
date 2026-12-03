@@ -373,7 +373,7 @@ socket-proxy 的 `POST` 总闸必须为 `1`，否则只放行 `GET` / `HEAD`，�
 | 标签策略 | 正式版推四个：`v1.2.3` / `1.2.3` / `1.2` / `latest`；候选版只推两个精确版本：`v1.0.0-rc.1` / `1.0.0-rc.1` |
 | `0.x` | **只构建做 sanity test，不推 GHCR**；且 0.x 实际不打 tag |
 | `1.0.0-rc.*` | 推 GHCR 作为 Pre-release，**不推 `latest`**——按 `latest` 部署的人不该吃到未验证版本 |
-| 推送前 | 先在 runner 上起容器冒烟（`/healthz` + 前端首页 + 非 root）。tag 推送后即已被引用，此时才发现起不来只能制造混乱 |
+| 推送前 | 先在 runner 上起容器冒烟，检查 `/healthz`、前端首页与默认运行用户 `0:0`。tag 推送后即已被引用，此时才发现起不来只能制造混乱 |
 | Release 创建 | **由 Release Please 独占**，本 workflow 不重复创建（两者都写同一 tag 的 Release 时，后跑的会用自动 notes 覆盖掉手写正文） |
 
 ### 集成测试门槛
@@ -414,7 +414,7 @@ dotnet Whalefleet.Api.dll --urls http://0.0.0.0:8080
 
 ### 运行时用户
 
-- 容器内以非 root 用户 `app`（UID 10001）运行
+- 生产镜像默认以 `0:0` 运行，直挂时使用 root 属主权限访问 Docker socket
 - 根文件系统**只读**，可写路径仅 `/app/data` 卷
 
 ---

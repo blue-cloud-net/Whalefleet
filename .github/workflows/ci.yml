@@ -103,7 +103,7 @@ jobs:
           echo "等待启动（首次运行要建库与引导管理员）…"
           ok=0
           for i in $(seq 1 30); do
-            if curl --fail --silent --output /dev/null http://localhost:8080/healthz; then
+            if docker exec ci-smoke curl --fail --silent --output /dev/null http://localhost:8080/healthz; then
               ok=1; break
             fi
             sleep 5
@@ -116,14 +116,13 @@ jobs:
           fi
 
           # 前端必须真的在镜像里：没有 dist 时这个镜像仍能通过 /healthz。
-          curl --fail --silent http://localhost:8080/ | grep --quiet '<div id="app">'
+          docker exec ci-smoke curl --fail --silent http://localhost:8080/ | grep --quiet '<div id="app">'
 
-          # 非 root 是硬性要求：直挂 socket 的部署下，
-          # 容器内 root 等于宿主机 root。
           uid=$(docker exec ci-smoke id -u)
-          [[ "${uid}" != "0" ]] || { echo "::error::容器以 root 运行"; exit 1; }
+          gid=$(docker exec ci-smoke id -g)
+          [[ "${uid}:${gid}" == "0:0" ]] || { echo "::error::容器默认用户应为 0:0，实际为 ${uid}:${gid}"; exit 1; }
 
-          echo "✓ 启动 / 前端 / 非 root 三项均通过"
+          echo "✓ 启动 / 前端 / 默认运行用户三项均通过"
           docker rm --force ci-smoke
 
   # ------------------------------------------------------------------

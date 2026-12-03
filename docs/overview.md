@@ -96,7 +96,7 @@ flowchart LR
 ## 镜像分发策略
 
 - **开发期**：前后端分离运行。前端通过 Vite dev server（`src/Whalefleet.UI/`），后端通过 `dotnet run`，通过 Vite 代理 `/api` 与 `/hubs` 到 `http://localhost:8080`。
-- **生产期**：**一体化镜像**——单个 GHCR 镜像同时托管前端构建产物（`dist/`）与后端运行时（.NET runtime + ASP.NET Core）。多阶段 Dockerfile 构建，非 root 用户 `app`（UID 10001）运行，根文件系统只读，可写路径仅 `/app/data` 卷。
+- **生产期**：**一体化镜像**——单个 GHCR 镜像同时托管前端构建产物（`dist/`）与后端运行时（.NET runtime + ASP.NET Core）。多阶段 Dockerfile 构建，默认以 `0:0` 运行，根文件系统可设为只读，可写路径仅 `/app/data` 卷。
 
 ---
 

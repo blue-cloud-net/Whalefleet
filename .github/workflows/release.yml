@@ -139,7 +139,7 @@ jobs:
 
           echo "等待启动（首次运行要建库与引导管理员）…"
           for i in $(seq 1 30); do
-            if curl --fail --silent --output /dev/null http://localhost:8080/healthz; then
+            if docker exec smoke curl --fail --silent --output /dev/null http://localhost:8080/healthz; then
               echo "✓ 健康检查通过"
               break
             fi
@@ -152,16 +152,16 @@ jobs:
           done
 
           # 前端必须真的能打开：没有这一步，一个只带后端的镜像也能通过上面的检查。
-          curl --fail --silent http://localhost:8080/ | grep --quiet '<div id="app">'
+          docker exec smoke curl --fail --silent http://localhost:8080/ | grep --quiet '<div id="app">'
           echo "✓ 前端首页可访问"
 
-          # 非 root：直挂 socket 的部署形态下，容器内进程拿到 root 等于宿主机沦陷。
           uid=$(docker exec smoke id -u)
-          if [[ "${uid}" == "0" ]]; then
-            echo "::error::容器以 root 运行"
+          gid=$(docker exec smoke id -g)
+          if [[ "${uid}:${gid}" != "0:0" ]]; then
+            echo "::error::容器默认用户应为 0:0，实际为 ${uid}:${gid}"
             exit 1
           fi
-          echo "✓ 以非 root 运行（uid=${uid}）"
+          echo "✓ 默认运行用户为 ${uid}:${gid}"
 
           docker rm --force smoke
 

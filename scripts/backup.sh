@@ -29,11 +29,8 @@
 #
 # 密钥文件是普通文件且极小（几十字节），直接 cp 即可，无需 .backup。
 #
-# ## ⚠️ 手工恢复时的属主陷阱
-# 用 `docker cp` 把备份放进数据卷，文件会属到**执行 cp 的那个宿主机用户**（常见是 1000），
-# 而容器内 app 用户是 10001。jwt.key 是 0600，于是 app 读不到它 → 启动直接失败：
-#   Permission denied / unable to open database file
-# 恢复后必须改回属主（或直接在容器内 cp，容器内 cp 会落到 app 用户）：
+# ## 手工恢复到以 app 运行的容器
+# 如果部署显式指定了 app（10001:10001），恢复后让 app 拥有数据库和密钥文件：
 #   docker exec -u 0 whalefleet chown 10001:10001 /app/data/jwt.key /app/data/registry.key /app/data/whalefleet.db
 #
 # ## 用法

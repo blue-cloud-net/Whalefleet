@@ -83,10 +83,8 @@ services:
       ADMIN__PASSWORD: ${ADMIN__PASSWORD:-}
       JWT__SECRET: ${JWT__SECRET:-}
       TZ: ${TZ:-UTC}
-    # ⚠️ 宿主机 socket 通常是 srw-rw---- root:docker，而镜像内 app 用户（UID 10001）
-    #    不在该组 → 直接连会报 "无法连接 Docker 守护进程"(1301)。
-    #    这里补上宿主机 docker 组的 GID 才能真正连上。
-    #    取值：stat -c '%g' /var/run/docker.sock
+    # 默认以 0:0 访问属主为 root 的 socket。显式覆盖运行用户时，
+    # DOCKER_GID 应设为宿主机 socket 的属组：stat -c '%g' /var/run/docker.sock
     group_add:
       - "${DOCKER_GID:-983}"
 

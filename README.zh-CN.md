@@ -117,9 +117,6 @@ docker compose -f deployments/docker-compose.yml exec whalefleet cat /app/data/i
 
 # 5. 浏览器访问 http://localhost:8080，用上面文件里的凭据登录
 #
-# ⚠️ 直挂 socket 模式需要把容器加入宿主机 docker 组，否则报 1301：
-#    export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
-#
 # 想自己指定密码与密钥？cp deployments/.env.example deployments/.env 后按注释填。
 # 留空即等价于不传。
 #
@@ -154,14 +151,12 @@ ls -1 data/backups/
 ### 方式二：直挂 Socket（仅可信环境）
 
 ```bash
-# ⚠️ --group-add 不可省：容器内 app 用户（UID 10001）不在宿主机 docker 组，
-#    连不上 socket，表现为 1301「无法连接 Docker 守护进程」。
+# 镜像默认以 0:0 运行，可访问属主为 root 的 Docker socket。
 docker run -d \
   --name whalefleet \
   -p 8080:8080 \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v $(pwd)/data:/app/data \
-  --group-add "$(stat -c '%g' /var/run/docker.sock)" \
   --restart unless-stopped \
   whalefleet:local
 

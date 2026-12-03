@@ -95,9 +95,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_RUNTIME_VERSION} AS runtime
 # 这里改写而不是 groupadd 新建：groupadd --gid 10001 app 会直接失败
 # （group 'app' already exists），把镜像构建卡死。
 #
-# 坚持写死 10001 而不是用它的 1654，是因为挂载宿主机目录时
-# 生效的是**数字** uid：README 里的 `chown 10001:10001` 必须与镜像一致。
-# 而 .NET 官方随时可能改这个值（历史上就改过）——写死在我们这边才稳定。
+# 保留固定的 10001:10001，供已有部署显式指定运行用户。
 RUN groupmod --gid 10001 app \
     && usermod --uid 10001 --gid 10001 app
 
@@ -117,15 +115,15 @@ WORKDIR /app
 COPY --from=publish --chown=app:app /app/publish ./
 
 # data 是唯一需要可写的目录：SQLite 文件、WAL 与滚动日志都在这里。
-# 目录必须**在镜像内就存在并属于 app**——否则运行时才 chown 会失败，
-# 而以只读根文件系统启动时根本没有机会补救。
+# 预建目录并保留 app 属主，以支持显式使用 app 的部署与只读根文件系统。
 RUN mkdir -p /app/data/logs && chown -R app:app /app/data
 
 ENV ASPNETCORE_ENVIRONMENT=Production \
     DOTNET_NOLOGO=true \
     DOTNET_CLI_TELEMETRY_OPTOUT=true
 
-USER app
+# 默认以 Docker socket 的常见属主身份运行，适配不同宿主机的 docker 组 GID。
+USER 0:0
 
 EXPOSE 8080
 

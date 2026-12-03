@@ -120,9 +120,6 @@ docker compose -f deployments/docker-compose.yml exec whalefleet cat /app/data/i
 
 # 5. Open http://localhost:8080 and log in with the credentials in that file
 #
-# ⚠️ Direct-socket mode needs the container in the host's docker group, or you get error 1301:
-#    export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
-#
 # Prefer to set them yourself? Copy deployments/.env.example to deployments/.env and fill it in
 # as commented. Leaving a value blank is equivalent to not passing it.
 #
@@ -157,14 +154,12 @@ ls -1 data/backups/
 ### Option 2: Direct Socket Mount (trusted environments only)
 
 ```bash
-# ⚠️ --group-add is not optional: the in-image app user (UID 10001) is not in the
-#    host's docker group, so it cannot open the socket — you get error 1301.
+# The image runs as UID/GID 0:0 by default, matching a root-owned Docker socket.
 docker run -d \
   --name whalefleet \
   -p 8080:8080 \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v $(pwd)/data:/app/data \
-  --group-add "$(stat -c '%g' /var/run/docker.sock)" \
   --restart unless-stopped \
   whalefleet:local
 
