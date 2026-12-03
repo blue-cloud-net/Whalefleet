@@ -339,6 +339,11 @@
       "partial": "已{action} {done} 个，{failed} 个失败：{names}",
       "selectFirst": "先勾选要操作的容器"
     },
+    "refresh": {
+      "settings": "自动刷新设置",
+      "off": "关闭定时刷新",
+      "seconds": "每 {seconds} 秒"
+    },
     "col": {
       "composeProject": "编排项目",
       "actions": "操作",

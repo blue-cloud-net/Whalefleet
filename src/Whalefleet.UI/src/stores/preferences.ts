@@ -119,11 +119,14 @@ export const usePreferencesStore = defineStore('preferences', {
     /** 列表每页条数，默认 20；`PAGE_SIZE_ALL` 表示「全部」 */
     pageSize: 20 as PageSize,
 
+    /** 容器列表自动轮询间隔（秒），0 表示关闭。 */
+    containerRefreshSeconds: 5,
+
     /**
      * 容器列表实时刷新（0.5.0）。
      *
      * 开启时列表订阅容器事件，容器一停/一死就立刻刷新；
-     * 关闭时回到 5 秒轮询。
+     * 关闭时按容器列表的刷新设置轮询。
      */
     realtimeContainers: true,
 

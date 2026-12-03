@@ -48,7 +48,7 @@ const SCAN_DIRS = ['views', 'components/business']
 const ICON_ONLY_BUTTON_EXCEPTIONS: Record<string, string[]> = {
   'views/ComposeDetailView.vue': ['i-carbon-renew'],
   'views/ComposesView.vue': ['i-carbon-renew'],
-  'views/ContainersView.vue': ['i-carbon-renew', 'i-carbon-column'],
+  'views/ContainersView.vue': ['i-carbon-renew', 'i-carbon-settings-adjust', 'i-carbon-column'],
   'views/HostsView.vue': ['i-carbon-renew', 'i-carbon-add-alt'],
   'views/ImagesView.vue': ['i-carbon-renew'],
   'views/NetworksView.vue': ['i-carbon-renew'],

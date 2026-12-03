@@ -78,8 +78,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
-/** 轮询间隔（毫秒） */
-const POLL_INTERVAL = 5000
+const REFRESH_INTERVALS = [0, 5, 10, 30, 60]
 
 const containers = ref<ContainerSummary[]>([])
 const visibleContainers = ref<ContainerSummary[]>([])
@@ -602,9 +601,12 @@ async function poll(): Promise<void> {
 
 function startPolling(): void {
   stopPolling()
+  const seconds = prefs.containerRefreshSeconds
+  if (!hostId.value || !REFRESH_INTERVALS.includes(seconds) || seconds === 0) return
+
   pollTimer = setInterval(() => {
     if (!document.hidden) void poll()
-  }, POLL_INTERVAL)
+  }, seconds * 1000)
 }
 
 function stopPolling(): void {
@@ -1313,7 +1315,7 @@ watch(
   (id) => {
     if (!id) return
 
-    stopPolling()
+    startPolling()
     pageIndex.value = 0
     error.value = null
     // 换主机等于换了一批完全不同的行：不清选择的话，批量删除会作用到上一台主机的容器上
@@ -1323,7 +1325,6 @@ watch(
     imageUpdateResults.value = {}
     void board.stop()
     void load().then(() => {
-      startPolling()
       startHealthPolling()
       // ⚠️ **自动检查一次**：镜像更新的标记是这一页最有价值的信号之一，
       // 却要用户先点一次「全部检查」才出现——那等于让功能自己隐身
@@ -1343,12 +1344,13 @@ watch(metricsEnabled, () => {
 onMounted(() => {
   // 从后台切回来时立刻补一轮：否则用户会盯着暂停前那一份数据，而空白可能长达几分钟。
   const onVisible = () => {
-    if (!document.hidden) void poll()
+    if (!document.hidden && prefs.containerRefreshSeconds > 0) void poll()
   }
   document.addEventListener('visibilitychange', onVisible)
   onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 })
 
+watch(() => prefs.containerRefreshSeconds, startPolling)
 onBeforeUnmount(stopPolling)
 onBeforeUnmount(stopHealthPolling)
 
@@ -1571,6 +1573,27 @@ onBeforeUnmount(() => {
                 </el-button>
               </span>
             </el-tooltip>
+
+            <el-popover placement="bottom-end" :width="180" trigger="click">
+              <template #reference>
+                <el-button text :aria-label="t('container.refresh.settings')">
+                  <template #icon><span class="i-carbon-settings-adjust" /></template>
+                </el-button>
+              </template>
+
+              <div class="text-sm font-medium">{{ t('container.refresh.settings') }}</div>
+              <el-radio-group
+                v-model="prefs.containerRefreshSeconds"
+                :aria-label="t('container.refresh.settings')"
+                class="!flex flex-col !items-start"
+              >
+                <el-radio v-for="seconds in REFRESH_INTERVALS" :key="seconds" :value="seconds">
+                  {{ seconds === 0
+                    ? t('container.refresh.off')
+                    : t('container.refresh.seconds', { seconds }) }}
+                </el-radio>
+              </el-radio-group>
+            </el-popover>
 
             <!--
               显示列（0.6.0 起；0.12.0 扩到基础信息列）。

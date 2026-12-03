@@ -339,6 +339,11 @@
       "partial": "{action} {done}, {failed} failed: {names}",
       "selectFirst": "Select the containers to operate on first"
     },
+    "refresh": {
+      "settings": "Auto-refresh settings",
+      "off": "Turn off polling",
+      "seconds": "Every {seconds} seconds"
+    },
     "col": {
       "composeProject": "Compose project",
       "actions": "Actions",
