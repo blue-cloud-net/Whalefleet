@@ -23,6 +23,8 @@ export type ContainerRowActionKey =
   | 'restart'
   /** 看日志。 */
   | 'logs'
+  /** 打开终端。 */
+  | 'terminal'
   /** 导出文件系统快照。 */
   | 'export'
   /** 删除。 */

@@ -521,13 +521,13 @@ function rowActions(container: ContainerSummary): RowAction[] {
     },
     {
       key: 'logs',
-      icon: 'i-carbon-terminal',
+      icon: 'i-carbon-document',
       label: t('container.action.logs'),
       run: openLogs
     },
     {
       key: 'terminal',
-      icon: 'i-carbon-data-view-alt',
+      icon: 'i-carbon-terminal',
       label: t('container.action.terminal'),
       // ⚠️ **终端要求容器在跑**：exec 会挂在启动那一刻，
       // 已暂停的容器虽然 `Running` 仍为 true，终端却会「空白、打字没反应」。

@@ -13,7 +13,7 @@ import type { ContainerSummary } from '@/types/api'
  * 容器列表的**行内动作**（0.16.0）。
  *
  * ## 为什么它必须是独立组件，而不是插槽里的一段模板
- * 行动作列是整张表里**最重**的一格：四个 `IconActionButton`（每个自带一个
+ * 行动作列是整张表里**最重**的一格：五个 `IconActionButton`（每个自带一个
  * `el-tooltip` → `ElPopper` → floating-ui）+ 一个 `el-dropdown`。
  *
  * 0.16.0 之前这段内容直接写在 `ContainersView` 的 `row-actions` 插槽里，
@@ -112,7 +112,7 @@ interface FlatAction {
  * 留着会让平铺区多占 32px，却不增加任何能力。
  *
  * ## 顺序即频率
- * 启停 → 重启 → 日志 → 删除：前两个是日常操作，日志是排障入口，
+ * 启停 → 重启 → 日志 → 终端 → 删除：前两个是日常操作，日志是排障入口，
  * 删除在最后（危险动作不占最好的位置）。
  */
 const flatActions = computed<FlatAction[]>(() => [
@@ -150,8 +150,15 @@ const flatActions = computed<FlatAction[]>(() => [
   {
     // 只读动作：日志不写任何状态，因此**不吃写权限这一条**。
     key: 'logs',
-    icon: 'i-carbon-terminal',
+    icon: 'i-carbon-document',
     label: t('container.action.logs')
+  },
+  {
+    key: 'terminal',
+    icon: 'i-carbon-terminal',
+    label: t('container.action.terminal'),
+    disabled: props.busy || !canPerform('terminal', props.row.state),
+    hint: canPerform('terminal', props.row.state) ? undefined : t('container.action.disabled.terminal')
   },
   {
     key: 'remove',

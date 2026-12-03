@@ -39,7 +39,7 @@ import {
 import { ApiRequestError } from '@/api'
 import { stopComposeProject } from '@/api/compose'
 import { groupContainers, type ContainerViewMode } from '@/utils/container-grouping'
-import { isActive, type ContainerAction } from '@/utils/container-actions'
+import { canPerform, isActive, type ContainerAction } from '@/utils/container-actions'
 import type { ContainerRowActionKey } from '@/utils/container-row-actions'
 import { TIP_DELAY_MS } from '@/utils/tooltip'
 import { summarizeImageUpdates, type ImageUpdateRow } from '@/utils/image-update'
@@ -1246,6 +1246,14 @@ function onRowAction(key: ContainerRowActionKey, container: ContainerSummary): v
       return
     case 'logs':
       openLogs(container)
+      return
+    case 'terminal':
+      if (canPerform('terminal', container.state)) {
+        void router.push({
+          name: 'host-container-terminal',
+          params: { hostId: hostId.value, id: container.id }
+        })
+      }
       return
     case 'export':
       openExport(container)

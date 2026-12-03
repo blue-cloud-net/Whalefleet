@@ -941,7 +941,7 @@ function formatRate(bytesPerSecond: number | null): string {
 
       ⚠️ 0.16.0 之前这里是 180px 却塞了**六个** 28px 圆形按钮（168px），
       加上内边距需要 192px —— **最后一个（删除）按钮被裁掉约 12px**，
-      看着像渲染坏了。现在平铺区减到四个，低频动作收进「更多」下拉。
+      看着像渲染坏了。现在操作列为五个行内动作与「更多」预留宽度。
 
       ⚠️ **`column-key="actions"`**：组行的合并单元格靠它认列——
       行动作列不在合并范围内，组级动作（停止项目 / 更多）要落在这一格。
@@ -950,7 +950,7 @@ function formatRate(bytesPerSecond: number | null): string {
       v-if="isColumnVisible('actions')"
       column-key="actions"
       :label="t('container.col.actions')"
-      width="190"
+      width="214"
     >
       <template #default="{ row }">
         <!-- ⚠️ `gap-1`：行内按钮读成一个按钮组，靠的是「彼此挨着但不贴住」。 -->

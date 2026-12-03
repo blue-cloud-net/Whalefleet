@@ -80,15 +80,16 @@ describe('容器列表的行内动作', () => {
     return wrapper.findAll('button').filter((b) => b.attributes('aria-label') !== '更多操作')
   }
 
-  it('平铺区只留四个高频动作，其余收进「更多」下拉', async () => {
+  it('平铺区只留五个高频动作，其余收进「更多」下拉', async () => {
     const wrapper = await mountActions()
 
-    // 4 个平铺按钮 + 1 个下拉触发器
-    expect(wrapper.findAll('button')).toHaveLength(5)
+    // 5 个平铺按钮 + 1 个下拉触发器
+    expect(wrapper.findAll('button')).toHaveLength(6)
     // ⚠️ 「详情」收进菜单了：容器**名本身就是详情入口**，
     // 行内再放一个「详情」图标是同一个入口的第二个按钮。
     const labels = flatButtons(wrapper).map((b) => b.attributes('aria-label') ?? '')
     expect(labels).not.toContain('详情')
+    expect(labels.slice(2, 4)).toEqual(['日志', '终端'])
     wrapper.unmount()
   })
 
