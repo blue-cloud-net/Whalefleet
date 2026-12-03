@@ -1055,6 +1055,17 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 > `none`（没配健康检查，永远不会变）与 `null`（取不到）。混成一个值，
 > 界面就没法把「没配」与「查不到」分开表达。
 
+#### 原始容器 Inspect JSON
+
+`POST /api/v1/hosts/{hostId}/containers/inspect-raw` 接受 `{ "containerId": "mysql" }`。
+成功时响应体为单个 Docker Engine Inspect JSON 对象，保留 Docker 字段名和数值，使用
+`Content-Type: application/json` 与 `Cache-Control: no-store`。失败沿用统一错误响应。
+要求目标容器的 `container.read` 权限，成功读取记为 `container.inspect`（`detail: inspect-raw`）。
+对象可能含明文环境变量、健康检查输出和宿主机路径。
+
+结构化详情另提供 `imageId`、`state.healthFailingStreak`、`state.healthLastCheckedAt`、
+`hostConfig.logDriver` 和 `hostConfig.readOnlyRootFilesystem`。守护进程未提供的值为 `null`。
+
 #### 批量健康查询
 
 | 操作 | 路径 | 角色 | 说明 |

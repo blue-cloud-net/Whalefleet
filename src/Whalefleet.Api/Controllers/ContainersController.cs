@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -170,6 +171,19 @@ public sealed class ContainersController : ControllerBase
 
         return this.Ok(ApiResults.Ok(detail));
     }
+
+    /// <summary>Returns the original Docker inspect JSON for one container.</summary>
+    [HttpPost("inspect-raw")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(JsonElement), StatusCodes.Status200OK)]
+    public async Task<IActionResult> InspectRawAsync(
+        string hostId, [FromBody] InspectContainerRequest request, CancellationToken cancellationToken)
+    {
+        var json = await _containers.InspectRawAsync(hostId, request, cancellationToken).ConfigureAwait(false);
+        return new JsonResult(json, _rawInspectJsonOptions);
+    }
+
+    private static readonly JsonSerializerOptions _rawInspectJsonOptions = new() { WriteIndented = true };
 
     /// <summary>
     /// 批量查询容器健康状态与退出原因（列表健康列的数据源）。

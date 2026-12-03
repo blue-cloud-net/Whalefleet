@@ -126,6 +126,10 @@ public class ContainerEndpointsTests : IAsyncLifetime
                 Permission.ContainerRead, lifetime);
             using var revokeLive = await admin.PostAsJsonAsync($"/api/v1/admin/users/{user.Id}/roles/revoke", new { host = _localHost, containerId, roleId = viewer.Id });
             revokeLive.StatusCode.Should().Be(HttpStatusCode.OK);
+            using var deniedInspect = await operatorClient.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/containers/inspect-raw", new { containerId });
+            deniedInspect.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await ReadCodeAsync(deniedInspect)).Should().Be(ErrorCodes.OperationForbidden);
             await monitor.WaitAsync(TimeSpan.FromSeconds(8));
             lifetime.IsCancellationRequested.Should().BeTrue("实时通道必须在五秒复核后停止");
             using var restoreGrant = await admin.PostAsJsonAsync($"/api/v1/admin/users/{user.Id}/roles/assign", new { host = _localHost, containerId, roleId = viewer.Id });
@@ -193,6 +197,48 @@ public class ContainerEndpointsTests : IAsyncLifetime
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ReadCodeAsync(response)).Should().Be(ErrorCodes.ValidationFailed);
+    }
+
+    [Fact]
+    public async Task 原始详情_拒绝无效容器标识()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/containers/inspect-raw",
+            new { containerId = "../info" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ReadCodeAsync(response)).Should().Be(ErrorCodes.ValidationFailed);
+    }
+
+    [DockerImageFact]
+    public async Task 原始详情_返回Docker对象及禁止缓存()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+        var name = $"inspect-{Guid.NewGuid():N}";
+        var created = await PostDataAsync<CreatedPayload>(client, "create",
+            new { image = DockerAvailability.ImageReference!, name, cmd = _sleepCommand });
+        try
+        {
+            using var response = await client.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/containers/inspect-raw", new { containerId = name });
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+            response.Headers.CacheControl!.NoStore.Should().BeTrue();
+            var json = await ReadAsync(response);
+            json.GetProperty("Id").GetString().Should().Be(created.ContainerId);
+            json.GetProperty("Name").GetString().Should().Be($"/{name}");
+            json.GetProperty("Config").GetProperty("Image").GetString().Should().NotBeNullOrEmpty();
+            json.TryGetProperty("data", out _).Should().BeFalse();
+        }
+        finally
+        {
+            await PostOkAsync(client, "remove", new { containerId = created.ContainerId, force = true });
+        }
+
+        using var missing = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/containers/inspect-raw", new { containerId = created.ContainerId });
+        missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ReadCodeAsync(missing)).Should().Be(ErrorCodes.DockerResourceNotFound);
     }
 
     [Theory]
