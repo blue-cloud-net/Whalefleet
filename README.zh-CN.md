@@ -127,6 +127,8 @@ docker compose -f deployments/docker-compose.yml exec whalefleet cat /app/data/i
 #    make docker-up              # 构建 → 启动 → 等待健康（默认**直挂 socket**，本机 / 单机用）
 #    make docker-up MODE=proxy   # 走 socket-proxy 中介（对外暴露时用）
 #    make docker-admin-password
+#    make docker-export           # 离线交付：构建 local 镜像并导出为
+#                                 #   dist/whalefleet-local-<datetime>.tar（目标机器上 docker load 导入）
 #
 # 📌 要改绑定端口？在 deployments/.env 里设 WHALEFLEET_PORT / WHALEFLEET_UI_PORT，
 #    或单次覆盖：make docker-up API_PORT=9090。

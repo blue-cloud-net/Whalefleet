@@ -130,6 +130,8 @@ docker compose -f deployments/docker-compose.yml exec whalefleet cat /app/data/i
 #    make docker-up              # build → start → wait for health (defaults to **direct socket**)
 #    make docker-up MODE=proxy   # via the socket-proxy (use this when exposing the service)
 #    make docker-admin-password
+#    make docker-export           # offline delivery: build the local image and export it to
+#                                 #   dist/whalefleet-local-<datetime>.tar (import with docker load)
 #
 # 📌 Changing the bind port? Set it in deployments/.env (WHALEFLEET_PORT / WHALEFLEET_UI_PORT)
 #    or override per run: make docker-up API_PORT=9090.

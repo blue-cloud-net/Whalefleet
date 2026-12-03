@@ -424,6 +424,13 @@ FodyWeavers.xsd
 src/*/data/
 tests/*/data/
 
+# ---------- 构建产物（make build / make docker-export） ----------
+# 仓库根的 dist/ 是 `make build`（dotnet publish）与 `make docker-export`
+# （镜像 tar）的输出目录。镜像 tar 有几百 MB，绝不能进版本库。
+# ⚠️ **写成 `/dist/` 而不是 `dist/`**：后者会连 `src/Whalefleet.UI/dist/`
+#    （前端构建产物，由 src/Whalefleet.UI/.gitignore 单独管）一起匹配。
+/dist/
+
 
 
 docs/issues

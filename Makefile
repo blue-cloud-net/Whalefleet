@@ -49,6 +49,20 @@ DOCKERFILE  := $(DEPLOY_DIR)/Dockerfile
 # 0.x 不对外发布镜像，本地 tag 是当前唯一可用的来源。
 IMAGE       ?= whalefleet:local
 
+# ---------- 镜像导出（离线交付） ----------
+# 0.x 不打 tag、不推 GHCR，因此「把镜像 `docker save` 成一个 tar，拷到目标机器
+# `docker load` 导入」是当前唯一的离线交付方式。
+#
+# ⚠️ 构建环节必须带 --load（见 docker-build 与 AGENTS.md 陷阱 60）：
+#    本机默认 builder 是 docker-container driver，不带 --load 时构建产物只留在
+#    build cache 里，docker images 中仍是旧镜像——导出的 tar 会是**上一次**的镜像。
+EXPORT_DIR  := $(BUILD_DIR)
+ifndef EXPORT_STAMP
+EXPORT_STAMP := $(shell date +%Y%m%d-%H%M%S)
+endif
+# 文件名固定 whalefleet-local-<datetime>.tar：时间戳后缀保证重复执行不互相覆盖。
+EXPORT_FILE := $(EXPORT_DIR)/whalefleet-local-$(EXPORT_STAMP).tar
+
 # ---------- 端口 ----------
 # 三层含义，**不要混**：
 #   · 宿主机端口（本文件的 API_PORT / UI_PORT）——对外暴露的那个，可改。
@@ -128,7 +142,7 @@ VOLFS_HELPER_IMAGE ?= whalefleet/volfs-helper:0.14.0
         dev dev-server dev-client \
         dev-up dev-down dev-logs dev-build dev-restart dev-reset \
         build build-dotnet restore \
-        docker-build docker-up docker-start docker-smoke docker-logs docker-ps \
+        docker-build docker-export docker-up docker-start docker-smoke docker-logs docker-ps \
         docker-shell docker-down docker-clean docker-admin-password backup \
         volfs-helper \
         test test-unit test-ui lint typecheck format clean
@@ -256,6 +270,19 @@ docker-build: check-docker ## 构建生产镜像（docker build --load，context
 	@echo "🔨 构建镜像 $(IMAGE)..."
 	@docker build --load -f "$(DOCKERFILE)" -t "$(IMAGE)" "$(ROOT_DIR)"
 	@echo "✅ 镜像已构建：$(IMAGE)"
+
+docker-export: check-docker docker-build ## 构建 local 镜像并导出为 dist/whalefleet-local-<datetime>.tar
+	@# 先确认镜像**真的落在本地镜像库里**：陷阱 60 里「构建成功」≠「镜像已更新」，
+	@# 导出的是上一份旧镜像时，tar 照样生成、且没有任何报错。
+	@docker image inspect "$(IMAGE)" >/dev/null 2>&1 || { \
+		echo "❌ 本地镜像 $(IMAGE) 不存在（构建可能只进了 build cache）"; exit 1; \
+	}
+	@mkdir -p "$(EXPORT_DIR)"
+	@echo "📦 导出镜像 $(IMAGE) → $(EXPORT_FILE)"
+	@docker save "$(IMAGE)" -o "$(EXPORT_FILE)"
+	@echo "✅ 导出完成：$(EXPORT_FILE)"
+	@ls -lh "$(EXPORT_FILE)" | awk '{print "   大小：" $$5}'
+	@echo "   在目标机器上导入：docker load -i $(notdir $(EXPORT_FILE))"
 
 volfs-helper: check-docker ## 构建卷文件浏览辅助镜像（0.14.0；很小，约 5 kB）
 	@echo "🔨 构建辅助镜像 $(VOLFS_HELPER_IMAGE)..."
