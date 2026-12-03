@@ -274,7 +274,7 @@ public sealed class VolumeFileService
                     new ImagesCreateParameters
                     {
                         FromImage = _options.HelperImage.Split(':')[0],
-                        Tag = _options.HelperImage.Contains(':') ? _options.HelperImage.Split(':')[1] : "latest",
+                        Tag = _options.HelperImage.Contains(':', StringComparison.Ordinal) ? _options.HelperImage.Split(':')[1] : "latest",
                     },
                     null,
                     new Progress<JSONMessage>(),
