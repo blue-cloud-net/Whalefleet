@@ -1,4 +1,23 @@
 {
+  "backup": {
+    "title": "Backup and restore",
+    "description": "A backup contains the database and its keys. Migrate Docker volumes and external certificates separately.",
+    "download": "Export backup",
+    "choose": "Choose a ZIP backup",
+    "validate": "Validate backup",
+    "validated": "Backup validation passed.",
+    "confirmHint": "Restoring replaces accounts, permissions, and platform settings and restarts this instance.",
+    "password": "Administrator password",
+    "restore": "Restore and restart",
+    "restarting": "The instance is restarting. Waiting for the restore outcome.",
+    "rolledBack": "The restore was rolled back.",
+    "activated": "Instance activated.",
+    "reconnectTimeout": "The restore outcome is unavailable. Refresh to try again.",
+    "failed": "The backup or restore operation failed.",
+    "pending": "The instance was restored. Docker, Agent, webhooks, and scheduled tasks stay paused until you confirm takeover.",
+    "sourceStopped": "I have confirmed the source instance has stopped managing these hosts",
+    "activate": "Confirm takeover"
+  },
   "containerRbac": {
     "hostUpper": "Host container permission ceiling",
     "effective": "Current effective container permissions",
@@ -1341,6 +1360,7 @@
     }
   },
   "permission": {
+    "platform": { "backup": "Backup and restore" },
     "audit": {
       "read": "View audit log"
     },

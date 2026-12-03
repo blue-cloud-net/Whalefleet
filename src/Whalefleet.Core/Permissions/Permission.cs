@@ -225,10 +225,14 @@ public static class Permission
     public const string VariableWrite = "variable.write";
 
     /// <summary>
-    /// 全局作用域的全部权限标识。
+    /// 管理实例备份、恢复与接管。
     /// </summary>
+    public const string PlatformBackup = "platform.backup";
+
+    /// <summary>全局作用域的全部权限标识。</summary>
     public static readonly IReadOnlyList<string> Globals =
     [
+        PlatformBackup,
         UserRead,
         UserWrite,
         RoleRead,

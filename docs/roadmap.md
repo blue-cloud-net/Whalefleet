@@ -1006,10 +1006,11 @@ terminal token 过期后无法重连；断开后不残留容器内进程；
 
 **验收**：
 
-1. 导出备份 → 在新实例恢复 → **原 access token 仍然有效**（证明 `jwt.key` 一并迁移了）
+1. 导出备份后在新实例恢复，验证文件型 `jwt.key` 一致、旧 access / refresh token 均失效、新登录成功
 2. 恢复后容器内 `app` 用户能直接读写数据库与密钥文件（无需手工 chown）
 3. 换浏览器登录后偏好保留
 4. 为一个容器生成的 Traefik labels 粘进 compose 后能通过 Traefik 访问
+5. 自动重启后进入待接管状态，管理员确认前暂停 Docker、Agent、Webhook 和定时任务。中断切换时恢复原数据库和密钥
 
 > 恢复流程现在是「`docker cp` + SSH + 手动 chown」，对外发布前必须产品化——
 > 否则用户第一次恢复备份就会踩到「宿主机属主 vs 容器内 UID 10001」这个坑。

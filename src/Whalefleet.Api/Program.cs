@@ -25,7 +25,9 @@ using Whalefleet.Infrastructure.Agents;
 using Whalefleet.Infrastructure.DependencyInjection;
 using Whalefleet.Infrastructure.Persistence;
 
-var builder = WebApplication.CreateBuilder(args);
+const string rollbackArgument = "--rollback-platform-restore";
+var offlineRollback = args.Contains(rollbackArgument, StringComparer.Ordinal);
+var builder = WebApplication.CreateBuilder(args.Where(arg => arg != rollbackArgument).ToArray());
 
 // Serilog：从配置文件读取（appsettings.json + appsettings.{Environment}.json），
 // 集成 ASP.NET Core 日志（含请求日志中间件）。
@@ -109,6 +111,25 @@ builder.Services.AddHealthChecks();
 // 需要改端口时请使用以下任一方式（优先级自高至低）：
 //   1) 命令行参数：dotnet Whalefleet.Api.dll --urls http://0.0.0.0:9090
 //   2) 无前缀环境变量：URLS=http://0.0.0.0:9090
+var restoreDatabase = builder.Configuration["Persistence:DatabasePath"]
+    ?? throw new InvalidOperationException("Persistence:DatabasePath is required.");
+var restoreFiles = new PlatformRestoreFiles(restoreDatabase);
+if (offlineRollback)
+{
+    restoreFiles.RollBack();
+    return;
+}
+
+var switchingRestore = builder.Configuration.GetValue<bool>("Backup:AutoRestart")
+    && restoreFiles.ApplyBeforeStartup();
+var restoreGate = new RestoreActivationGate(restoreFiles, switchingRestore);
+builder.Services.AddSingleton(restoreFiles);
+builder.Services.AddSingleton(restoreGate);
+if (restoreGate.IsPending)
+{
+    RestoreActivationGate.AddWorkerGate(builder.Services);
+}
+
 var app = builder.Build();
 
 // SPA 配置要在管道搭建前读出来（根目录不存在时要在挂中间件**之前**就知道，
@@ -151,6 +172,7 @@ app.UseSerilogRequestLogging(options =>
 
 // 4) 空响应体的 4xx/5xx（未知路由、405 等）统一包装为 ApiResult。
 app.UseStatusCodePages(StatusCodePageHandler.HandleAsync);
+RestoreActivationGate.UseRequestGate(app);
 
 // 4.1) 服务端错误兜底审计（0.9.0）：只记 5xx。
 //      必须在外层异常处理**之内**（否则看不到端点抛出的异常），
@@ -270,7 +292,18 @@ await app.Services.GetRequiredService<IDatabaseInitializer>().InitializeAsync();
 // 必须在数据库初始化之后——它要读由迁移创建的 users / roles 表。
 await app.Services.GetRequiredService<IAdminBootstrapper>().InitializeAsync();
 
-app.Run();
+if (switchingRestore)
+{
+    var connections = app.Services.GetRequiredService<IDbConnectionFactory>();
+    await using var connection = connections.Create();
+    await connection.OpenAsync();
+    await using var revoke = connection.CreateCommand();
+    revoke.CommandText = "DELETE FROM refresh_tokens";
+    await revoke.ExecuteNonQueryAsync();
+    restoreFiles.CompleteStartup();
+}
+
+await app.RunAsync();
 
 /// <summary>
 /// 标记 Program 为 partial 类，便于集成测试通过 WebApplicationFactory 启动宿主。

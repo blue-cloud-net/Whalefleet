@@ -25,6 +25,15 @@ public sealed class PlatformRestoreFiles
     /// <summary>切换成功后等待管理员确认接管。</summary>
     public bool IsAwaitingActivation => File.Exists(this.PathFor("awaiting-activation"));
 
+    /// <summary>最近一次切换因中断或失败已回滚。</summary>
+    public bool WasRolledBack => File.Exists(this.PathFor("rolled-back"));
+
+    /// <summary>最近一次恢复已确认接管。</summary>
+    public bool WasActivated => File.Exists(this.PathFor("activated"));
+
+    /// <summary>已有确认的恢复或正在切换文件。</summary>
+    public bool IsQueued => File.Exists(this.PathFor("queued")) || File.Exists(this.PathFor("switching"));
+
     /// <summary>登记一次已经验证并确认的恢复。</summary>
     public void Queue()
     {
@@ -49,6 +58,8 @@ public sealed class PlatformRestoreFiles
             Directory.Delete(rollback, recursive: true);
         }
 
+        File.Delete(this.PathFor("rolled-back"));
+        File.Delete(this.PathFor("activated"));
         WriteMarker(this.PathFor("queued"));
     }
 
@@ -140,10 +151,20 @@ public sealed class PlatformRestoreFiles
         File.Delete(this.PathFor("awaiting-activation"));
         File.Delete(this.PathFor("switching"));
         Directory.Delete(rollback, recursive: true);
+        if (!this.WasRolledBack)
+        {
+            WriteMarker(this.PathFor("rolled-back"));
+        }
     }
 
     /// <summary>管理员确认让恢复实例接管。</summary>
-    public void Activate() => File.Delete(this.PathFor("awaiting-activation"));
+    public void Activate()
+    {
+        if (this.IsAwaitingActivation)
+        {
+            File.Move(this.PathFor("awaiting-activation"), this.PathFor("activated"));
+        }
+    }
 
     /// <summary>创建仅由当前进程身份访问的暂存目录。</summary>
     public static void CreatePrivateDirectory(string path)

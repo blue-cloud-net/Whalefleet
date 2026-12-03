@@ -1,4 +1,23 @@
 {
+  "backup": {
+    "title": "备份与恢复",
+    "description": "备份包含数据库和配套密钥。Docker 卷和外部证书需单独迁移。",
+    "download": "导出备份",
+    "choose": "选择 ZIP 备份",
+    "validate": "校验备份",
+    "validated": "备份校验通过。",
+    "confirmHint": "恢复将替换账号、权限和平台配置，实例会自动重启。",
+    "password": "管理员密码",
+    "restore": "确认恢复并重启",
+    "restarting": "实例正在重启，等待恢复结果。",
+    "rolledBack": "恢复已回滚。",
+    "activated": "实例已接管。",
+    "reconnectTimeout": "暂未收到恢复结果，请刷新后重试。",
+    "failed": "备份或恢复操作失败。",
+    "pending": "实例已恢复。确认接管前，Docker、Agent、Webhook 和定时任务保持暂停。",
+    "sourceStopped": "我已确认源实例停止管理这些主机",
+    "activate": "确认接管"
+  },
   "containerRbac": {
     "hostUpper": "主机容器权限上限",
     "effective": "目标容器当前有效权限",
@@ -1341,6 +1360,7 @@
     }
   },
   "permission": {
+    "platform": { "backup": "备份与恢复" },
     "audit": {
       "read": "查看操作审计"
     },

@@ -69,6 +69,7 @@ export function isAdminPermissions(permissions: readonly string[]): boolean {
  * 权限名 → i18n key。未登记的权限直接显示标识本身。
  */
 const PERMISSION_LABEL_KEYS: Record<string, string> = {
+  'platform.backup': 'permission.platform.backup',
   'host.read': 'permission.host.read',
   'host.admin': 'permission.host.admin',
   'container.read': 'permission.container.read',

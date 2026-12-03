@@ -10,12 +10,13 @@ namespace Whalefleet.Infrastructure.Persistence;
 /// <summary>
 /// 创建包含 SQLite 一致性快照及配套密钥的平台备份。
 /// </summary>
-internal static class PlatformBackupArchive
+public static class PlatformBackupArchive
 {
     internal const string DatabaseEntry = "whalefleet.db";
     internal const string ManifestEntry = "manifest.json";
 
-    internal static async Task WriteAsync(
+    /// <summary>将数据库快照和密钥打包。</summary>
+    public static async Task WriteAsync(
         string databasePath,
         string scratchDirectory,
         Stream destination,
@@ -64,7 +65,8 @@ internal static class PlatformBackupArchive
             cancellationToken).ConfigureAwait(false);
     }
 
-    internal static async Task ValidateAndExtractAsync(
+    /// <summary>校验并解开已落盘的备份。</summary>
+    public static async Task ValidateAndExtractAsync(
         Stream input,
         string scratchDirectory,
         long maxExpandedBytes,
@@ -162,6 +164,28 @@ internal static class PlatformBackupArchive
         if (await InspectDatabaseAsync(database, cancellationToken).ConfigureAwait(false) != manifest.SchemaVersion)
         {
             throw new InvalidDataException("The backup database schema does not match the manifest.");
+        }
+    }
+
+    /// <summary>确认备份中存在能登录并接管的全局管理员。</summary>
+    public static async Task EnsureRecoverableAdministratorAsync(string directory, CancellationToken cancellationToken)
+    {
+        await using var database = Open(Path.Combine(directory, DatabaseEntry), SqliteOpenMode.ReadOnly);
+        await database.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = database.CreateCommand();
+        command.CommandText = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM users u
+                INNER JOIN user_role_assignments a ON a.user_id = u.id
+                WHERE u.is_deleted = 0 AND u.is_disabled = 0 AND u.password_hash <> ''
+                    AND a.is_deleted = 0 AND a.host_id IS NULL AND a.container_id IS NULL
+                    AND a.role_id = '00000000-0000-0000-0000-0000000000a1'
+            )
+            """;
+        if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not 1L)
+        {
+            throw new InvalidDataException("The backup has no enabled administrator.");
         }
     }
 

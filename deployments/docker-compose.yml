@@ -82,6 +82,7 @@ services:
       ADMIN__USER: ${ADMIN__USER:-admin}
       ADMIN__PASSWORD: ${ADMIN__PASSWORD:-}
       JWT__SECRET: ${JWT__SECRET:-}
+      Backup__AutoRestart: "true"
       TZ: ${TZ:-UTC}
     # 默认以 0:0 访问属主为 root 的 socket。显式覆盖运行用户时，
     # DOCKER_GID 应设为宿主机 socket 的属组：stat -c '%g' /var/run/docker.sock
@@ -120,6 +121,7 @@ services:
       ADMIN__USER: ${ADMIN__USER:-admin}
       ADMIN__PASSWORD: ${ADMIN__PASSWORD:-}
       JWT__SECRET: ${JWT__SECRET:-}
+      Backup__AutoRestart: "true"
       TZ: ${TZ:-UTC}
       # 指向代理容器的服务名与端口，而不是 socket 路径。
       # 主机侧的连接信息是**数据**（存 hosts 表），不在这里配置——

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getActivationStatus } from '@/api/backup'
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -53,6 +54,13 @@ async function onSubmit() {
     const redirect = route.query.redirect as string | undefined
 
     // 用 replace：登录成功后再回退不应该回到登录页
+    if (auth.hasPermission('platform.backup') && !auth.mustChangePassword) {
+      const status = await getActivationStatus().catch(() => null)
+      if (status?.isPending) {
+        await router.replace({ name: 'settings' })
+        return
+      }
+    }
     await router.replace(redirect || '/overview')
   } catch (error) {
     errorMessage.value = describeLoginError(error)
