@@ -514,7 +514,7 @@
         "detail": "进入编排详情",
         "stop": "停止项目"
       },
-      "composeTag": "Compose",
+      "composeTag": "编排",
       "runningOf": "{running} / {total} 在运行",
       "stop": {
         "keep": "容器会保留，可以再次启动。",
@@ -1086,7 +1086,7 @@
     "teams": "团队",
     "users": "用户管理",
     "volumes": "数据卷",
-    "composes": "Compose"
+    "composes": "编排"
   },
   "network": {
     "action": {
@@ -1181,7 +1181,7 @@
     "oom": "容器「{name}」因内存不足被终止（退出码 {code}）",
     "title": "通知",
     "unread": "{count} 条未读通知",
-    "composeFailed": "Compose 项目「{compose}」（{host}）操作失败：{message}",
+    "composeFailed": "编排项目「{compose}」（{host}）操作失败：{message}",
     "viewAll": "查看全部",
     "markAllRead": "全部标为已读",
     "markedAllRead": "已全部标记为已读",
@@ -1331,12 +1331,12 @@
       "subtitle": "管理容器的持久化数据"
     },
     "composes": {
-      "cap1": "Compose 项目列表",
+      "cap1": "编排项目列表",
       "cap2": "Compose 文件编辑",
       "cap3": "一键部署与销毁",
       "cap4": "服务级状态查看",
       "note": "依赖容器与镜像能力，整块排在 0.10.0。",
-      "title": "Compose 项目",
+      "title": "编排项目",
       "subtitle": "用 Compose 文件部署整套服务，支持一键应用、停止与清理。"
     }
   },
@@ -1368,7 +1368,7 @@
       "team": "团队",
       "user": "用户",
       "volume": "数据卷",
-      "compose": "Compose"
+      "compose": "编排"
     },
     "host": {
       "admin": "修改主机配置",
@@ -1405,8 +1405,8 @@
       "write": "管理数据卷"
     },
     "compose": {
-      "read": "查看 Compose 项目",
-      "write": "部署 / 更新 Compose 项目"
+      "read": "查看编排项目",
+      "write": "部署 / 更新编排项目"
     }
   },
   "prune": {
@@ -1897,20 +1897,20 @@
   },
   "compose": {
     "action": {
-      "deploy": "部署 Compose 项目",
-      "remove": "删除 Compose 项目",
-      "stop": "停止 Compose 项目",
-      "update": "更新 Compose 项目"
+      "deploy": "部署编排项目",
+      "remove": "删除编排项目",
+      "stop": "停止编排项目",
+      "update": "更新编排项目"
     },
     "apply": {
       "content": "Compose 文件",
       "contentHint": "支持 services / networks / volumes；不支持的字段会在部署时报错并指出路径。",
       "contentPlaceholder": "services:\n  app:\n    image: nginx:1.27-alpine\n    ports:\n      - \"8080:80\"\n",
       "contentRequired": "Compose 文件内容不能为空",
-      "deployTitle": "部署 Compose 项目",
-      "name": "Compose 项目名称",
-      "nameHint": "即 Compose 项目名：只能是小写字母、数字、连字符与下划线，且以字母或数字开头。",
-      "nameInvalid": "Compose 项目名称不合法：只能是小写字母、数字、连字符与下划线，且以字母或数字开头。",
+      "deployTitle": "部署编排项目",
+      "name": "编排项目名称",
+      "nameHint": "即 编排项目名：只能是小写字母、数字、连字符与下划线，且以字母或数字开头。",
+      "nameInvalid": "编排项目名称不合法：只能是小写字母、数字、连字符与下划线，且以字母或数字开头。",
       "namePlaceholder": "my-stack",
       "options": "应用选项",
       "pruneOrphans": "清理多余的容器",
@@ -1918,7 +1918,7 @@
       "pullAlways": "拉取最新镜像",
       "pullAlwaysHint": "勾上后会在应用前拉取镜像；拉取失败则本次应用整体失败（不会退回本地旧镜像）。不勾时只在本地缺失镜像时拉取。",
       "secretHint": "环境变量里的口令会随 Compose 文件一起保存，请不要把它提交到代码仓库。",
-      "updateTitle": "更新 Compose 项目"
+      "updateTitle": "更新编排项目"
     },
     "column": {
       "containers": "容器",
@@ -1947,12 +1947,12 @@
     "detail": {
       "pageTitle": "编排详情"
     },
-    "empty": "还没有 Compose 项目",
-    "emptyHint": "点右上角「部署 Compose 项目」提交一份 Compose 文件。",
+    "empty": "还没有编排项目",
+    "emptyHint": "点右上角「部署编排项目」提交一份 Compose 文件。",
     "filter": {
       "statusAll": "全部状态"
     },
-    "loadFailed": "加载 Compose 项目列表失败",
+    "loadFailed": "加载编排项目列表失败",
     "managed": {
       "external": "外部项目",
       "hint": "这个项目不是本平台部署的，没有 Compose 文件，无法更新"
@@ -1962,8 +1962,8 @@
       "title": "有服务还没有起来"
     },
     "remove": {
-      "confirm": "确定删除 Compose 项目「{name}」吗？容器与网络会被清掉，数据卷默认保留。",
-      "title": "删除 Compose 项目"
+      "confirm": "确定删除编排项目「{name}」吗？容器与网络会被清掉，数据卷默认保留。",
+      "title": "删除编排项目"
     },
     "resources": "{networks} 个网络 / {volumes} 个卷",
     "search": {
@@ -1988,13 +1988,13 @@
       "unknown": "未知"
     },
     "task": {
-      "failed": "Compose 项目操作失败",
-      "running": "Compose 项目操作进行中…",
-      "succeeded": "Compose 项目操作完成"
+      "failed": "编排项目操作失败",
+      "running": "编排项目操作进行中…",
+      "succeeded": "编排项目操作完成"
     },
     "total": "共 {total} 个",
     "warnings": {
-      "title": "Compose 项目提示"
+      "title": "编排项目提示"
     },
     "webhook": {
       "enable": "生成 Webhook 令牌",
@@ -2002,7 +2002,7 @@
       "disabled": "未启用",
       "lastUsed": "最近触发：{time}",
       "revoke": "吊销令牌",
-      "revokeConfirm": "吊销后这个 Compose 项目的 Webhook 地址会立即失效，确定吗？",
+      "revokeConfirm": "吊销后这个编排项目的 Webhook 地址会立即失效，确定吗？",
       "revokeFailed": "吊销 Webhook 令牌失败",
       "revokeTitle": "吊销 Webhook 令牌",
       "revoked": "Webhook 令牌已吊销",
@@ -2098,7 +2098,7 @@
     },
     "global": {
       "title": "全局变量",
-      "hint": "对所有 Compose 项目生效；项目级变量同名时覆盖这里的值",
+      "hint": "对所有编排项目生效；项目级变量同名时覆盖这里的值",
       "add": "新增变量",
       "edit": "编辑变量",
       "empty": "还没有全局变量",
@@ -2106,7 +2106,7 @@
     },
     "project": {
       "title": "变量与密钥",
-      "hint": "只对这个 Compose 项目生效；同名的全局变量会被这里的值覆盖",
+      "hint": "只对这个编排项目生效；同名的全局变量会被这里的值覆盖",
       "add": "新增项目变量",
       "edit": "编辑项目变量",
       "empty": "还没有变量，Compose 文件里可以直接使用 ${VAR} 引用全局变量",

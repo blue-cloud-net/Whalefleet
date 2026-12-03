@@ -364,12 +364,12 @@ describe('容器列表表格', () => {
       )
     }
 
-    it('渲染出组行：项目名、Compose 标记与摘要', async () => {
+    it('渲染出组行：项目名、编排标记与摘要', async () => {
       const wrapper = await mountGrouped()
 
       const text = wrapper.text()
       expect(text).toContain('shop')
-      expect(text).toContain('Compose')
+      expect(text).toContain('编排')
       // 摘要用服务端的跨页计数（3 / 5），不是当前页的两个子行
       expect(text).toContain('3 / 5 在运行')
 

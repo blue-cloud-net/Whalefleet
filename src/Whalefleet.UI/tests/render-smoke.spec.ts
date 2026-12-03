@@ -791,7 +791,7 @@ describe('0.5.0 实时通道组件渲染冒烟', () => {
 
     expect(templateBugs(), '渲染期告警').toEqual([])
     // 空白页也是「无告警」的失败形态，所以必须断言内容非空
-    expect(wrapper.text()).toContain('部署 Compose 项目')
+    expect(wrapper.text()).toContain('部署编排项目')
     wrapper.unmount()
   })
 
