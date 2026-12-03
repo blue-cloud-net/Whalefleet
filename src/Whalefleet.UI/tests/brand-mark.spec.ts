@@ -21,11 +21,11 @@ describe('I-3 品牌标', () => {
     expect(read('../index.html')).toContain('rel="icon" href="/favicon.ico"')
   })
 
-  it('前端图片与 I-3 原图一致，中英文 README 引用该原图', () => {
+  it('前端图片与透明底 PNG 一致，中英文 README 引用 I-3 原图', () => {
     const source = 'docs/logo/candidates/brand-I-3.png'
-    const original = readFileSync(fileUrl(`../../../${source}`))
+    const transparent = readFileSync(fileUrl('../../../docs/logo/app-logo-transparent.png'))
     const mark = readFileSync(fileUrl('../public/app-logo.png'))
-    expect(mark.equals(original)).toBe(true)
+    expect(mark.equals(transparent)).toBe(true)
 
     for (const file of ['README.md', 'README.zh-CN.md']) {
       expect(read(`../../../${file}`)).toContain(`src="${source}"`)

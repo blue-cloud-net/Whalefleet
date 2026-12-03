@@ -9,7 +9,7 @@ const logoUrl = `${import.meta.env.BASE_URL}app-logo.png`
     :src="logoUrl"
     :width="size"
     :height="size"
-    class="inline-block shrink-0 rounded-[22%]"
+    class="inline-block shrink-0"
     alt=""
   />
 </template>
