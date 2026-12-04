@@ -445,6 +445,16 @@ DDD 战术模式（聚合根 / 领域事件 / 领域服务）**已整体移除**
 
 ---
 
+## 版本开发分支收尾
+
+- 版本开发在独立 worktree 和 `feat/vX.Y.Z` 分支上进行。**禁止把 `dev` 合入版本开发分支**。
+- 收尾先在 `dev` 提交已有改动，确认 `dev` 与版本 worktree 均干净。站在 `dev` 执行
+  `git merge --no-ff feat/vX.Y.Z`。
+- 在合并后的 `dev` 上复验。通过后确认版本 worktree 仍然干净、版本分支已合入 `dev`，再回收 worktree。
+  复验失败就保留 worktree，修复后再验。
+
+---
+
 ## 发布流程
 
 > **一句话**：合并进 `main` 不是发布；**合并 Release Please 开出的「版本号 PR」才是发布**。
@@ -556,7 +566,7 @@ flowchart TD
 
 - **scope 可选**，但**改动落在某个模块 / 项目级关注点上时必须带**（跨模块一律拆成多次提交）
 - **破坏性变更**用 `feat!:` / `fix!:`
-- **分支**：`main`（仅稳定发布）+ `dev`（集成分支）；**Squash merge**；**PR 标题**走 Conventional Commits
+- **分支**：`main`（仅稳定发布）+ `dev`（集成分支）；`dev` 合入 `main` 的 PR 使用 **Squash merge**；**PR 标题**走 Conventional Commits
 - 详细规范见 [docs/constraints.md](docs/constraints.md)
 
 ### scope 取值
