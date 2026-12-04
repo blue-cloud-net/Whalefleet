@@ -70,6 +70,7 @@ export function isAdminPermissions(permissions: readonly string[]): boolean {
  */
 const PERMISSION_LABEL_KEYS: Record<string, string> = {
   'platform.backup': 'permission.platform.backup',
+  'platform.settings.write': 'permission.platform.siteSettingsWrite',
   'host.read': 'permission.host.read',
   'host.admin': 'permission.host.admin',
   'container.read': 'permission.container.read',
@@ -103,6 +104,7 @@ export function permissionLabelKey(permission: string): string | null {
 
 /** 资源域 → i18n key（权限矩阵的分组标题）。未登记的域回退显示域本身。 */
 const DOMAIN_LABEL_KEYS: Record<string, string> = {
+  platform: 'permission.domain.platform',
   host: 'permission.domain.host',
   container: 'permission.domain.container',
   image: 'permission.domain.image',

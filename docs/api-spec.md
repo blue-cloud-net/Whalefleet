@@ -427,6 +427,19 @@ flowchart LR
 > 而「已登出的令牌被使用」只说明对方拿着一个已经作废的凭据（例如用户在多设备场景下的旧副本），
 > 牵连其他会话没有安全收益，反而会误伤。两者的区别由 `replaced_by_token_hash` 是否为空表达。
 
+### 站点设置与会话时限（0.18.0）
+
+- `GET /api/v1/site/info` 公开返回 `siteName`。`POST /api/v1/site/get`
+  返回当前站点名称、登录落地页与有效资源上传上限。
+- `POST /api/v1/admin/settings/site/{get,update}` 需要 `platform.settings.write`。
+  保存携带 `revision`，冲突返回 409。落地页支持 `overview`、`hosts` 和
+  `host-dashboard`，最后一种提供 `landingHost` 主机名。
+- `maxSessionMinutes` 自首次登录起算，`idleSessionMinutes` 自最近一次主动操作起算，
+  取最早截止时间。两项都以 0 关闭。保存会立即更新现有会话的策略，已撤销会话保持失效。
+  `POST /api/v1/auth/activity` 记录浏览器主动操作，后台刷新不计入活动。
+- `maxUploadBytes` 为资源上传字节上限，空值继承部署设置。镜像构建、镜像和容器导入、
+  容器与卷文件写入执行有效限额。备份上传使用独立限制。
+
 ### 个人偏好（0.18.0）
 
 - `POST /api/v1/me/preferences/get` 返回当前账号的 `preferences`，首次保存前为 `null`。

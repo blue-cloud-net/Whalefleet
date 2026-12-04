@@ -1,4 +1,21 @@
 {
+  "site": {
+    "maxSession": "Maximum session duration (minutes)",
+    "idleSession": "Idle timeout (minutes)",
+    "sessionHint": "Use 0 to disable. Changes apply immediately to all sessions, including yours.",
+    "title": "Site settings",
+    "name": "Site name",
+    "landingPage": "Default landing page",
+    "overview": "Overview",
+    "hosts": "Hosts",
+    "hostDashboard": "Host dashboard",
+    "host": "Host name",
+    "uploadLimit": "Resource upload limit (bytes)",
+    "uploadHint": "Leave blank to use the deployment limit of {limit} bytes.",
+    "save": "Save settings",
+    "saved": "Site settings saved.",
+    "failed": "Site settings could not be loaded or saved. Try again."
+  },
   "proxy": {
     "title": "Generate proxy configuration",
     "service": "Compose service",
@@ -1377,7 +1394,7 @@
     }
   },
   "permission": {
-    "platform": { "backup": "Backup and restore" },
+    "platform": { "backup": "Backup and restore", "siteSettingsWrite": "Site settings" },
     "audit": {
       "read": "View audit log"
     },
@@ -1394,6 +1411,7 @@
       "write": "Operate containers"
     },
     "domain": {
+      "platform": "Platform",
       "audit": "Audit",
       "alert": "Alerts",
       "container": "Containers",

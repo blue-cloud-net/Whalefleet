@@ -5,6 +5,7 @@ import { usePreferencesStore, PAGE_SIZE_ALL, PAGE_SIZE_OPTIONS } from '@/stores/
 import { setLocale, type AppLocale } from '@/locales'
 import AuthorizationSettingsCard from '@/components/business/AuthorizationSettingsCard.vue'
 import SecuritySettingsCard from '@/components/business/SecuritySettingsCard.vue'
+import SiteSettingsCard from '@/components/business/SiteSettingsCard.vue'
 import PlatformBackupCard from '@/components/business/PlatformBackupCard.vue'
 import GlobalVariablesCard from '@/components/business/GlobalVariablesCard.vue'
 import { preferencesSyncError, retryPreferencesSync } from '@/composables/useAccountPreferences'
@@ -56,6 +57,7 @@ function onLocaleChange(next: AppLocale) {
       </div>
       <AuthorizationSettingsCard v-if="auth.isAdmin" />
       <SecuritySettingsCard />
+      <SiteSettingsCard v-if="auth.hasPermission('platform.settings.write')" />
       <PlatformBackupCard v-if="auth.hasPermission('platform.backup')" />
       <!--
         全局变量（0.15.0）。门控用 `variable.read` 而不是 `isAdmin`：

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
+using Whalefleet.Api.Configuration;
 using Whalefleet.Api.Security;
 using Whalefleet.Application.Abstractions;
 using Whalefleet.Application.Abstractions.Auditing;
@@ -271,7 +272,8 @@ public sealed class ContainersController : ControllerBase
                 target.HostName,
                 target.ContainerId,
                 target.Shell,
-                target.Command),
+                target.Command,
+                Guid.TryParse(this.User.FindFirst(JwtClaimNames.SessionId)?.Value, out var sessionId) ? sessionId : null),
             _clock.GetUtcNow().UtcDateTime);
 
         return this.Ok(ApiResults.Ok(new ContainerTerminalTokenResult(token.Value, token.ExpiresAt)));
@@ -1049,14 +1051,10 @@ public sealed class ContainersController : ControllerBase
     {
         ArgumentNullException.ThrowIfNull(body);
 
-        if (this.Request.ContentLength is long declaredLength && declaredLength > _filesOptions.MaxUploadBytes)
-        {
-            throw new BusinessException(
-                ErrorCodes.UploadTooLarge,
-                $"上传体积超过上限（{_filesOptions.MaxUploadBytes} 字节）");
-        }
-
-        await using var limited = new LimitedReadStream(body, _filesOptions.MaxUploadBytes);
+        var limit = await ResourceUploadLimit.GetAsync(this.HttpContext, _filesOptions.MaxUploadBytes, cancellationToken)
+            .ConfigureAwait(false);
+        ResourceUploadLimit.EnsureLength(this.Request.ContentLength ?? 0, limit);
+        await using var limited = new LimitedReadStream(body, limit);
 
         var result = await _transfers
             .ImportAsync(hostId, limited, repository, tag, message, changes, cancellationToken)

@@ -207,6 +207,7 @@ app.UseAuthentication();
 //     它只回答「会话是否还有效 / 账号是否停用 / 是否必须改密」，
 //     权限判定仍是 IPermissionChecker 的职责。
 app.UseMiddleware<AccountSessionMiddleware>();
+app.UseSiteSessionTimeout();
 
 app.UseAuthorization();
 

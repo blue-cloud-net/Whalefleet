@@ -123,6 +123,11 @@ internal sealed class JwtTerminalTokenService : ITerminalTokenService
         identity.AddClaim(new Claim(_containerClaim, grant.ContainerId));
         identity.AddClaim(new Claim(_shellClaim, grant.Shell));
 
+        if (grant.SessionId is Guid sessionId)
+        {
+            identity.AddClaim(new Claim(JwtClaimNames.SessionId, sessionId.ToString("D")));
+        }
+
         if (!String.IsNullOrEmpty(grant.Command))
         {
             identity.AddClaim(new Claim(_commandClaim, grant.Command));
@@ -212,6 +217,8 @@ internal sealed class JwtTerminalTokenService : ITerminalTokenService
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        return new TerminalSessionGrant(userId, hostId, containerId, shellPath, command);
+        Guid? sessionId = claims.TryGetValue(JwtClaimNames.SessionId, out var sid)
+            && Guid.TryParse(sid as string, out var parsedId) ? parsedId : null;
+        return new TerminalSessionGrant(userId, hostId, containerId, shellPath, command, sessionId);
     }
 }

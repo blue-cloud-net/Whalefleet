@@ -104,6 +104,7 @@ public static class InfrastructureServiceCollectionExtensions
         //   * 清理队列 —— Singleton（生产者与消费者必须在同一个实例上）。
         services.AddScoped<ISecuritySettingsStore, SqliteSecuritySettingsStore>();
         services.AddScoped<IUserPreferencesStore, SqliteUserPreferencesStore>();
+        services.AddScoped<ISiteSettingsStore, SqliteSiteSettingsStore>();
         services.AddSingleton<ISessionStatusCache, SessionStatusCache>();
         services.AddSingleton<SessionCleanupQueue>();
         services.AddSingleton<ISessionCleanupQueue>(static provider =>

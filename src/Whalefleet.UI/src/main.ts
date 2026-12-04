@@ -17,6 +17,8 @@ import '@/styles/main.css'
 import App from './App.vue'
 import { router } from './router'
 import { i18n } from './locales'
+import { startSessionActivity } from './composables/sessionActivity'
+import { loadSiteName } from './composables/useSiteName'
 import { startAccountPreferencesSync } from './composables/useAccountPreferences'
 import { useThemeStore } from './stores/theme'
 import { useAuthStore } from './stores/auth'
@@ -71,6 +73,8 @@ themeStore.bindSystemThemeListener()
 // 续期按需发生——等请求真收到 401 时由 api/index.ts 静默刷新。
 useAuthStore().bootstrap()
 startAccountPreferencesSync()
+void loadSiteName()
+startSessionActivity()
 
 // ===== 清理主机 store 的历史持久化数据（该 store 已改为不持久化）=====
 purgeLegacyHostStorage()

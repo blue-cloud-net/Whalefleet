@@ -8,7 +8,9 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
+using Whalefleet.Api.Configuration;
 using Whalefleet.Api.Errors;
+using Whalefleet.Application.Abstractions;
 using Whalefleet.Application.Abstractions.Auditing;
 using Whalefleet.Application.Abstractions.Terminal;
 using Whalefleet.Application.Common;
@@ -116,6 +118,14 @@ internal static class ContainerTerminalEndpoint
                     "终端令牌无效或已过期，请重新打开终端。")
                 .ConfigureAwait(false);
 
+            return;
+        }
+
+        var siteSessions = context.RequestServices.GetRequiredService<ISiteSettingsStore>();
+        if (grant.SessionId is Guid sessionId && !await siteSessions
+            .HasSessionTimeAsync(sessionId, clock.GetUtcNow().UtcDateTime, context.RequestAborted).ConfigureAwait(false))
+        {
+            await WriteErrorAsync(context, ErrorCodes.TerminalTokenInvalid, "终端所属登录会话已失效。").ConfigureAwait(false);
             return;
         }
 
@@ -240,7 +250,29 @@ internal static class ContainerTerminalEndpoint
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
 
                 var toClient = PumpToClientAsync(session, socket, linked.Token);
-                var fromClient = PumpFromClientAsync(socket, session, linked.Token);
+                var siteSessions = context.RequestServices.GetRequiredService<ISiteSettingsStore>();
+                var lastActivity = DateTime.MinValue;
+                async Task<bool> RefreshActivityAsync(CancellationToken token)
+                {
+                    if (grant.SessionId is not Guid id)
+                    {
+                        return true;
+                    }
+
+                    var now = clock.GetUtcNow().UtcDateTime;
+                    if (now - lastActivity < TimeSpan.FromSeconds(5))
+                    {
+                        return true;
+                    }
+
+                    lastActivity = now;
+                    return await siteSessions.RecordSessionActivityAsync(id, now, token).ConfigureAwait(false);
+                }
+
+                var fromClient = PumpFromClientAsync(socket, session, linked.Token, RefreshActivityAsync);
+                var siteMonitor = grant.SessionId is Guid parentSession
+                    ? SiteSessionTimeout.MonitorAsync(siteSessions, clock, parentSession, linked.Cancel, linked.Token)
+                    : Task.CompletedTask;
 
                 var monitor = Whalefleet.Api.Realtime.ContainerPermissionMonitor.RunAsync(
                     context.RequestServices.GetRequiredService<IServiceScopeFactory>(), grant.UserId,
@@ -252,7 +284,7 @@ internal static class ContainerTerminalEndpoint
                 // 只关一半会留下一个「还在往容器里写、但没人读输出」的连接。
                 await linked.CancelAsync().ConfigureAwait(false);
 
-                await AwaitQuietlyAsync(toClient, fromClient, monitor).ConfigureAwait(false);
+                await AwaitQuietlyAsync(toClient, fromClient, monitor, siteMonitor).ConfigureAwait(false);
 
                 await CloseSocketAsync(socket).ConfigureAwait(false);
             }
@@ -366,7 +398,8 @@ internal static class ContainerTerminalEndpoint
     internal static async Task<string> PumpFromClientAsync(
         WebSocket socket,
         IContainerTerminalSession session,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<CancellationToken, Task<bool>>? recordActivity = null)
     {
         var buffer = new byte[_inputBufferSize];
         using var textMessage = new MemoryStream();
@@ -408,6 +441,11 @@ internal static class ContainerTerminalEndpoint
 
                     textMessage.SetLength(0);
                     continue;
+                }
+
+                if (recordActivity is not null && !await recordActivity(cancellationToken).ConfigureAwait(false))
+                {
+                    return "session-expired";
                 }
 
                 await session.WriteAsync(buffer, 0, result.Count, cancellationToken).ConfigureAwait(false);

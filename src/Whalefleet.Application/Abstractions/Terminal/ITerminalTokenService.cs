@@ -8,6 +8,7 @@ namespace Whalefleet.Application.Abstractions.Terminal;
 /// <param name="ContainerId">容器标识（完整 ID / 短 ID / 名称，由调用方决定粒度）。</param>
 /// <param name="Shell">要启动的 shell 绝对路径（已过白名单校验）。</param>
 /// <param name="Command">非交互模式下要执行的一条命令；<see langword="null"/> 表示开交互式 shell。</param>
+/// <param name="SessionId">发起终端的网页登录会话。</param>
 /// <remarks>
 /// <para><b>为什么把「容器」与「命令」放进令牌而不是留在查询串里</b>：查询串是客户端完全可控的。
 /// 若令牌只证明「这个人是某人」，那么一条为 A 容器签发的令牌就能被拿去连 B 容器，
@@ -21,7 +22,8 @@ public sealed record TerminalSessionGrant(
     string HostId,
     string ContainerId,
     string Shell,
-    string? Command);
+    string? Command,
+    Guid? SessionId = null);
 
 /// <summary>
 /// 已签发的 terminal token。

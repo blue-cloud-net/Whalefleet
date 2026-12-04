@@ -62,13 +62,14 @@ internal sealed class SqliteRefreshTokenRepository : RepositoryBase<RefreshToken
     // 轮换：原地更新同一行（会话 id 不变）。
     // ⚠️ previous_token_hash = token_hash 取的是**更新前**的值（SQLite 的 UPDATE
     //    右侧全部按旧行求值），因此旧哈希被保留下来用于重放检测。
-    private static readonly string _rotateSql = """
+    private static readonly string _rotateSql = $"""
         UPDATE refresh_tokens
         SET previous_token_hash = token_hash,
             token_hash = @TokenHash,
             expires_at = @ExpiresAt,
-            rotated_at = @RotatedAt
-        WHERE id = @Id
+            rotated_at = @UtcNow
+        WHERE id = @Id AND revoked_at IS NULL AND expires_at > @UtcNow
+            AND {SqliteSiteSettingsStore.SessionWithinPolicy}
         """;
 
     // 指纹变化时覆盖（只记录、不判定）。
@@ -306,7 +307,7 @@ internal sealed class SqliteRefreshTokenRepository : RepositoryBase<RefreshToken
                     Id = id.ToStorageText(),
                     TokenHash = newTokenHash,
                     ExpiresAt = newExpiresAt,
-                    RotatedAt = rotatedAt,
+                    UtcNow = rotatedAt,
                 },
                 cancellationToken: cancellationToken))
             .ConfigureAwait(false);

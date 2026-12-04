@@ -18,6 +18,9 @@ public static class PermissionPolicies
     /// </summary>
     public const string PlatformBackup = "perm.platform.backup";
 
+    /// <summary>保存站点设置。</summary>
+    public const string SiteSettingsWrite = "perm.platform.settings.write";
+
     /// <summary>查看用户列表与详情。</summary>
     public const string UsersRead = "perm.user.read";
 

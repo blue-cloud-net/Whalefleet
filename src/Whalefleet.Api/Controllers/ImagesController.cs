@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
+using Whalefleet.Api.Configuration;
 using Whalefleet.Api.Security;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.Files;
@@ -276,6 +277,7 @@ public sealed class ImagesController : ControllerBase
     /// 而守护进程侧的长构建另有时限问题（见 roadmap 的 SignalR 计划）。</para>
     /// </remarks>
     [HttpPost("build")]
+    [TypeFilter(typeof(BoundedMultipartUploadFilter))]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(ApiResult<ImageBuildResult>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResult), StatusCodes.Status400BadRequest)]
@@ -293,6 +295,9 @@ public sealed class ImagesController : ControllerBase
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(request);
 
+        var limit = await ResourceUploadLimit.GetAsync(this.HttpContext, _filesOptions.MaxUploadBytes, cancellationToken)
+            .ConfigureAwait(false);
+        ResourceUploadLimit.EnsureLength(context.Length, limit);
         await using var stream = context.OpenReadStream();
 
         var result = await _buildPush.BuildAsync(
@@ -573,14 +578,10 @@ public sealed class ImagesController : ControllerBase
         // 请求头已知长度时**提前拒绝**：否则要先把这 GB 级请求体传给守护进程，
         // 让它读到一半才发现超限——那时网络与磁盘都已经白花了。
         // 不知道长度（chunked）时靠 LimitedReadStream 在流式读取中逐字节兜底。
-        if (this.Request.ContentLength is long declaredLength && declaredLength > _filesOptions.MaxUploadBytes)
-        {
-            throw new BusinessException(
-                ErrorCodes.UploadTooLarge,
-                $"上传体积超过上限（{_filesOptions.MaxUploadBytes} 字节）");
-        }
-
-        await using var limited = new LimitedReadStream(body, _filesOptions.MaxUploadBytes);
+        var limit = await ResourceUploadLimit.GetAsync(this.HttpContext, _filesOptions.MaxUploadBytes, cancellationToken)
+            .ConfigureAwait(false);
+        ResourceUploadLimit.EnsureLength(this.Request.ContentLength ?? 0, limit);
+        await using var limited = new LimitedReadStream(body, limit);
 
         var result = await _transfers
             .ImportAsync(hostId, limited, cancellationToken)

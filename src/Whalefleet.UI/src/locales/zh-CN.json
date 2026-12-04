@@ -1,4 +1,21 @@
 {
+  "site": {
+    "maxSession": "会话最长时长（分钟）",
+    "idleSession": "空闲超时（分钟）",
+    "sessionHint": "0 表示关闭。更改会立即应用到所有会话，包括当前会话。",
+    "title": "站点设置",
+    "name": "站点名称",
+    "landingPage": "登录后打开",
+    "overview": "总览",
+    "hosts": "主机列表",
+    "hostDashboard": "主机仪表盘",
+    "host": "主机名称",
+    "uploadLimit": "资源上传上限（字节）",
+    "uploadHint": "留空使用部署上限（{limit} 字节）。",
+    "save": "保存设置",
+    "saved": "站点设置已保存。",
+    "failed": "无法读取或保存站点设置，请重试。"
+  },
   "proxy": {
     "title": "生成反代配置",
     "service": "Compose 服务",
@@ -1377,7 +1394,7 @@
     }
   },
   "permission": {
-    "platform": { "backup": "备份与恢复" },
+    "platform": { "backup": "备份与恢复", "siteSettingsWrite": "站点设置" },
     "audit": {
       "read": "查看操作审计"
     },
@@ -1394,6 +1411,7 @@
       "write": "操作容器"
     },
     "domain": {
+      "platform": "平台",
       "audit": "审计",
       "alert": "告警",
       "container": "容器",

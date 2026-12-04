@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { getSite } from '@/api/site'
+import { useHostStore } from '@/stores/host'
+import { siteName } from '@/composables/useSiteName'
 import { getActivationStatus } from '@/api/backup'
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -51,7 +54,7 @@ async function onSubmit() {
   try {
     await auth.login(form.username, form.password)
 
-    const redirect = route.query.redirect as string | undefined
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : undefined
 
     // 用 replace：登录成功后再回退不应该回到登录页
     if (auth.hasPermission('platform.backup') && !auth.mustChangePassword) {
@@ -61,7 +64,23 @@ async function onSubmit() {
         return
       }
     }
-    await router.replace(redirect || '/overview')
+    if (redirect?.startsWith('/') && !redirect.startsWith('//') && !redirect.includes('\\')
+      && ['login', 'not-found'].every(name => router.resolve(redirect).name !== name)) {
+      await router.replace(redirect)
+      return
+    }
+
+    const site = auth.mustChangePassword ? null : await getSite().catch(() => null)
+    if (site?.landingPage === 'hosts' && auth.isAdmin) {
+      await router.replace({ name: 'hosts' })
+    } else if (site?.landingPage === 'host-dashboard' && site.landingHost) {
+      const hosts = useHostStore()
+      await hosts.ensureLoaded()
+      const target = hosts.hosts.find(host => host.id.toLowerCase() === site.landingHost?.toLowerCase())
+      await router.replace(target ? { name: 'host-dashboard', params: { hostId: target.id } } : { name: 'overview' })
+    } else {
+      await router.replace({ name: 'overview' })
+    }
   } catch (error) {
     errorMessage.value = describeLoginError(error)
   } finally {
@@ -112,7 +131,7 @@ function describeLoginError(error: unknown): string {
         </span>
         <div class="text-center">
           <h1 class="text-xl font-semibold tracking-tight text-content-strong">
-            {{ t('auth.login.title') }}
+            {{ siteName }}
           </h1>
           <p class="mt-1 text-xs text-content-muted">{{ t('app.tagline') }}</p>
         </div>

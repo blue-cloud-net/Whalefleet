@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
+using Whalefleet.Api.Configuration;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.Files;
 
@@ -138,6 +139,7 @@ public sealed class VolumeFilesController : ControllerBase
     /// <response code="404">主机（<c>1300</c>）或卷（<c>1401</c>）不存在。</response>
     /// <response code="413">上传体积超过上限（<c>1407</c>）。</response>
     [HttpPost("write")]
+    [TypeFilter(typeof(BoundedMultipartUploadFilter))]
     [Consumes("multipart/form-data")]
     [DisableRequestSizeLimit]
     [ProducesResponseType(typeof(ApiResult<long>), StatusCodes.Status200OK)]
@@ -165,12 +167,9 @@ public sealed class VolumeFilesController : ControllerBase
             throw new ArgumentException("上传内容不能为空。", nameof(file));
         }
 
-        if (file.Length > _options.MaxUploadBytes)
-        {
-            throw new BusinessException(
-                ErrorCodes.UploadTooLarge,
-                $"上传体积超过上限（{_options.MaxUploadBytes} 字节）");
-        }
+        var limit = await ResourceUploadLimit.GetAsync(this.HttpContext, _options.MaxUploadBytes, cancellationToken)
+            .ConfigureAwait(false);
+        ResourceUploadLimit.EnsureLength(file.Length, limit);
 
         await using var stream = file.OpenReadStream();
 
