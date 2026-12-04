@@ -1,4 +1,68 @@
 {
+  "site": {
+    "maxSession": "Maximum session duration (minutes)",
+    "idleSession": "Idle timeout (minutes)",
+    "sessionHint": "Use 0 to disable. Changes apply immediately to all sessions, including yours.",
+    "title": "Site settings",
+    "name": "Site name",
+    "landingPage": "Default landing page",
+    "overview": "Overview",
+    "hosts": "Hosts",
+    "hostDashboard": "Host dashboard",
+    "host": "Host name",
+    "uploadLimit": "Resource upload limit (bytes)",
+    "uploadHint": "Leave blank to use the deployment limit of {limit} bytes.",
+    "save": "Save settings",
+    "saved": "Site settings saved.",
+    "failed": "Site settings could not be loaded or saved. Try again."
+  },
+  "proxy": {
+    "title": "Generate proxy configuration",
+    "service": "Compose service",
+    "format": "Proxy",
+    "domain": "Public hostname",
+    "containerPort": "Container TCP port",
+    "upstreamPort": "Upstream TCP port",
+    "network": "Shared Docker network (optional)",
+    "tlsResolver": "TLS certificate resolver (optional)",
+    "upstream": "Upstream reachable by the proxy",
+    "traefikHint": "Paste the labels under the target Compose service and make sure Traefik shares a network with the container.",
+    "nginxHint": "Put this snippet in the nginx http context and make sure nginx can reach the upstream host and port.",
+    "preview": "Configuration preview",
+    "copy": "Copy configuration",
+    "copied": "Configuration copied",
+    "copyFailed": "Copy failed. Select and copy the preview manually."
+  },
+  "backup": {
+    "hostType": "Connection type",
+    "startExport": "Prepare backup",
+    "exportSnapshot": "Creating the database snapshot…",
+    "exportPackaging": "Packaging the backup…",
+    "exportReady": "Backup ready to download.",
+    "editHost": "Edit host",
+    "hostEndpoint": "New endpoint (optional)",
+    "hostSaved": "Host configuration saved.",
+    "hostEnabled": "Enabled",
+    "hostDisabled": "Disabled",
+    "activeAutomation": "Takeover resumes {webhooks} webhooks and {policies} image update policies.",
+    "title": "Backup and restore",
+    "description": "A backup contains the database and its keys. Migrate Docker volumes and external certificates separately.",
+    "download": "Export backup",
+    "choose": "Choose a ZIP backup",
+    "validate": "Validate backup",
+    "validated": "Backup validation passed.",
+    "confirmHint": "Restoring replaces accounts, permissions, and platform settings and restarts this instance.",
+    "password": "Administrator password",
+    "restore": "Restore and restart",
+    "restarting": "The instance is restarting. Waiting for the restore outcome.",
+    "rolledBack": "The restore was rolled back.",
+    "activated": "Instance activated.",
+    "reconnectTimeout": "The restore outcome is unavailable. Refresh to try again.",
+    "failed": "The backup or restore operation failed.",
+    "pending": "The instance was restored. Docker, Agent, webhooks, and scheduled tasks stay paused until you confirm takeover.",
+    "sourceStopped": "I have confirmed the source instance has stopped managing these hosts",
+    "activate": "Confirm takeover"
+  },
   "containerRbac": {
     "hostUpper": "Host container permission ceiling",
     "effective": "Current effective container permissions",
@@ -1341,6 +1405,7 @@
     }
   },
   "permission": {
+    "platform": { "backup": "Backup and restore", "siteSettingsWrite": "Site settings" },
     "audit": {
       "read": "View audit log"
     },
@@ -1357,6 +1422,7 @@
       "write": "Operate containers"
     },
     "domain": {
+      "platform": "Platform",
       "audit": "Audit",
       "alert": "Alerts",
       "container": "Containers",
@@ -1591,6 +1657,8 @@
     "total": "{total} roles"
   },
   "settings": {
+    "preferencesSyncError": "Could not sync account preferences.",
+    "preferencesSyncRetry": "Retry sync",
     "appearance": "Appearance",
     "language": "Interface language",
     "list": "List preferences",

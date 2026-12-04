@@ -36,6 +36,8 @@ public static class PermissionAuthorizationServiceCollectionExtensions
 
         services.AddAuthorization(options =>
         {
+            AddPolicy(options, PermissionPolicies.PlatformBackup, Permission.PlatformBackup);
+            AddPolicy(options, PermissionPolicies.SiteSettingsWrite, Permission.SiteSettingsWrite);
             AddPolicy(options, PermissionPolicies.UsersRead, Permission.UserRead);
             AddPolicy(options, PermissionPolicies.UsersWrite, Permission.UserWrite);
             AddPolicy(options, PermissionPolicies.RolesRead, Permission.RoleRead);

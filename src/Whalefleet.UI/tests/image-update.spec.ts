@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createSSRApp, h } from 'vue'
-import { renderToString } from '@vue/server-renderer'
+import { renderToString } from 'vue/server-renderer'
 import ElementPlus from 'element-plus'
 import { i18n } from '../src/locales'
 import ImageUpdateIndicator from '../src/components/business/ImageUpdateIndicator.vue'

@@ -427,6 +427,48 @@ flowchart LR
 > 而「已登出的令牌被使用」只说明对方拿着一个已经作废的凭据（例如用户在多设备场景下的旧副本），
 > 牵连其他会话没有安全收益，反而会误伤。两者的区别由 `replaced_by_token_hash` 是否为空表达。
 
+### 站点设置与会话时限（0.18.0）
+
+- `GET /api/v1/site/info` 公开返回 `siteName`。`POST /api/v1/site/get`
+  返回当前站点名称、登录落地页与有效资源上传上限。
+- `POST /api/v1/admin/settings/site/{get,update}` 需要 `platform.settings.write`。
+  保存携带 `revision`，冲突返回 409。落地页支持 `overview`、`hosts` 和
+  `host-dashboard`，最后一种提供 `landingHost` 主机名。
+- `maxSessionMinutes` 自首次登录起算，`idleSessionMinutes` 自最近一次主动操作起算，
+  取最早截止时间。两项都以 0 关闭。保存会立即更新现有会话的策略，已撤销会话保持失效。
+  `POST /api/v1/auth/activity` 记录浏览器主动操作，后台刷新不计入活动。
+- `maxUploadBytes` 为资源上传字节上限，空值继承部署设置。镜像构建、镜像和容器导入、
+  容器与卷文件写入执行有效限额。备份上传使用独立限制。
+
+### 个人偏好（0.18.0）
+
+- `POST /api/v1/me/preferences/get` 返回当前账号的 `preferences`，首次保存前为 `null`。
+- `POST /api/v1/me/preferences/update` 按字段更新并返回已保存的 `themeMode`、`themeColor`、
+  `locale` 和 `pageSize`。传 `initializeOnly: true` 时只在当前账号还没有偏好记录时写入。
+  `pageSize: 0` 表示界面的「全部」。
+
+### 平台备份与恢复（0.18.0）
+
+平台管理员凭全局 `platform.backup` 调用以下 RPC。默认 Compose 部署启用
+`Backup__AutoRestart=true`。独立进程开启该选项时需要配置能重新拉起正常退出进程的监管器。
+
+| 方法与路径 | 输入与行为 |
+| --- | --- |
+| `POST /api/v1/admin/backups/export` | 在线生成 SQLite 快照，以 ZIP 附件返回数据库、校验清单和文件型密钥 |
+| `POST /api/v1/admin/backups/export-ticket` | 启动后台导出，返回 202 和绑定当前会话的 `ticket`，就绪后保留 15 分钟 |
+| `POST /api/v1/admin/backups/export-status` | 提交 `ticket`，返回 `snapshot`、`packaging`、`ready` 或 `failed` |
+| `POST /api/v1/admin/backups/download` | 以表单字段 `ticket` 交付 ZIP，不通过 URL 传递票据 |
+| `POST /api/v1/admin/backups/stage` | `application/octet-stream` 上传新版 ZIP，成功返回 `receipt` 与 `expiresAt` |
+| `POST /api/v1/admin/backups/apply` | `receipt` 与当前管理员 `password`，返回 202 后请求应用退出 |
+| `POST /api/v1/backups/restore-status` | 用短期 `receipt` 查询 `staged`、`restarting`、`awaitingActivation`、`rolledBack` 或 `activated` |
+| `POST /api/v1/admin/backups/activation-status` | 返回 `isPending`、待接管主机状态与已启用自动化的计数 |
+| `POST /api/v1/admin/backups/activation-hosts/{name}/update` | 待接管时保存主机的 `enabled`，Docker 主机可提供 `endpoint` 和新的 `type`（`socket` 或 `tcp`）。保存时不连接主机 |
+| `POST /api/v1/admin/backups/activate` | 当前管理员 `password` 与 `sourceStopped: true`，解除待接管状态 |
+
+恢复成功后需使用备份中的账号重新登录。待接管期间外部管理请求返回 503。
+需要离线回滚时，先停止实例，再用同一部署配置和数据卷启动一次
+`dotnet Whalefleet.Api.dll --rollback-platform-restore`，完成后按常规命令启动。
+
 ### MCP 与访问令牌（1.0.0 之后）
 
 > MCP 端点是 **JSON-RPC 2.0 协议面**，不返回 `ApiResult` 信封（与 `GET /healthz` 同类例外）。

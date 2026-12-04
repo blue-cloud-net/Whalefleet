@@ -8,6 +8,7 @@ using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 
 using Whalefleet.Application.Abstractions;
+using Whalefleet.Application.Abstractions.Persistence;
 using Whalefleet.Application.Common;
 using Whalefleet.Core.Permissions;
 using Whalefleet.Core.Users;
@@ -75,6 +76,183 @@ public class AdminUsersEndpointsTests : IAsyncLifetime
 
     /// <inheritdoc />
     public async Task DisposeAsync() => await _factory.DisposeAsync();
+
+    [Fact]
+    public async Task 平台备份_全局权限_导出与接管状态()
+    {
+        using var admin = await this.LoginAsync(_adminName, _adminPassword);
+        using var viewer = await this.LoginAsync(_operatorName, _userPassword);
+        const string prefix = "/api/v1/admin/backups/";
+
+        using var forbidden = await viewer.PostAsJsonAsync(prefix + "export", new { });
+        forbidden.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        using var export = await admin.PostAsJsonAsync(prefix + "export", new { });
+        export.StatusCode.Should().Be(HttpStatusCode.OK);
+        export.Content.Headers.ContentType!.MediaType.Should().Be("application/zip");
+
+        using var zip = new ByteArrayContent(await export.Content.ReadAsByteArrayAsync());
+        zip.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using var stage = await admin.PostAsync(prefix + "stage", zip);
+        stage.StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        using var apply = await admin.PostAsJsonAsync(prefix + "apply", new { receipt = "invalid", password = _adminPassword });
+        apply.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using var status = await admin.PostAsJsonAsync(prefix + "activation-status", new { });
+        (await ReadAsync(status)).GetProperty("data").GetProperty("isPending").GetBoolean().Should().BeFalse();
+        using var edit = await admin.PostAsJsonAsync(prefix + "activation-hosts/local/update", new { enabled = false });
+        edit.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        using var activate = await admin.PostAsJsonAsync(prefix + "activate", new { password = _adminPassword, sourceStopped = false });
+        activate.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        using var anonymous = _factory.CreateClient();
+        using var issue = await admin.PostAsJsonAsync(prefix + "export-ticket", new { });
+        issue.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        var ticket = (await ReadAsync(issue)).GetProperty("data").GetProperty("ticket").GetString()!;
+        using var anotherSession = await this.LoginAsync(_adminName, _adminPassword);
+        using var foreign = await anotherSession.PostAsJsonAsync(prefix + "export-status", new { ticket });
+        foreign.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        string? exportState;
+        do
+        {
+            using var progress = await admin.PostAsJsonAsync(prefix + "export-status", new { ticket }, timeout.Token);
+            progress.StatusCode.Should().Be(HttpStatusCode.OK);
+            exportState = (await ReadAsync(progress)).GetProperty("data").GetProperty("state").GetString();
+            exportState.Should().BeOneOf("snapshot", "packaging", "ready");
+            if (exportState != "ready")
+            {
+                await Task.Delay(25, timeout.Token);
+            }
+        }
+        while (exportState != "ready");
+
+        using var otherFactory = new ApiFactory();
+        using var otherInstance = otherFactory.CreateClient();
+        using var fields = new FormUrlEncodedContent([new KeyValuePair<string, string>("ticket", ticket)]);
+        using var streamed = await anonymous.PostAsync(prefix + "download", fields);
+        streamed.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var repeatedFields = new FormUrlEncodedContent([new KeyValuePair<string, string>("ticket", ticket)]);
+        using var repeated = await anonymous.PostAsync(prefix + "download", repeatedFields);
+        repeated.IsSuccessStatusCode.Should().BeFalse();
+
+        using var receipt = await anonymous.PostAsJsonAsync("/api/v1/backups/restore-status", new { receipt = "invalid" });
+        receipt.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task 会话时限_收紧现有会话_放宽后保持撤销()
+    {
+        using var admin = await this.LoginAsync(_adminName, _adminPassword);
+        using var existing = await this.LoginAsync(_operatorName, _userPassword);
+        using var active = await admin.PostAsJsonAsync("/api/v1/auth/activity", new { });
+        active.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var scope = _factory.Services.CreateScope();
+        var factory = scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>();
+        await using (var connection = factory.Create())
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                UPDATE refresh_tokens SET creation_time = datetime('now', '-2 minutes')
+                WHERE user_id = (SELECT id FROM users WHERE username = 'operator')
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        using var before = await existing.PostAsJsonAsync("/api/v1/auth/me", new { });
+        before.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var changed = await admin.PostAsJsonAsync("/api/v1/admin/settings/site/update",
+            new { siteName = "Whalefleet", landingPage = "overview", maxSessionMinutes = 1, revision = 0 });
+        changed.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var expired = await existing.PostAsJsonAsync("/api/v1/auth/me", new { });
+        expired.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        using var relaxed = await admin.PostAsJsonAsync("/api/v1/admin/settings/site/update",
+            new { siteName = "Whalefleet", landingPage = "overview", maxSessionMinutes = 0, revision = 1 });
+        relaxed.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var stillExpired = await existing.PostAsJsonAsync("/api/v1/auth/me", new { });
+        stillExpired.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task 站点设置_公开投影_管理员更新_拒绝旧版本()
+    {
+        using var anonymous = _factory.CreateClient();
+        using var info = await anonymous.GetAsync("/api/v1/site/info");
+        var publicBefore = (await ReadAsync(info)).GetProperty("data");
+        publicBefore.GetProperty("siteName").GetString().Should().Be("Whalefleet");
+        publicBefore.TryGetProperty("landingPage", out _).Should().BeFalse();
+
+        using var admin = await this.LoginAsync(_adminName, _adminPassword);
+        using var viewer = await this.LoginAsync(_operatorName, _userPassword);
+        const string get = "/api/v1/admin/settings/site/get";
+        const string update = "/api/v1/admin/settings/site/update";
+        using var denied = await viewer.PostAsJsonAsync(get, new { });
+        denied.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var current = await admin.PostAsJsonAsync(get, new { });
+        var revision = (await ReadAsync(current)).GetProperty("data").GetProperty("settings").GetProperty("revision").GetInt64();
+        var payload = new { siteName = "Fleet test", landingPage = "hosts", maxUploadBytes = 1024, revision };
+        using var saved = await admin.PostAsJsonAsync(update, payload);
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var stale = await admin.PostAsJsonAsync(update, payload);
+        stale.StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        using var visible = await viewer.PostAsJsonAsync("/api/v1/site/get", new { });
+        var projection = (await ReadAsync(visible)).GetProperty("data");
+        projection.GetProperty("siteName").GetString().Should().Be("Fleet test");
+        projection.GetProperty("landingPage").GetString().Should().Be("hosts");
+        projection.GetProperty("maxUploadBytes").GetInt64().Should().Be(1024);
+
+        using var importBody = new ByteArrayContent(new byte[1025]);
+        importBody.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using var import = await admin.PostAsync("/api/v1/hosts/local/images/import", importBody);
+        import.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+        (await ReadCodeAsync(import)).Should().Be(ErrorCodes.UploadTooLarge);
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(new byte[1025]), "context", "context.tar");
+        using var build = await admin.PostAsync("/api/v1/hosts/local/images/build", form);
+        build.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+        (await ReadCodeAsync(build)).Should().Be(ErrorCodes.UploadTooLarge);
+    }
+
+    [Fact]
+    public async Task 个人偏好_原子初始化_局部更新_按账号隔离()
+    {
+        using var admin = await this.LoginAsync(_adminName, _adminPassword);
+        using var viewer = await this.LoginAsync(_operatorName, _userPassword);
+        const string get = "/api/v1/me/preferences/get";
+        const string update = "/api/v1/me/preferences/update";
+
+        using var initial = await admin.PostAsJsonAsync(update,
+            new { themeMode = "dark", locale = "en-US", pageSize = 0, initializeOnly = true });
+        initial.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var conflict = await admin.PostAsJsonAsync(update,
+            new { themeMode = "light", pageSize = 20, initializeOnly = true });
+        conflict.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ReadAsync(conflict)).GetProperty("data").GetProperty("themeMode").GetString().Should().Be("dark");
+
+        using var patch = await admin.PostAsJsonAsync(update, new { themeColor = "purple" });
+        patch.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var otherDevice = await this.LoginAsync(_adminName, _adminPassword);
+        using var read = await otherDevice.PostAsJsonAsync(get, new { });
+        var preferences = (await ReadAsync(read)).GetProperty("data").GetProperty("preferences");
+        preferences.GetProperty("themeColor").GetString().Should().Be("purple");
+        preferences.GetProperty("locale").GetString().Should().Be("en-US");
+        preferences.GetProperty("pageSize").GetInt32().Should().Be(0);
+
+        using var otherAccount = await viewer.PostAsJsonAsync(get, new { });
+        (await ReadAsync(otherAccount)).GetProperty("data").GetProperty("preferences").ValueKind
+            .Should().Be(JsonValueKind.Null);
+
+        using var invalid = await viewer.PostAsJsonAsync(update, new { pageSize = 11 });
+        invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
 
     [Fact]
     public async Task 未认证_返回401()

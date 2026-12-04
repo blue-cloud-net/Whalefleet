@@ -6,6 +6,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import ContainerRawInspect from '@/components/business/ContainerRawInspect.vue'
 import ContainerRoleAssignments from '@/components/business/ContainerRoleAssignments.vue'
 import { useAuthStore } from '@/stores/auth'
+import ReverseProxyDialog from '@/components/business/ReverseProxyDialog.vue'
+import { tcpPorts } from '@/utils/reverse-proxy'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -626,6 +628,9 @@ watch(
         <el-tab-pane :label="t('container.detail.overview')" name="overview">
           <div class="flex flex-col gap-4">
             <SectionCard :title="t('container.detail.basic')">
+              <div class="mb-3">
+                <ReverseProxyDialog :key="detail.id" :services="[{ name: detail.name, ports: tcpPorts(detail.ports.map(port => ({ protocol: port.type, containerPort: port.privatePort }))) }]" />
+              </div>
               <dl class="app-facts">
                 <div v-if="detail.imageId"><dt>{{ t('container.detail.imageId') }}</dt><dd class="font-mono text-xs">{{ detail.imageId }}</dd></div>
                 <div v-if="detail.state.healthFailingStreak != null">

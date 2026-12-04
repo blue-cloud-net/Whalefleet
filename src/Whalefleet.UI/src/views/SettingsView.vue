@@ -5,7 +5,10 @@ import { usePreferencesStore, PAGE_SIZE_ALL, PAGE_SIZE_OPTIONS } from '@/stores/
 import { setLocale, type AppLocale } from '@/locales'
 import AuthorizationSettingsCard from '@/components/business/AuthorizationSettingsCard.vue'
 import SecuritySettingsCard from '@/components/business/SecuritySettingsCard.vue'
+import SiteSettingsCard from '@/components/business/SiteSettingsCard.vue'
+import PlatformBackupCard from '@/components/business/PlatformBackupCard.vue'
 import GlobalVariablesCard from '@/components/business/GlobalVariablesCard.vue'
+import { preferencesSyncError, retryPreferencesSync } from '@/composables/useAccountPreferences'
 import { useAuthStore } from '@/stores/auth'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
@@ -48,8 +51,14 @@ function onLocaleChange(next: AppLocale) {
     <PageHeader icon="i-carbon-settings-adjust" :title="t('settings.title')" :subtitle="t('settings.subtitle')" narrow />
 
     <div class="max-w-3xl space-y-4">
+      <div v-if="preferencesSyncError" class="flex items-center gap-3" role="status">
+        <span>{{ t('settings.preferencesSyncError') }}</span>
+        <el-button @click="retryPreferencesSync">{{ t('settings.preferencesSyncRetry') }}</el-button>
+      </div>
       <AuthorizationSettingsCard v-if="auth.isAdmin" />
       <SecuritySettingsCard />
+      <SiteSettingsCard v-if="auth.hasPermission('platform.settings.write')" />
+      <PlatformBackupCard v-if="auth.hasPermission('platform.backup')" />
       <!--
         全局变量（0.15.0）。门控用 `variable.read` 而不是 `isAdmin`：
         权限是后端契约，角色是数据——自定义角色同样可以带全部权限。

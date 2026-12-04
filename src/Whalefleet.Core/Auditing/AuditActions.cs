@@ -17,6 +17,15 @@ namespace Whalefleet.Core.Auditing;
 /// </remarks>
 public static class AuditActions
 {
+    /// <summary>导出平台备份。</summary>
+    public const string PlatformBackupExport = "platform.backup.export";
+
+    /// <summary>确认恢复平台备份。</summary>
+    public const string PlatformBackupApply = "platform.backup.apply";
+
+    /// <summary>确认恢复实例接管。</summary>
+    public const string PlatformBackupActivate = "platform.backup.activate";
+
     #region 认证（category = Authentication）
 
     /// <summary>

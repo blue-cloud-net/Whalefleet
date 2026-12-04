@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
 
 using Whalefleet.Application.Abstractions;
 using Whalefleet.Application.Abstractions.Persistence;
@@ -74,7 +75,13 @@ public static class PersistenceServiceCollectionExtensions
 
         services.AddSingleton<IDbConnectionFactory, SqliteConnectionFactory>();
         services.AddSingleton<SqliteSchemaMigrator>();
-        services.AddSingleton<IDatabaseInitializer, DatabaseInitializer>();
+        var defaultHostEndpoint = configuration["Docker:Host:Default"];
+        services.AddSingleton<IDatabaseInitializer>(provider => new DatabaseInitializer(
+            provider.GetRequiredService<IDbConnectionFactory>(),
+            provider.GetRequiredService<SqliteSchemaMigrator>(),
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<ILogger<DatabaseInitializer>>(),
+            defaultHostEndpoint));
 
         // 健康检查：探针只验证「能开连接、能执行语句」，不触碰业务表，
         // 因此不会与迁移争锁，也能在表尚未建好时给出可诊断的结论。

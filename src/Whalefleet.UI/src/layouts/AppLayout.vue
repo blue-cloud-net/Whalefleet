@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { siteName } from '@/composables/useSiteName'
 import { computed, provide, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -234,7 +235,7 @@ function goOverview() {
             <span
               class="font-semibold tracking-tight text-content-strong transition-colors group-hover:text-brand-600 dark:group-hover:text-brand-400 app-truncate"
             >
-              {{ t('app.title') }}
+              {{ siteName }}
             </span>
           </button>
         </div>
