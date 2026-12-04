@@ -5,7 +5,9 @@ import {
   MOCK_COMPOSE_ONE_OFF_IDS,
   MOCK_COMPOSE_PROJECT_BY_ID,
   MOCK_CONTAINER_DETAILS,
+  MOCK_CONTAINER_DETAILS_BULK,
   MOCK_CONTAINER_LOGS,
+  MOCK_CONTAINERS_BULK,
   MOCK_CONTAINERS_DEFAULT
 } from '../data/containers'
 import type {
@@ -293,8 +295,11 @@ export function containerHandlers(scenario: () => MockScenario) {
   function containersFor(current: MockScenario): ContainerSummary[] {
     if (current === 'empty') return []
 
+    // `bulk` 场景换用 1000 行夹具；默认场景**不能**被它污染。
+    const fixtures = current === 'bulk' ? MOCK_CONTAINERS_BULK : MOCK_CONTAINERS_DEFAULT
+
     return [
-      ...MOCK_CONTAINERS_DEFAULT.filter((item) => !removedInSession.has(item.id)),
+      ...fixtures.filter((item) => !removedInSession.has(item.id)),
       ...[...createdInSession.values()].map((item) => toSummary(item))
     ].map(applyOverrides)
   }
@@ -303,8 +308,10 @@ export function containerHandlers(scenario: () => MockScenario) {
   function detailsFor(current: MockScenario): ContainerDetail[] {
     if (current === 'empty') return []
 
+    const fixtures = current === 'bulk' ? MOCK_CONTAINER_DETAILS_BULK : MOCK_CONTAINER_DETAILS
+
     return [
-      ...MOCK_CONTAINER_DETAILS.filter((item) => !removedInSession.has(item.id)),
+      ...fixtures.filter((item) => !removedInSession.has(item.id)),
       ...[...createdInSession.values()].map((item) => item.detail)
     ].map(applyDetailOverrides)
   }
@@ -557,9 +564,18 @@ export function containerHandlers(scenario: () => MockScenario) {
 
       const label = String(body.label ?? '').trim()
       const separator = label.indexOf('=')
+
+      // ⚠️ 标签必须从**当前场景**的详情里取：批量容器自带标签，
+      // 沿用全局 `MOCK_CONTAINER_DETAILS` 会让它们在按标签过滤时全部消失
+      // （症状是「1000 行一加标签筛选就只剩 54 行」）。用 Map 而不是 `find`：
+      // 1000 行 × 1000 次线性查找会退化成百万级比较。
+      const labelsById = new Map(
+        detailsFor(scenario()).map((detail) => [detail.id, detail.config.labels])
+      )
+
       const labeled = label
         ? scoped.filter((item) => {
-            const labels = MOCK_CONTAINER_DETAILS.find((detail) => detail.id === item.id)?.config.labels
+            const labels = labelsById.get(item.id)
             const key = separator === -1 ? label : label.slice(0, separator)
             const value = key === 'com.docker.compose.project'
               ? MOCK_COMPOSE_PROJECT_BY_ID[item.id]

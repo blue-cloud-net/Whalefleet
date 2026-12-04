@@ -789,6 +789,128 @@ const CONTAINER_SEEDS: ContainerSeed[] = [
 ]
 
 // ============================================================================
+// 批量种子：把总数补到 1000 行（0.20.0 A1）
+// ============================================================================
+
+/**
+ * `bulk` 场景的目标总行数（含既有的语义 / 长尾夹具）。
+ *
+ * 为什么要单独造这么多：容器列表在手机侧要能验证「全部」模式（`unpaged` +
+ * 虚拟窗口），而**量**才是列表页藏 bug 的地方——三条数据时永远只有第一页，
+ * 分页、跨页选择、按名称排序后的定位、「共 N 条」计数一条都走不到。
+ * 1000 行是设计稿给定的基线规模。
+ */
+const BULK_TOTAL_ROWS = 1000
+
+/** 批量容器的角色与镜像表：让卡片摘要（镜像名）有真实的多样性。 */
+const BULK_ROLE_TABLE = [
+  { role: 'api', image: 'registry.example.com/shop/api:1.4.2' },
+  { role: 'web', image: 'nginx:1.27-alpine' },
+  { role: 'worker', image: 'python:3.13-slim' },
+  { role: 'cache', image: 'redis:7-alpine' },
+  { role: 'db', image: 'postgres:16-alpine' },
+  { role: 'queue', image: 'rabbitmq:3.13-alpine' },
+  { role: 'search', image: 'elasticsearch:8.15.0' },
+  { role: 'metrics', image: 'prom/prometheus:v2.54.0' },
+  { role: 'proxy', image: 'haproxy:2.9-alpine' },
+  { role: 'backup', image: 'restic/restic:0.17' }
+] as const
+
+/**
+ * 批量容器的状态循环（16 个一轮）。
+ *
+ * 刻意以 `running` 为主：真实主机上绝大多数容器在跑，而状态档位（全部 / 运行中 /
+ * 已停止 / 失败）的四个计数必须都非零，否则「筛选后命中数」与「分面计数」对不上
+ * 这条路径走不到。`paused` / `dead` / `created` / `restarting` 各留一个位置，
+ * 让四档之外的过渡态在长列表里也真实存在。
+ */
+const BULK_STATE_CYCLE = [
+  'running',
+  'running',
+  'running',
+  'running',
+  'exited',
+  'running',
+  'running',
+  'restarting',
+  'running',
+  'created',
+  'running',
+  'exited',
+  'running',
+  'paused',
+  'running',
+  'dead'
+] as const
+
+/**
+ * 第 `index` 条批量种子。
+ *
+ * ⚠️ **不含随机数**：名字、端口、状态、退出码全部由 `index` 推导。
+ * 否则每次刷新 ID 与顺序都会变，基线截图对不上、并行测试还会互相污染
+ * （与既有长尾夹具同一条约束）。
+ *
+ * 名字用 `bulk-<角色>-<分片>`：角色取模 10、分片取整除 10，两者一起保证唯一。
+ */
+function bulkSeed(index: number): ContainerSeed {
+  const entry = BULK_ROLE_TABLE[index % BULK_ROLE_TABLE.length]!
+  const state = BULK_STATE_CYCLE[index % BULK_STATE_CYCLE.length]!
+  const shard = Math.floor(index / BULK_ROLE_TABLE.length) + 1
+
+  const seed: ContainerSeed = {
+    name: `bulk-${entry.role}-${shard.toString().padStart(3, '0')}`,
+    image: entry.image,
+    state,
+    owner: 'bulk',
+    restart: state === 'running' ? 'unless-stopped' : 'no'
+  }
+
+  // 端口：三种形态轮流出现——映射到宿主 / 只暴露未映射 / 没有端口。
+  // 「只暴露未映射」在列表里**不该显示**（见 `describePorts`），长列表里必须造得出来。
+  if (index % 3 === 0) seed.ports = [`${20000 + index}:8080`]
+  else if (index % 3 === 1) seed.ports = [':8080']
+
+  if (index % 5 === 0) seed.health = 'healthy'
+  else if (index % 7 === 0) seed.health = 'unhealthy'
+
+  if (state === 'exited') seed.exitCode = index % 2 === 0 ? 0 : 137
+  if (state === 'dead') {
+    seed.exitCode = 137
+    seed.oomKilled = true
+  }
+
+  if (index % 11 === 0) seed.memory = '512m'
+  if (index % 13 === 0) seed.cpus = '1.5'
+
+  return seed
+}
+
+/**
+ * 批量种子表。
+ *
+ * 数量由「目标总行数 − 既有夹具条数」算出，而不是写死 946：
+ * 既有夹具增删一条时总数仍然正好 1000，基线规模不会悄悄漂移。
+ */
+const BULK_SEEDS: ContainerSeed[] = Array.from(
+  { length: BULK_TOTAL_ROWS - (3 + CONTAINER_SEEDS.length) },
+  (_, index) => bulkSeed(index)
+)
+
+/**
+ * 全部种子（既有 + 批量）。
+ *
+ * `PORTS_BY_NAME` / `UP_MINUTES_BY_NAME` / `toSummary` 的种子反查都必须走这张表：
+ * 批量容器也要有端口与运行时长，否则卡片摘要会是空的，而「列表与详情同源」
+ * 这条约束会被批量行打破。
+ */
+const ALL_SEEDS: ContainerSeed[] = [...CONTAINER_SEEDS, ...BULK_SEEDS]
+
+/** 名字 → 种子（`toSummary` 每次调用都反查，用 Map 而不是 `find`）。 */
+const SEED_BY_NAME: Map<string, ContainerSeed> = new Map(
+  ALL_SEEDS.map((seed) => [seed.name, seed])
+)
+
+// ============================================================================
 // 确定性生成：ID / 时间 / IP / 退出码之外的字段全部由 `name` 哈希推导
 // ============================================================================
 
@@ -906,12 +1028,24 @@ function statusTextOf(seed: ContainerSeed, minutes: number): string {
   }
 }
 
-/** 由种子构造详情夹具。 */
-function buildDetail(seed: ContainerSeed, index: number): ContainerDetail {
+/**
+ * 由种子构造详情夹具。
+ *
+ * `createdMinutesAgo` 可选：既有长尾夹具沿用「按 `index % 21` 循环」的旧口径
+ * （**不改**，否则默认场景的创建时间会整体漂移、基线截图对不上）；
+ * 批量夹具显式传入一个**严格递增**的值，让 1000 行里每一行的创建时间都不同
+ * —— 21 天一轮的循环在 1000 行上会退化成「几百行同一个时间戳」，
+ * 「按创建时间排序」这条路径就等于没测。
+ */
+function buildDetail(
+  seed: ContainerSeed,
+  index: number,
+  createdMinutesAgoOverride?: number
+): ContainerDetail {
   const id = containerIdOf(seed.name)
   const seedHash = hash32(`container:${seed.name}`)
   const isRunning = seed.state === 'running' || seed.state === 'paused'
-  const createdMinutesAgo = 60 * 24 * (index % 21) + 37
+  const createdMinutesAgo = createdMinutesAgoOverride ?? 60 * 24 * (index % 21) + 37
   const upMinutes = seedHash % 20000
 
   const created = new Date(Date.parse('2026-10-16T09:12:00Z') - createdMinutesAgo * 60_000)
@@ -919,6 +1053,11 @@ function buildDetail(seed: ContainerSeed, index: number): ContainerDetail {
   const finished = new Date(started.getTime() + upMinutes * 60_000)
   const network = seed.network ?? 'bridge'
   const command = seed.cmd ?? ['/entrypoint.sh']
+
+  // 同一个网桥上不能有两个容器同 IP：既有夹具的 index < 250，`ipOctet` 恒为 0，
+  // 取值与改动前**逐字相同**；批量夹具的 index 跨过 250 后落到下一个 /24。
+  const ipOctet = Math.floor(index / 250) % 250
+  const ipSlot = (index % 250) + 2
 
   return {
     effectivePermissions: ['container.read', 'container.write'],
@@ -984,9 +1123,11 @@ function buildDetail(seed: ContainerSeed, index: number): ContainerDetail {
         : [
             {
               name: network,
-              ipAddress: `172.18.0.${(index % 250) + 2}`,
-              gateway: '172.18.0.1',
-              macAddress: `02:42:ac:12:00:${((index % 250) + 2).toString(16).padStart(2, '0')}`
+              ipAddress: `172.18.${ipOctet}.${ipSlot}`,
+              gateway: `172.18.${ipOctet}.1`,
+              macAddress: `02:42:ac:12:${ipOctet.toString(16).padStart(2, '0')}:${ipSlot
+                .toString(16)
+                .padStart(2, '0')}`
             }
           ],
     ports: []
@@ -1004,6 +1145,26 @@ export const MOCK_CONTAINER_DETAILS: ContainerDetail[] = [
   CRASHED,
   PAUSED,
   ...GENERATED_DETAILS
+]
+
+/**
+ * 批量详情夹具（`bulk` 场景专用，**不进** `MOCK_CONTAINER_DETAILS`）。
+ *
+ * ⚠️ 必须独立导出而不是并进 `MOCK_CONTAINER_DETAILS`：后者是默认场景的数据源，
+ * 并进去等于把默认场景从 54 条改成 1000 条，所有既有走查与截图基线全部失效。
+ *
+ * 创建时间刻意落在既有夹具**之后**（30 天前起、每条再早 17 分钟）：
+ * 既保证 1000 行里创建时间互不相同，又保证列表首屏仍是那批语义夹具
+ * （含 Compose 分组），批量行在往下滚之后才出现。
+ */
+const BULK_DETAILS: ContainerDetail[] = BULK_SEEDS.map((seed, index) =>
+  buildDetail(seed, CONTAINER_SEEDS.length + index, 60 * 24 * 30 + index * 17)
+).sort((a, b) => b.created.localeCompare(a.created))
+
+/** `bulk` 场景的全部详情（既有 + 批量）。 */
+export const MOCK_CONTAINER_DETAILS_BULK: ContainerDetail[] = [
+  ...MOCK_CONTAINER_DETAILS,
+  ...BULK_DETAILS
 ]
 
 /**
@@ -1026,14 +1187,12 @@ const PORTS_BY_NAME: Record<string, ContainerPort[]> = {
     // 留着它是为了让「被滤掉」这条路径在 mock 模式下也能走查。
     { privatePort: 443, publicPort: null, type: 'tcp', ip: null }
   ],
-  ...Object.fromEntries(
-    CONTAINER_SEEDS.map((seed) => [seed.name, parsePorts(seed.ports)])
-  )
+  ...Object.fromEntries(ALL_SEEDS.map((seed) => [seed.name, parsePorts(seed.ports)]))
 }
 
 /** 已运行时长（分钟）：列表 `status` 文案用，与详情里的 `startedAt` 保持一致。 */
 const UP_MINUTES_BY_NAME: Record<string, number> = Object.fromEntries(
-  CONTAINER_SEEDS.map((seed) => [seed.name, hash32(`container:${seed.name}`) % 20000])
+  ALL_SEEDS.map((seed) => [seed.name, hash32(`container:${seed.name}`) % 20000])
 )
 
 /** `web-frontend` 的运行时长单独给（语义夹具不动，它的文案手写）。 */
@@ -1049,7 +1208,7 @@ UP_MINUTES_BY_NAME[PAUSED.name] = 90
  * 点进详情却是已停止」这种最费解的 bug。
  */
 function toSummary(detail: ContainerDetail): ContainerSummary {
-  const seed = CONTAINER_SEEDS.find((item) => item.name === detail.name)
+  const seed = SEED_BY_NAME.get(detail.name)
 
   // 与后端一致：人类可读状态由守护进程给，mock 这里造一个近似值。
   const status = seed
@@ -1080,6 +1239,13 @@ function toSummary(detail: ContainerDetail): ContainerSummary {
 
 /** 默认场景的容器列表。 */
 export const MOCK_CONTAINERS_DEFAULT: ContainerSummary[] = MOCK_CONTAINER_DETAILS.map(toSummary)
+
+/**
+ * `bulk` 场景的容器列表：正好 `BULK_TOTAL_ROWS` 行。
+ *
+ * 与详情同源派生（`toSummary`），因此列表与详情不会互相矛盾。
+ */
+export const MOCK_CONTAINERS_BULK: ContainerSummary[] = MOCK_CONTAINER_DETAILS_BULK.map(toSummary)
 
 /**
  * 容器 → 它的 compose 项目名（按容器 ID 索引）。

@@ -1,5 +1,10 @@
 import type { HostCounts, HostDaemon, HostGroup, HostOverview, HostTag } from '@/types/api'
-import { MOCK_CONTAINER_DETAILS, MOCK_CONTAINERS_DEFAULT } from './containers'
+import {
+  MOCK_CONTAINER_DETAILS,
+  MOCK_CONTAINER_DETAILS_BULK,
+  MOCK_CONTAINERS_BULK,
+  MOCK_CONTAINERS_DEFAULT
+} from './containers'
 import { MOCK_IMAGES_DEFAULT } from './images'
 
 /**
@@ -221,6 +226,21 @@ const IMAGES_SIZE_BYTES = MOCK_IMAGES_DEFAULT.reduce(
 )
 
 /**
+ * `bulk` 场景的容器细分计数。
+ *
+ * ⚠️ 必须单独算一份：概览卡片上的「容器 1000」与列表里实际列出来的条数对不上，
+ * 是那种会被当成前端 bug 报上来的幽灵问题（与 `CONTAINER_BREAKDOWN` 同一条约束）。
+ */
+const BULK_BREAKDOWN = {
+  running: MOCK_CONTAINER_DETAILS_BULK.filter((c) => c.state.status === 'running').length,
+  stopped: MOCK_CONTAINER_DETAILS_BULK.filter(
+    (c) => c.state.status === 'exited' || c.state.status === 'dead'
+  ).length,
+  healthy: MOCK_CONTAINER_DETAILS_BULK.filter((c) => c.state.healthStatus === 'healthy').length,
+  unhealthy: MOCK_CONTAINER_DETAILS_BULK.filter((c) => c.state.healthStatus === 'unhealthy').length
+}
+
+/**
  * 每台主机在**单台概览端点**（`POST /hosts/{hostId}/overview`）返回的资源计数。
  *
  * ⚠️ 列表端点**不带计数**（后端刻意如此：每台要额外若干次守护进程调用）。
@@ -252,6 +272,37 @@ export const MOCK_HOST_COUNTS: Record<string, HostCounts> = {
     containersStopped: CONTAINER_BREAKDOWN.stopped,
     containersHealthy: CONTAINER_BREAKDOWN.healthy,
     containersUnhealthy: CONTAINER_BREAKDOWN.unhealthy,
+    imagesSizeBytes: IMAGES_SIZE_BYTES
+  }
+}
+
+/**
+ * `bulk` 场景的主机计数（容器数与细分计数都换成 1000 行那一份）。
+ *
+ * 镜像 / 卷 / 网络沿用默认夹具：批量夹具只扩容器，扩了反而会让
+ * 「1000 行」这个基线规模变得不可核对。
+ */
+export const MOCK_HOST_COUNTS_BULK: Record<string, HostCounts> = {
+  local: {
+    containers: MOCK_CONTAINERS_BULK.length,
+    images: MOCK_IMAGES_DEFAULT.length,
+    volumes: 5,
+    networks: 4,
+    containersRunning: BULK_BREAKDOWN.running,
+    containersStopped: BULK_BREAKDOWN.stopped,
+    containersHealthy: BULK_BREAKDOWN.healthy,
+    containersUnhealthy: BULK_BREAKDOWN.unhealthy,
+    imagesSizeBytes: IMAGES_SIZE_BYTES
+  },
+  'prod-01': {
+    containers: MOCK_CONTAINERS_BULK.length,
+    images: MOCK_IMAGES_DEFAULT.length,
+    volumes: 11,
+    networks: 7,
+    containersRunning: BULK_BREAKDOWN.running,
+    containersStopped: BULK_BREAKDOWN.stopped,
+    containersHealthy: BULK_BREAKDOWN.healthy,
+    containersUnhealthy: BULK_BREAKDOWN.unhealthy,
     imagesSizeBytes: IMAGES_SIZE_BYTES
   }
 }

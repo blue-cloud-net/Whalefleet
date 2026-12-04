@@ -1,6 +1,6 @@
 import { http, HttpResponse, delay } from 'msw'
 import { ErrorCode, fail, httpStatusOf, ok } from '../envelope'
-import { delayFor, hostsFor, type MockScenario } from '../scenarios'
+import { delayFor, hostCountsFor, hostsFor, type MockScenario } from '../scenarios'
 import { MOCK_HOST_GROUPS, MOCK_HOST_COUNTS, MOCK_HOST_TAGS } from '../data/hosts'
 import { buildEmptyMetricsView, buildMockMetricsView } from '../data/host-metrics'
 import { MOCK_CONTAINERS_DEFAULT } from '../data/containers'
@@ -372,7 +372,7 @@ export function hostHandlers(scenario: () => MockScenario) {
         ok({
           ...host,
           tags: resolveTags(host),
-          counts: host.counts ?? MOCK_HOST_COUNTS[host.id],
+          counts: host.counts ?? hostCountsFor(scenario())[host.id],
           daemon: host.daemon
         })
       )
