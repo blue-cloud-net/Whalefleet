@@ -123,6 +123,7 @@ if (offlineRollback)
 var switchingRestore = builder.Configuration.GetValue<bool>("Backup:AutoRestart")
     && restoreFiles.ApplyBeforeStartup();
 var restoreGate = new RestoreActivationGate(restoreFiles, switchingRestore);
+builder.Services.AddSingleton<BackupDownloadTickets>();
 builder.Services.AddSingleton(restoreFiles);
 builder.Services.AddSingleton(restoreGate);
 if (restoreGate.IsPending)

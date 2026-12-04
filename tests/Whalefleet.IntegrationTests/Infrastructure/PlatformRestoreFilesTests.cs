@@ -68,6 +68,11 @@ public sealed class PlatformRestoreFilesTests
 
             restarted.Activate();
             Assert.False(new PlatformRestoreFiles(database).IsAwaitingActivation);
+
+            restarted.RollBack();
+            Assert.Equal("old", File.ReadAllText(database));
+            Assert.False(restarted.WasActivated);
+            Assert.True(restarted.WasRolledBack);
         }
         finally
         {

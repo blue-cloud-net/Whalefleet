@@ -13,6 +13,7 @@ using Whalefleet.Application.Abstractions.Persistence;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.Files;
 using Whalefleet.Core.Auditing;
+using Whalefleet.Core.Permissions;
 using Whalefleet.Core.Users;
 using Whalefleet.Infrastructure.Persistence;
 
@@ -38,7 +39,61 @@ public sealed class RestoreActivationController(
 
     /// <summary>在线生成并下载平台备份。</summary>
     [HttpPost("export")]
-    public async Task<IActionResult> ExportAsync(CancellationToken cancellationToken)
+    public Task<IActionResult> ExportAsync(CancellationToken cancellationToken) =>
+        this.CreateArchiveResponseAsync(currentUser.UserId, cancellationToken);
+
+    /// <summary>签发绑定当前会话的一次性浏览器下载票据。</summary>
+    [HttpPost("export-ticket")]
+    public IActionResult IssueExportTicket()
+    {
+        if (currentUser.UserId is not Guid userId
+            || !Guid.TryParse(this.User.FindFirst(JwtClaimNames.SessionId)?.Value, out var sessionId))
+        {
+            throw new BusinessException(ErrorCodes.Unauthenticated, "登录态已失效，请重新登录");
+        }
+
+        try
+        {
+            this.Response.Headers.CacheControl = "no-store";
+            return this.Ok(ApiResults.Ok(new { ticket = services.GetRequiredService<BackupDownloadTickets>().Issue(userId, sessionId) }));
+        }
+        catch (InvalidOperationException)
+        {
+            return this.Conflict(ApiResults.Fail<object>(ErrorCodes.ValidationFailed, "备份下载任务已满，请稍后重试"));
+        }
+    }
+
+    /// <summary>凭一次性票据原生下载备份，先复核当前会话及全局权限。</summary>
+    [AllowAnonymous]
+    [HttpPost("download")]
+    [Consumes("application/x-www-form-urlencoded")]
+    public async Task<IActionResult> DownloadAsync(
+        [FromForm] Guid ticket,
+        [FromServices] ISessionValidator sessions,
+        [FromServices] ISiteSettingsStore site,
+        [FromServices] IPermissionChecker permissions,
+        [FromServices] TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        var grant = services.GetRequiredService<BackupDownloadTickets>().Consume(ticket);
+        if (grant is null || !await site.HasSessionTimeAsync(grant.SessionId, clock.GetUtcNow().UtcDateTime, cancellationToken)
+            .ConfigureAwait(false))
+        {
+            throw new BusinessException(ErrorCodes.DownloadTicketInvalid, "备份下载凭证已失效");
+        }
+
+        var session = await sessions.ValidateAsync(grant.SessionId, null, cancellationToken).ConfigureAwait(false);
+        if (session.Outcome != SessionOutcome.Valid || session.UserId != grant.UserId || session.MustChangePassword)
+        {
+            throw new BusinessException(ErrorCodes.DownloadTicketInvalid, "备份下载凭证已失效");
+        }
+
+        await permissions.EnsurePermissionAsync(grant.UserId, null, Permission.PlatformBackup, cancellationToken)
+            .ConfigureAwait(false);
+        return await this.CreateArchiveResponseAsync(grant.UserId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IActionResult> CreateArchiveResponseAsync(Guid? actorId, CancellationToken cancellationToken)
     {
         var database = configuration["Persistence:DatabasePath"]
             ?? throw new InvalidOperationException("Persistence:DatabasePath is required.");
@@ -53,7 +108,7 @@ public sealed class RestoreActivationController(
                     !String.IsNullOrWhiteSpace(configuration["Jwt:Secret"]), cancellationToken).ConfigureAwait(false);
             }
 
-            await this.RecordAsync(AuditActions.PlatformBackupExport, cancellationToken).ConfigureAwait(false);
+            await this.RecordAsync(AuditActions.PlatformBackupExport, cancellationToken, actorId).ConfigureAwait(false);
             this.Response.Headers.CacheControl = "no-store";
             var stream = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read,
                 81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
@@ -235,11 +290,46 @@ public sealed class RestoreActivationController(
 
     /// <summary>查看恢复实例是否等待接管。</summary>
     [HttpPost("activation-status")]
-    public IActionResult GetStatus()
+    public async Task<IActionResult> GetStatusAsync(CancellationToken cancellationToken)
     {
         var gate = services.GetRequiredService<RestoreActivationGate>();
-        return this.Ok(ApiResults.Ok(new { gate.IsPending }));
+        var hosts = new List<ActivationHost>();
+        var webhookCount = 0;
+        var policyCount = 0;
+        if (gate.IsPending)
+        {
+            await using var connection = connections.Create();
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT hosts.name, hosts.type, agents.mode, hosts.enabled
+                FROM hosts LEFT JOIN host_agents AS agents ON agents.host_id = hosts.id
+                WHERE hosts.is_deleted = 0 ORDER BY hosts.name
+                """;
+            await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+            {
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    hosts.Add(new ActivationHost(reader.GetString(0), reader.GetString(1),
+                        reader.IsDBNull(2) ? null : reader.GetString(2), reader.GetBoolean(3)));
+                }
+            }
+
+            command.CommandText = """
+                SELECT (SELECT count(*) FROM container_webhooks WHERE is_deleted = 0 AND webhook_enabled = 1)
+                       + (SELECT count(*) FROM composes WHERE is_deleted = 0 AND webhook_enabled = 1)
+                """;
+            webhookCount = Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+                CultureInfo.InvariantCulture);
+            command.CommandText = "SELECT count(*) FROM image_update_policies WHERE is_deleted = 0 AND is_enabled = 1";
+            policyCount = Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+                CultureInfo.InvariantCulture);
+        }
+
+        return this.Ok(ApiResults.Ok(new { gate.IsPending, hosts, webhookCount, policyCount }));
     }
+
+    private sealed record ActivationHost(string Name, string Type, string? AgentMode, bool Enabled);
 
     /// <summary>验证管理员密码并启用实例外部管理通道。</summary>
     [HttpPost("activate")]
@@ -271,11 +361,12 @@ public sealed class RestoreActivationController(
 
     }
 
-    private Task RecordAsync(string action, CancellationToken cancellationToken) =>
+    private Task RecordAsync(string action, CancellationToken cancellationToken, Guid? actorId = null) =>
         audit.RecordAsync(new AuditLogDraft
         {
             Category = AuditCategory.Activity,
             Action = action,
+            ActorId = actorId,
             Outcome = AuditOutcome.Success,
         }, cancellationToken);
 

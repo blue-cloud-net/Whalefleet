@@ -1,12 +1,30 @@
 import { request } from '@/api'
 
 const adminBackup = '/api/v1/admin/backups'
+let downloadSequence = 0
 export const restoreReceiptKey = 'whalefleet:restore-receipt'
 
 export type RestoreState = 'staged' | 'restarting' | 'awaitingActivation' | 'rolledBack' | 'activated'
 
-export function exportPlatformBackup() {
-  return request<Blob>({ url: `${adminBackup}/export`, method: 'post', responseType: 'blob' })
+export async function exportPlatformBackup() {
+  const { ticket } = await request<{ ticket: string }>({ url: `${adminBackup}/export-ticket`, method: 'post' })
+  const frame = document.createElement('iframe')
+  frame.hidden = true
+  frame.name = `whalefleet-backup-${++downloadSequence}`
+  document.body.append(frame)
+  const form = document.createElement('form')
+  form.method = 'post'
+  form.action = `${adminBackup}/download`
+  form.target = frame.name
+  const field = document.createElement('input')
+  field.type = 'hidden'
+  field.name = 'ticket'
+  field.value = ticket
+  form.append(field)
+  document.body.append(form)
+  form.submit()
+  form.remove()
+  setTimeout(() => frame.remove(), 120000)
 }
 
 export function stagePlatformBackup(file: File) {
@@ -36,7 +54,12 @@ export async function getRestoreStatus(receipt: string): Promise<{ state: Restor
 }
 
 export function getActivationStatus() {
-  return request<{ isPending: boolean }>({ url: `${adminBackup}/activation-status`, method: 'post' })
+  return request<{
+    isPending: boolean
+    hosts: { name: string; type: string; agentMode: string | null; enabled: boolean }[]
+    webhookCount: number
+    policyCount: number
+  }>({ url: `${adminBackup}/activation-status`, method: 'post' })
 }
 
 export function activateRestoredPlatform(password: string) {

@@ -78,6 +78,45 @@ public class AdminUsersEndpointsTests : IAsyncLifetime
     public async Task DisposeAsync() => await _factory.DisposeAsync();
 
     [Fact]
+    public async Task 平台备份_全局权限_导出与接管状态()
+    {
+        using var admin = await this.LoginAsync(_adminName, _adminPassword);
+        using var viewer = await this.LoginAsync(_operatorName, _userPassword);
+        const string prefix = "/api/v1/admin/backups/";
+
+        using var forbidden = await viewer.PostAsJsonAsync(prefix + "export", new { });
+        forbidden.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        using var export = await admin.PostAsJsonAsync(prefix + "export", new { });
+        export.StatusCode.Should().Be(HttpStatusCode.OK);
+        export.Content.Headers.ContentType!.MediaType.Should().Be("application/zip");
+
+        using var zip = new ByteArrayContent(await export.Content.ReadAsByteArrayAsync());
+        zip.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using var stage = await admin.PostAsync(prefix + "stage", zip);
+        stage.StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        using var apply = await admin.PostAsJsonAsync(prefix + "apply", new { receipt = "invalid", password = _adminPassword });
+        apply.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using var status = await admin.PostAsJsonAsync(prefix + "activation-status", new { });
+        (await ReadAsync(status)).GetProperty("data").GetProperty("isPending").GetBoolean().Should().BeFalse();
+        using var activate = await admin.PostAsJsonAsync(prefix + "activate", new { password = _adminPassword, sourceStopped = false });
+        activate.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        using var anonymous = _factory.CreateClient();
+        using var issue = await admin.PostAsJsonAsync(prefix + "export-ticket", new { });
+        var ticket = (await ReadAsync(issue)).GetProperty("data").GetProperty("ticket").GetString()!;
+        using var fields = new FormUrlEncodedContent([new KeyValuePair<string, string>("ticket", ticket)]);
+        using var streamed = await anonymous.PostAsync(prefix + "download", fields);
+        streamed.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var repeatedFields = new FormUrlEncodedContent([new KeyValuePair<string, string>("ticket", ticket)]);
+        using var repeated = await anonymous.PostAsync(prefix + "download", repeatedFields);
+        repeated.IsSuccessStatusCode.Should().BeFalse();
+
+        using var receipt = await anonymous.PostAsJsonAsync("/api/v1/backups/restore-status", new { receipt = "invalid" });
+        receipt.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task 会话时限_收紧现有会话_放宽后保持撤销()
     {
         using var admin = await this.LoginAsync(_adminName, _adminPassword);

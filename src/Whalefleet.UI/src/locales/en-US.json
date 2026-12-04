@@ -34,6 +34,9 @@
     "copyFailed": "Copy failed. Select and copy the preview manually."
   },
   "backup": {
+    "hostEnabled": "Enabled",
+    "hostDisabled": "Disabled",
+    "activeAutomation": "Takeover resumes {webhooks} webhooks and {policies} image update policies.",
     "title": "Backup and restore",
     "description": "A backup contains the database and its keys. Migrate Docker volumes and external certificates separately.",
     "download": "Export backup",

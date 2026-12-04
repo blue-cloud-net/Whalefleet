@@ -5,7 +5,7 @@ namespace Whalefleet.Infrastructure.Persistence;
 /// </summary>
 public sealed class PlatformRestoreFiles
 {
-    private static readonly string[] _keyFiles = ["jwt.key", "repository.key", "registry.key"];
+    private static readonly string[] _instanceFiles = ["jwt.key", "repository.key", "registry.key", "initial-admin.txt"];
     private readonly string _database;
     private readonly string _root;
 
@@ -130,7 +130,7 @@ public sealed class PlatformRestoreFiles
     /// <summary>恢复切换前的文件。调用时数据库连接必须全部关闭。</summary>
     public void RollBack()
     {
-        if (!File.Exists(this.PathFor("switching")) && !this.IsAwaitingActivation)
+        if (!File.Exists(this.PathFor("switching")) && !this.IsAwaitingActivation && !this.WasActivated)
         {
             throw new InvalidOperationException("There is no platform restore to roll back.");
         }
@@ -141,20 +141,23 @@ public sealed class PlatformRestoreFiles
             throw new InvalidOperationException("The platform rollback set is missing.");
         }
 
-        if (this.IsAwaitingActivation && !File.Exists(this.PathFor("switching")))
+        if (!File.Exists(this.PathFor("switching")))
         {
-            File.Move(this.PathFor("awaiting-activation"), this.PathFor("switching"));
+            var state = this.IsAwaitingActivation ? "awaiting-activation" : "activated";
+            File.Move(this.PathFor(state), this.PathFor("switching"));
         }
 
         this.ReplaceTargets(rollback);
-        File.Delete(this.PathFor("queued"));
-        File.Delete(this.PathFor("awaiting-activation"));
-        File.Delete(this.PathFor("switching"));
-        Directory.Delete(rollback, recursive: true);
         if (!this.WasRolledBack)
         {
             WriteMarker(this.PathFor("rolled-back"));
         }
+
+        File.Delete(this.PathFor("queued"));
+        File.Delete(this.PathFor("awaiting-activation"));
+        File.Delete(this.PathFor("activated"));
+        File.Delete(this.PathFor("switching"));
+        Directory.Delete(rollback, recursive: true);
     }
 
     /// <summary>管理员确认让恢复实例接管。</summary>
@@ -187,7 +190,7 @@ public sealed class PlatformRestoreFiles
         yield return (PlatformBackupArchive.DatabaseEntry + "-wal", _database + "-wal");
         yield return (PlatformBackupArchive.DatabaseEntry + "-shm", _database + "-shm");
 
-        foreach (var name in _keyFiles)
+        foreach (var name in _instanceFiles)
         {
             yield return (name, Path.Combine(Path.GetDirectoryName(_database)!, name));
         }

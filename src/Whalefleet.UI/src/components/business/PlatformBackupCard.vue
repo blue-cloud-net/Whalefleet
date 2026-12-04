@@ -16,6 +16,7 @@ const file = ref<File>()
 const receipt = ref('')
 const password = ref('')
 const pending = ref(false)
+const activation = ref<Awaited<ReturnType<typeof getActivationStatus>>>()
 const confirmedSourceStopped = ref(false)
 const busy = ref(false)
 const feedback = ref('')
@@ -42,15 +43,7 @@ function chooseFile(event: Event) {
 }
 
 function download() {
-  return perform(async () => {
-    const blob = await exportPlatformBackup()
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'whalefleet-backup.zip'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  })
+  return perform(exportPlatformBackup)
 }
 
 function stage() {
@@ -119,7 +112,8 @@ function activate() {
 
 onMounted(async () => {
   try {
-    pending.value = (await getActivationStatus()).isPending
+    activation.value = await getActivationStatus()
+    pending.value = activation.value.isPending
     const existingReceipt = sessionStorage.getItem(restoreReceiptKey)
     if (existingReceipt && !pending.value) {
       feedback.value = t('backup.restarting')
@@ -142,6 +136,15 @@ onUnmounted(() => {
     <div class="space-y-4">
       <template v-if="pending">
         <p>{{ t('backup.pending') }}</p>
+        <template v-if="activation">
+          <ul class="list-disc pl-5">
+            <li v-for="host in activation.hosts" :key="host.name">
+              {{ host.name }} · {{ host.agentMode ?? host.type }} ·
+              {{ t(host.enabled ? 'backup.hostEnabled' : 'backup.hostDisabled') }}
+            </li>
+          </ul>
+          <p>{{ t('backup.activeAutomation', { webhooks: activation.webhookCount, policies: activation.policyCount }) }}</p>
+        </template>
         <el-checkbox v-model="confirmedSourceStopped">{{ t('backup.sourceStopped') }}</el-checkbox>
         <el-input v-model="password" type="password" autocomplete="current-password" :aria-label="t('backup.password')" />
         <el-button type="primary" :disabled="!confirmedSourceStopped || !password" :loading="busy" @click="activate">

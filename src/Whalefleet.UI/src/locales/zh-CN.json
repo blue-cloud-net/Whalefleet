@@ -34,6 +34,9 @@
     "copyFailed": "复制失败，可从预览手动复制。"
   },
   "backup": {
+    "hostEnabled": "已启用",
+    "hostDisabled": "已停用",
+    "activeAutomation": "接管后恢复 {webhooks} 个 Webhook 和 {policies} 条镜像更新策略。",
     "title": "备份与恢复",
     "description": "备份包含数据库和配套密钥。Docker 卷和外部证书需单独迁移。",
     "download": "导出备份",
