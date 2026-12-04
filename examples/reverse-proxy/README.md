@@ -84,3 +84,12 @@ entryPoints:
 ```
 
 代理访问日志使用不含查询参数的路径字段，避免记录 SignalR 协商及连接请求中的数据。
+
+## 容器和 Compose 服务
+
+容器和 Compose 详情的反代生成器使用与以下示例相同的模板：
+
+- `nginx/app.generated.conf` 放到 nginx 的 `http` 上下文，示例上游是可解析的 `app:8080`。
+- `traefik/app.generated.labels.yml` 粘贴到目标 Compose 服务下，示例使用共享 `proxy` 网络、`websecure` 入口和已配置的 `le` 证书解析器。
+
+模板更新后，在仓库根执行 `node --experimental-strip-types scripts/generate-reverse-proxy-examples.mjs` 刷新示例。

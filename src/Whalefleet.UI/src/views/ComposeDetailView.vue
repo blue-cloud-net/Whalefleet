@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import ReverseProxyDialog from '@/components/business/ReverseProxyDialog.vue'
+import { tcpPorts } from '@/utils/reverse-proxy'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -636,6 +638,9 @@ onBeforeUnmount(() => {
 
         <!-- 概览 -->
         <SectionCard :title="t('compose.section.overview')">
+          <div class="mb-3">
+            <ReverseProxyDialog :services="detail.services.map(service => ({ name: service.name, ports: tcpPorts(service.ports) }))" />
+          </div>
           <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <StatCard
               icon="i-carbon-cube"

@@ -1,0 +1,9 @@
+labels:
+  traefik.enable: "true"
+  traefik.http.routers.app_example_com.rule: "Host(`app.example.com`)"
+  traefik.http.routers.app_example_com.service: "app_example_com"
+  traefik.http.routers.app_example_com.entrypoints: "websecure"
+  traefik.http.services.app_example_com.loadbalancer.server.port: "8080"
+  traefik.docker.network: "proxy"
+  traefik.http.routers.app_example_com.tls: "true"
+  traefik.http.routers.app_example_com.tls.certresolver: "le"

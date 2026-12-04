@@ -1,4 +1,21 @@
 {
+  "proxy": {
+    "title": "Generate proxy configuration",
+    "service": "Compose service",
+    "format": "Proxy",
+    "domain": "Public hostname",
+    "containerPort": "Container TCP port",
+    "upstreamPort": "Upstream TCP port",
+    "network": "Shared Docker network (optional)",
+    "tlsResolver": "TLS certificate resolver (optional)",
+    "upstream": "Upstream reachable by the proxy",
+    "traefikHint": "Paste the labels under the target Compose service and make sure Traefik shares a network with the container.",
+    "nginxHint": "Put this snippet in the nginx http context and make sure nginx can reach the upstream host and port.",
+    "preview": "Configuration preview",
+    "copy": "Copy configuration",
+    "copied": "Configuration copied",
+    "copyFailed": "Copy failed. Select and copy the preview manually."
+  },
   "backup": {
     "title": "Backup and restore",
     "description": "A backup contains the database and its keys. Migrate Docker volumes and external certificates separately.",

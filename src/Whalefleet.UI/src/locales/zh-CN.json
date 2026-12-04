@@ -1,4 +1,21 @@
 {
+  "proxy": {
+    "title": "生成反代配置",
+    "service": "Compose 服务",
+    "format": "代理类型",
+    "domain": "访问域名",
+    "containerPort": "容器内部 TCP 端口",
+    "upstreamPort": "上游 TCP 端口",
+    "network": "共享 Docker 网络（可选）",
+    "tlsResolver": "TLS 证书解析器（可选）",
+    "upstream": "代理可访问的上游主机",
+    "traefikHint": "将 labels 粘贴到目标 Compose 服务下，确认 Traefik 可通过共享网络访问容器。",
+    "nginxHint": "将片段放入 nginx 的 http 上下文，确认 nginx 可访问上游主机和端口。",
+    "preview": "配置预览",
+    "copy": "复制配置",
+    "copied": "已复制配置",
+    "copyFailed": "复制失败，可从预览手动复制。"
+  },
   "backup": {
     "title": "备份与恢复",
     "description": "备份包含数据库和配套密钥。Docker 卷和外部证书需单独迁移。",
