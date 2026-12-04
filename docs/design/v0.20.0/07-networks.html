@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>0.20.0 移动端 · 07 网络</title>
+    <link rel="stylesheet" href="assets/tokens.css" />
+    <link rel="stylesheet" href="assets/proto.css" />
+    <link rel="stylesheet" href="assets/icons.css" />
+  </head>
+  <body>
+    <div class="stage">
+      <header class="stage-head">
+        <h1>07 · 网络</h1>
+        <p>
+          对应设计稿 <code>A6-4 · NetworksView.vue</code>：复用现有详情抽屉与网络详情查询，手机上<b>全屏打开</b>、关闭后恢复原列表焦点；
+          <b>不为网络新增批量入口</b>。列表页头只有<b>一个「筛选」入口 + 一行摘要</b>，卡片 = 主体（进详情）+ <b>一个</b>行级 ⋯，
+          摘要只给名称、驱动、范围（列表接口不返回接入容器数）；资源列表保留底栏（选中「资源」），网络详情隐藏底栏。
+          触控目标 ≥ 44 × 44 CSS px。
+        </p>
+      </header>
+
+      <section class="shots">
+        <!-- ============ 1 · 网络列表 ============ -->
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>1 · 网络列表</b>
+            <span>
+              页头只有返回、标题与一个 ⋯；列表头只有「筛选」入口和一行摘要，命中数来自服务端。卡片主体进详情，
+              右侧只有<b>一个</b>行级 ⋯，没有常驻行内动作；摘要只给名称、驱动、范围——列表接口不返回接入容器数，
+              补一个恒为 0 的「容器数」会把正在用的网络读成「没在用」。页面 ⋯ 里只有「创建网络 / 刷新」，
+              <b>没有「批量选择」</b>，这一页因此也不会出现选择模式。
+              <em>待确认：网络当前只有搜索与排序，筛选面板是否就放这两项；行菜单里内置网络如何表达删除（这里按不提供处理）。</em>
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">网络 · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary">全部 · 命中 <b>3</b> 项</div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">bridge</span>
+                          <span class="badge idle">内置</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">bridge</span></div>
+                          <div class="row"><span class="k">范围</span><span class="v">local</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">host</span>
+                          <span class="badge idle">内置</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">host</span></div>
+                          <div class="row"><span class="k">范围</span><span class="v">local</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">app-net</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">bridge</span></div>
+                          <div class="row"><span class="k">范围</span><span class="v">local</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+
+                <div class="note">
+                  页面 ⋯ 里没有「批量选择」——设计稿明确不为网络新增批量，这一页也不会进入选择模式。
+                  内置网络（bridge / host）不提供删除入口：按了必然 1404。
+                </div>
+              </div>
+
+              <div class="menu-anchor top-right">
+                <div class="menu">
+                  <div class="menu-item"><span class="ico i-carbon-add"></span>创建网络</div>
+                  <div class="menu-item"><span class="ico i-carbon-renew"></span>刷新</div>
+                </div>
+              </div>
+
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <!-- ============ 2 · 网络详情（全屏） ============ -->
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>2 · 网络详情（全屏）</b>
+            <span>
+              桌面详情抽屉的内容在手机上全屏呈现，<b>底栏隐藏</b>：内置网络保护提示在最上，网络信息与 IPAM 地址池紧随其后；
+              「已接入的容器」把<b>接入入口放在列表上方</b>——来这里就是想知道谁在这个网络上，以及怎么把谁接进来。
+              页头 ⋯ 里是「删除网络」，内置网络该项禁用并给出原因，不静默隐藏；关闭详情回到列表时查询、页码与滚动锚点保持。
+              <em>待确认：现有抽屉靠「不给删除入口」表达内置网络保护，手机上是否要显式写成一条提示（这里显式写了）。</em>
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <div class="fullpanel">
+                <header class="pagehead">
+                  <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>网络</button>
+                  <div class="ph-main">
+                    <div class="ph-title">bridge</div>
+                    <div class="ph-sub">prod-nas-01 · 内置</div>
+                  </div>
+                  <button class="ph-more" aria-label="网络菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                </header>
+
+                <div class="fp-body">
+                  <div class="banner idle">
+                    <span class="ico i-carbon-locked"></span>
+                    <div class="banner-body">
+                      内置网络由守护进程自带，<b>不能删除或改名</b>；仍可接入或断开容器。
+                    </div>
+                  </div>
+
+                  <div class="card card-pad">
+                    <p class="section-title" style="margin-bottom: 4px">网络信息</p>
+                    <dl class="facts">
+                      <div><dt>驱动</dt><dd>bridge</dd></div>
+                      <div><dt>作用域</dt><dd>local</dd></div>
+                      <div><dt>IP 版本</dt><dd class="mono">IPv4 开启 · IPv6 关闭</dd></div>
+                      <div>
+                        <dt>网络 ID</dt>
+                        <dd class="mono" style="font-size: 11px">b7f4c2a91e6d3850fa2c7b94e1d63a857c0f2b6d94e8a37c15d2f6b80a4e9c31</dd>
+                      </div>
+                    </dl>
+                    <p class="section-title" style="margin: 12px 0 4px">IPAM 地址池</p>
+                    <dl class="facts">
+                      <div><dt>子网</dt><dd class="mono">172.17.0.0/16</dd></div>
+                      <div><dt>网关</dt><dd class="mono">172.17.0.1</dd></div>
+                      <div><dt>分配范围</dt><dd class="mono">—</dd></div>
+                    </dl>
+                  </div>
+
+                  <div class="card card-pad">
+                    <p class="section-title" style="margin-bottom: 8px">已接入的容器 · 2</p>
+                    <div style="display: flex; align-items: center; gap: 8px">
+                      <div class="select-row" style="flex: 1; min-width: 0">
+                        <span class="muted">选择要接入的容器</span>
+                        <span class="ico i-carbon-chevron-down"></span>
+                      </div>
+                      <button class="btn disabled">接入</button>
+                    </div>
+                    <p class="field-note" style="margin: 6px 0 10px">
+                      候选含已停止的容器，已在本网络上的不列出。
+                    </p>
+
+                    <div
+                      style="display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border-subtle)"
+                    >
+                      <div style="flex: 1; min-width: 0">
+                        <div style="font-size: 14px; font-weight: 600">web-api</div>
+                        <div class="mono faint" style="margin-top: 2px">172.17.0.2/16 · 02:42:ac:11:00:02</div>
+                      </div>
+                      <button class="btn sm danger" aria-label="断开 web-api">
+                        <span class="ico i-carbon-unplug"></span>断开
+                      </button>
+                    </div>
+
+                    <div
+                      style="display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border-subtle)"
+                    >
+                      <div style="flex: 1; min-width: 0">
+                        <div style="font-size: 14px; font-weight: 600">nginx-proxy</div>
+                        <div class="mono faint" style="margin-top: 2px">172.17.0.3/16 · 02:42:ac:11:00:03</div>
+                      </div>
+                      <button class="btn sm danger" aria-label="断开 nginx-proxy">
+                        <span class="ico i-carbon-unplug"></span>断开
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <!-- ============ 3 · 暗色校验 ============ -->
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>3 · 暗色校验（与第 1 张同构）</b>
+            <span>
+              令牌层切换，组件不改一处。暗色下「内置」标签靠透明度调淡，卡片靠表面提亮而非阴影给出层级；
+              页面 ⋯ 菜单同样只有「创建网络 / 刷新」。
+            </span>
+          </figcaption>
+          <div class="phone dark">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">网络 · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary">全部 · 命中 <b>3</b> 项</div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">bridge</span>
+                          <span class="badge idle">内置</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">bridge</span></div>
+                          <div class="row"><span class="k">范围</span><span class="v">local</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">host</span>
+                          <span class="badge idle">内置</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">host</span></div>
+                          <div class="row"><span class="k">范围</span><span class="v">local</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">app-net</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">bridge</span></div>
+                          <div class="row"><span class="k">范围</span><span class="v">local</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+
+                <div class="note">
+                  页面 ⋯ 里没有「批量选择」——设计稿明确不为网络新增批量，这一页也不会进入选择模式。
+                  内置网络（bridge / host）不提供删除入口：按了必然 1404。
+                </div>
+              </div>
+
+              <div class="menu-anchor top-right">
+                <div class="menu">
+                  <div class="menu-item"><span class="ico i-carbon-add"></span>创建网络</div>
+                  <div class="menu-item"><span class="ico i-carbon-renew"></span>刷新</div>
+                </div>
+              </div>
+
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+      </section>
+    </div>
+  </body>
+</html>

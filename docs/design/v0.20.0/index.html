@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>0.20.0 移动端设计图 · 目录</title>
+    <link rel="stylesheet" href="assets/tokens.css" />
+    <link rel="stylesheet" href="assets/proto.css" />
+    <link rel="stylesheet" href="assets/icons.css" />
+    <style>
+      .toc {
+        max-width: 980px;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 12px;
+      }
+      .toc a {
+        display: block;
+        padding: 14px 16px;
+        border-radius: var(--radius-lg);
+        background: #fff;
+        border: 1px solid var(--border-subtle);
+        color: inherit;
+        text-decoration: none;
+      }
+      .toc b {
+        display: block;
+        font-size: 15px;
+      }
+      .toc span {
+        display: block;
+        margin-top: 4px;
+        font-size: 12px;
+        line-height: 1.6;
+        color: #475569;
+      }
+      .toc .tag {
+        display: inline-block;
+        margin-top: 8px;
+        padding: 1px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        background: rgb(var(--brand-500) / 0.12);
+        color: rgb(var(--brand-600));
+      }
+      .toc .tag.wip {
+        background: rgb(var(--status-warn) / 0.14);
+        color: rgb(var(--status-warn));
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <header class="stage-head">
+        <h1>0.20.0 移动端 Web · 设计图目录</h1>
+        <p>
+          范围：设计稿「一、导航与资源浏览」（A2–A7），共 9 组 55 张界面。每组一个页面，页面内并排多个
+          390 × 844 的手机壳层（01 组另含一张 844 × 390 的横屏示例）；截图在 <code>shots/</code>。
+          令牌取自产品 <code>main.css</code>，图标取自产品依赖的 Carbon 图标集。出图规范见 <code>SPEC.md</code>。
+          <br />
+          <b>v2 方案（2026-12-04 文档改版后重出）</b>：底栏四入口取代顶栏与导航抽屉；列表页头只剩「筛选 + 页面 ⋯」；
+          卡片右侧只有一个行级 ⋯；批量选择从页面菜单进入；容器详情为共用页头 + 四标签。
+          审核节奏：按页面成组给，组内逐张点评，全部通过后才进入实施。
+        </p>
+      </header>
+
+      <nav class="toc">
+        <a href="01-shell.html">
+          <b>01 · 手机壳层与底栏（10 张）</b>
+          <span>A2：概览、资源入口、无有效主机→主机选择、动态三标签（通知 / 审计 / 日志 + 空态）、管理入口、横屏、暗色</span>
+          <span class="tag">已出图</span>
+        </a>
+        <a href="02-containers.html">
+          <b>02 · 容器列表与筛选（9 张）</b>
+          <span>A4 / A5：常态、筛选面板、已应用摘要、页面 ⋯ 菜单、卡片 ⋯ 菜单、批量选择、Compose 分组、「全部」模式、暗色</span>
+          <span class="tag">已出图</span>
+        </a>
+        <a href="03-container-detail.html">
+          <b>03 · 容器详情四标签（9 张）</b>
+          <span>A3：概览 / 日志 / 终端 / 文件、页头 ⋯ 菜单、站内返回、深链返回、切换主机落点、暗色</span>
+          <span class="tag">已出图</span>
+        </a>
+        <a href="04-hosts.html">
+          <b>04 · 主机与总览（5 张）</b>
+          <span>A6-1：概览（普通用户 / 管理员）、主机管理页、离线有 / 无快照、暗色</span>
+          <span class="tag">已出图</span>
+        </a>
+        <a href="05-images.html">
+          <b>05 · 镜像（4 张）</b>
+          <span>A6-2：卡片摘要、页面 / 卡片 ⋯ 菜单、批量选择与部分成功、暗色</span>
+          <span class="tag">已出图</span>
+        </a>
+        <a href="06-volumes.html">
+          <b>06 · 卷（4 张）</b>
+          <span>A6-3：卡片摘要（用量未知写「—」）、全屏详情、文件浏览、暗色</span>
+          <span class="tag">已出图</span>
+        </a>
+        <a href="07-networks.html">
+          <b>07 · 网络（3 张）</b>
+          <span>A6-4：卡片摘要（无批量入口）、全屏详情与连接 / 断开、暗色</span>
+          <span class="tag">已出图</span>
+        </a>
+        <a href="08-compose.html">
+          <b>08 · Compose（4 张）</b>
+          <span>A6-5：项目卡片、项目详情、服务容器卡片与 ⋯ 菜单、暗色</span>
+          <span class="tag">已出图</span>
+        </a>
+        <a href="09-feedback.html">
+          <b>09 · 统一浏览反馈（7 张）</b>
+          <span>A7：加载、空清单、筛选无结果、权限不足、请求失败、离线有 / 无快照</span>
+          <span class="tag">已出图</span>
+        </a>
+      </nav>
+    </div>
+  </body>
+</html>

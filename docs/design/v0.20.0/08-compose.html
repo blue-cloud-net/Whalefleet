@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>0.20.0 移动端 · 08 Compose</title>
+    <link rel="stylesheet" href="assets/tokens.css" />
+    <link rel="stylesheet" href="assets/proto.css" />
+    <link rel="stylesheet" href="assets/icons.css" />
+  </head>
+  <body>
+    <div class="stage">
+      <header class="stage-head">
+        <h1>08 · Compose</h1>
+        <p>
+          对应设计稿 <code>A6-5 · ComposesView.vue / ComposeDetailView.vue</code>。约束：项目摘要只有
+          <b>项目名、汇总状态、已运行 / 总服务数</b>；搜索与分页沿用本页已有契约；名称进入现有项目详情路由；
+          项目内服务容器<b>复用 A5 的容器卡片</b>（主体进详情 + 右侧一个 ⋯），不另造一套；
+          项目级操作（部署 / 更新 / 停止 / 删除）<b>只在页头 ⋯ 菜单里</b>，页面没有常驻动作按钮行；
+          资源列表保留底栏（选中「资源」），项目详情隐藏底栏。触控目标 ≥ 44 × 44 CSS px。
+        </p>
+      </header>
+
+      <section class="shots">
+        <!-- ============ 1 · 项目列表 ============ -->
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>1 · Compose 项目列表</b>
+            <span>
+              页头只有返回、标题与一个 ⋯；列表头只有「筛选」入口和一行摘要，命中数来自服务端。
+              卡片主体进现有项目详情路由，右侧只有<b>一个</b>行级 ⋯；汇总状态用徽章、已运行 / 总服务数写在摘要里，
+              三档（部分运行 / 全部运行 / 已停止）一眼可分。
+              <em>待确认：① 设计稿没有为 Compose 新增批量入口，这里不画批量选择；② 汇总状态的档位文案需与现有项目详情口径对齐。</em>
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">Compose · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary">全部 · 命中 <b>3</b> 项</div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">blog</span>
+                          <span class="badge warn">部分运行</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">服务</span><span class="v">3 / 4 运行</span></div>
+                          <div class="row"><span class="k">状态</span><span class="v">1 个服务已停止</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-stack</span>
+                          <span class="badge ok">全部运行</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">服务</span><span class="v">4 / 4 运行</span></div>
+                          <div class="row"><span class="k">状态</span><span class="v">全部服务运行中</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">monitoring</span>
+                          <span class="badge idle">已停止</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">服务</span><span class="v">0 / 2 运行</span></div>
+                          <div class="row"><span class="k">状态</span><span class="v">全部服务已停止</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+
+                <div class="note">
+                  摘要只写「已启用条件 + 服务端命中数」，搜索与分页沿用本页已有契约；项目级操作（部署 / 更新 / 停止 / 删除）
+                  不放在列表上，只在项目详情页头 ⋯ 菜单里。
+                </div>
+              </div>
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <!-- ============ 2 · 项目详情（页头 ⋯ 菜单） ============ -->
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>2 · 项目详情 · 页头 ⋯ 菜单</b>
+            <span>
+              页头 = ‹ Compose + 项目名 + 一个 ⋯；<b>项目级操作（部署 / 更新 / 停止 / 删除）全部收进页头 ⋯ 菜单</b>，
+              页面里没有常驻动作按钮行。汇总沿用现有项目详情的服务 / 网络 / 卷计数，服务容器直接复用容器卡片。
+              资源详情隐藏底栏。
+              <em>待确认：项目详情页头是否写副标题（这里写「prod-nas-01 · 部分运行」，与容器详情同一口径）。</em>
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>Compose</button>
+                <div class="ph-main">
+                  <div class="ph-title">blog</div>
+                  <div class="ph-sub">prod-nas-01 · 部分运行</div>
+                </div>
+                <button class="ph-more" aria-label="项目菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page">
+                <div class="card card-pad">
+                  <dl class="facts">
+                    <div><dt>服务</dt><dd>4 个</dd></div>
+                    <div><dt>运行中</dt><dd>3 个</dd></div>
+                    <div><dt>网络</dt><dd>1 个</dd></div>
+                    <div><dt>卷</dt><dd>2 个</dd></div>
+                  </dl>
+                </div>
+
+                <div class="section-title">服务</div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">blog-web</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">nginx:1.27-alpine</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">80→80/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">blog-db</span>
+                          <span class="badge warn">镜像可更新</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">postgres:16</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">5432→5432/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">blog-redis</span>
+                          <span class="badge idle">已停止</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">redis:7-alpine</span></div>
+                          <div class="row"><span class="k">退出</span><span class="v">退出码 0</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">blog-worker</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-api:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">未映射端口</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="note">
+                  项目级操作只在页头 ⋯ 菜单里；服务容器卡片与容器列表同一套（主体进容器详情 + 右侧一个 ⋯），
+                  以项目详情现有的数据与交互能力为准。
+                </div>
+              </div>
+
+              <div class="menu-anchor top-right">
+                <div class="menu">
+                  <div class="menu-item"><span class="ico i-carbon-add"></span>部署</div>
+                  <div class="menu-item"><span class="ico i-carbon-renew"></span>更新</div>
+                  <div class="menu-item"><span class="ico i-carbon-stop"></span>停止</div>
+                  <div class="menu-sep"></div>
+                  <div class="menu-item danger"><span class="ico i-carbon-trash-can"></span>删除</div>
+                </div>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <!-- ============ 3 · 服务卡片 ⋯ 菜单 ============ -->
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>3 · 服务卡片 ⋯ 菜单</b>
+            <span>
+              行级 ⋯ 打开<b>带文字</b>的动作菜单，动作按服务状态给出：这里锚在已停止的 blog-redis 上，
+              只有启动 / 编辑 / 删除；运行中的服务同一菜单是停止 / 重启 / 编辑 / 删除。删除用危险色并与其它项分隔。
+              <em>待确认：项目详情里的服务是否也要支持选择模式与批量启停（这里保持逐个操作）。</em>
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>Compose</button>
+                <div class="ph-main">
+                  <div class="ph-title">blog</div>
+                  <div class="ph-sub">prod-nas-01 · 部分运行</div>
+                </div>
+                <button class="ph-more" aria-label="项目菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page">
+                <div class="card card-pad">
+                  <dl class="facts">
+                    <div><dt>服务</dt><dd>4 个</dd></div>
+                    <div><dt>运行中</dt><dd>3 个</dd></div>
+                    <div><dt>网络</dt><dd>1 个</dd></div>
+                    <div><dt>卷</dt><dd>2 个</dd></div>
+                  </dl>
+                </div>
+
+                <div class="section-title">服务</div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">blog-web</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">nginx:1.27-alpine</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">80→80/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">blog-db</span>
+                          <span class="badge warn">镜像可更新</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">postgres:16</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">5432→5432/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <!-- 菜单锚在第三张卡片（blog-redis · 已停止）的行级 ⋯ 下方 -->
+                  <article class="card" style="position: relative">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">blog-redis</span>
+                          <span class="badge idle">已停止</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">redis:7-alpine</span></div>
+                          <div class="row"><span class="k">退出</span><span class="v">退出码 0</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+
+                    <div class="menu-anchor card-right">
+                      <div class="menu">
+                        <div class="menu-item"><span class="ico i-carbon-play"></span>启动</div>
+                        <div class="menu-item"><span class="ico i-carbon-edit"></span>编辑</div>
+                        <div class="menu-sep"></div>
+                        <div class="menu-item danger"><span class="ico i-carbon-trash-can"></span>删除</div>
+                      </div>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">blog-worker</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-api:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">未映射端口</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="note">
+                  菜单项沿用有效权限、资源状态与禁用原因，不静默隐藏；项目级操作仍在页头 ⋯ 菜单里。
+                </div>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <!-- ============ 4 · 暗色校验（= 第 1 张同构） ============ -->
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>4 · 暗色校验</b>
+            <span>
+              与第 1 张同构，只把 <code>class="phone"</code> 换成 <code>class="phone dark"</code>；
+              徽章、摘要与底栏选中色在暗色下仍可分辨。
+            </span>
+          </figcaption>
+          <div class="phone dark">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">Compose · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary">全部 · 命中 <b>3</b> 项</div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">blog</span>
+                          <span class="badge warn">部分运行</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">服务</span><span class="v">3 / 4 运行</span></div>
+                          <div class="row"><span class="k">状态</span><span class="v">1 个服务已停止</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-stack</span>
+                          <span class="badge ok">全部运行</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">服务</span><span class="v">4 / 4 运行</span></div>
+                          <div class="row"><span class="k">状态</span><span class="v">全部服务运行中</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">monitoring</span>
+                          <span class="badge idle">已停止</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">服务</span><span class="v">0 / 2 运行</span></div>
+                          <div class="row"><span class="k">状态</span><span class="v">全部服务已停止</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+
+                <div class="note">
+                  摘要只写「已启用条件 + 服务端命中数」，搜索与分页沿用本页已有契约；项目级操作（部署 / 更新 / 停止 / 删除）
+                  不放在列表上，只在项目详情页头 ⋯ 菜单里。
+                </div>
+              </div>
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+      </section>
+    </div>
+  </body>
+</html>

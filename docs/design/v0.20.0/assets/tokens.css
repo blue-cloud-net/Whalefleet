@@ -1,0 +1,113 @@
+/* ============================================================
+   设计令牌 —— 逐字摘自 src/Whalefleet.UI/src/styles/main.css
+   ------------------------------------------------------------
+   原型必须与产品同源：这里只做两处必要改写，其余不动。
+   1. 暗色选择器从 `html.dark` 改成 `.dark`：
+      原型把手机壳层画在一个普通 <div> 上，暗色要挂在壳层上而不是 <html>。
+   2. 去掉 EP 变量桥接与页面级样式（原型不引 Element Plus）。
+   ⚠️ 品牌色必须保持「空格分隔的 RGB 通道」写法（见 main.css 的说明）：
+      写成十六进制会让所有 rgb(var(--brand-N) / α) 静默失效。
+   ============================================================ */
+
+:root,
+.dark {
+  color-scheme: light dark;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 999px;
+
+  --shadow-xs: 0 1px 2px rgb(15 23 42 / 0.04);
+  --shadow-sm: 0 1px 3px rgb(15 23 42 / 0.06), 0 1px 2px rgb(15 23 42 / 0.04);
+  --shadow-md: 0 4px 12px rgb(15 23 42 / 0.08), 0 2px 4px rgb(15 23 42 / 0.04);
+  --shadow-lg: 0 12px 28px rgb(15 23 42 / 0.12), 0 4px 8px rgb(15 23 42 / 0.06);
+
+  --surface-page: #f3f6fb;
+  --surface-card: #ffffff;
+  --surface-card-hover: #fbfcfe;
+  --surface-sunken: #f1f5f9;
+  --surface-hover: #eef2f7;
+  --surface-elevated: #ffffff;
+
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --text-strong: 15 23 42;
+  --text-body: 51 65 85;
+  --text-muted: 100 116 139;
+  --text-faint: 148 163 184;
+
+  --status-ok: 22 163 74;
+  --status-down: 220 38 38;
+  --status-warn: 217 119 6;
+  --status-idle: 148 163 184;
+  --status-ok-soft: 240 253 244;
+  --status-down-soft: 254 242 242;
+  --status-warn-soft: 255 251 235;
+  --status-idle-soft: 248 250 252;
+
+  --shadow-brand: 0 8px 24px rgb(var(--brand-500) / 0.18);
+  --header-h: 3.5rem;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --surface-page: #0d121c;
+  --surface-card: #141a21;
+  --surface-card-hover: #1a222b;
+  --surface-sunken: #1b232c;
+  --surface-hover: #212b35;
+  --surface-elevated: #1a222b;
+
+  --border-subtle: #2a3441;
+  --border-strong: #3b4857;
+
+  --text-strong: 226 232 240;
+  --text-body: 203 213 225;
+  --text-muted: 148 163 184;
+  --text-faint: 100 116 139;
+
+  --status-ok: 74 222 128;
+  --status-down: 248 113 113;
+  --status-warn: 251 191 36;
+  --status-idle: 100 116 139;
+  --status-ok-soft: 34 197 94;
+  --status-down-soft: 239 68 68;
+  --status-warn-soft: 245 158 11;
+  --status-idle-soft: 100 116 139;
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.4), 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.45), 0 2px 4px rgb(0 0 0 / 0.3);
+  --shadow-lg: 0 12px 28px rgb(0 0 0 / 0.55), 0 4px 8px rgb(0 0 0 / 0.4);
+
+  --shadow-brand: 0 8px 24px rgb(var(--brand-500) / 0.28);
+}
+
+/* 品牌色：默认 blue（原型只画默认主题；绿 / 紫只是同一组变量换值） */
+:root,
+.dark {
+  --brand-50: 239 246 255;
+  --brand-100: 219 234 254;
+  --brand-200: 191 219 254;
+  --brand-300: 147 197 253;
+  --brand-400: 96 165 250;
+  --brand-500: 64 158 255;
+  --brand-600: 45 128 214;
+  --brand-700: 30 96 160;
+  --brand-800: 22 72 120;
+  --brand-900: 15 51 88;
+}
