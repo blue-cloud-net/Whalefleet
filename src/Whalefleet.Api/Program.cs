@@ -111,27 +111,34 @@ builder.Services.AddHealthChecks();
 // 需要改端口时请使用以下任一方式（优先级自高至低）：
 //   1) 命令行参数：dotnet Whalefleet.Api.dll --urls http://0.0.0.0:9090
 //   2) 无前缀环境变量：URLS=http://0.0.0.0:9090
-var restoreDatabase = builder.Configuration["Persistence:DatabasePath"]
-    ?? throw new InvalidOperationException("Persistence:DatabasePath is required.");
-var restoreFiles = new PlatformRestoreFiles(restoreDatabase);
 if (offlineRollback)
 {
-    restoreFiles.RollBack();
+    var database = builder.Configuration["Persistence:DatabasePath"]
+        ?? throw new InvalidOperationException("Persistence:DatabasePath is required.");
+    new PlatformRestoreFiles(database).RollBack();
     return;
 }
 
-var switchingRestore = builder.Configuration.GetValue<bool>("Backup:AutoRestart")
-    && restoreFiles.ApplyBeforeStartup();
-var restoreGate = new RestoreActivationGate(restoreFiles, switchingRestore);
 builder.Services.AddSingleton<BackupDownloadTickets>();
-builder.Services.AddSingleton(restoreFiles);
-builder.Services.AddSingleton(restoreGate);
-if (restoreGate.IsPending)
+builder.Services.AddSingleton(provider =>
 {
-    RestoreActivationGate.AddWorkerGate(builder.Services);
-}
+    var configuration = provider.GetRequiredService<IConfiguration>();
+    var database = configuration["Persistence:DatabasePath"]
+        ?? throw new InvalidOperationException("Persistence:DatabasePath is required.");
+    return new PlatformRestoreFiles(database);
+});
+builder.Services.AddSingleton(provider =>
+{
+    var files = provider.GetRequiredService<PlatformRestoreFiles>();
+    var automaticRestart = provider.GetRequiredService<IConfiguration>().GetValue<bool>("Backup:AutoRestart");
+    return new RestoreActivationGate(files, automaticRestart && files.ApplyBeforeStartup());
+});
+RestoreActivationGate.AddWorkerGate(builder.Services);
 
 var app = builder.Build();
+
+// Resolve against the effective host configuration before any component opens SQLite.
+var restoreGate = app.Services.GetRequiredService<RestoreActivationGate>();
 app.Services.GetRequiredService<BackupDownloadTickets>().DeleteAbandonedExports();
 
 // SPA 配置要在管道搭建前读出来（根目录不存在时要在挂中间件**之前**就知道，
@@ -295,7 +302,7 @@ await app.Services.GetRequiredService<IDatabaseInitializer>().InitializeAsync();
 // 必须在数据库初始化之后——它要读由迁移创建的 users / roles 表。
 await app.Services.GetRequiredService<IAdminBootstrapper>().InitializeAsync();
 
-if (switchingRestore)
+if (restoreGate.IsSwitching)
 {
     var connections = app.Services.GetRequiredService<IDbConnectionFactory>();
     await using var connection = connections.Create();
@@ -303,7 +310,7 @@ if (switchingRestore)
     await using var revoke = connection.CreateCommand();
     revoke.CommandText = "DELETE FROM refresh_tokens";
     await revoke.ExecuteNonQueryAsync();
-    restoreFiles.CompleteStartup();
+    app.Services.GetRequiredService<PlatformRestoreFiles>().CompleteStartup();
 }
 
 await app.RunAsync();

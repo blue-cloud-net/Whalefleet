@@ -125,6 +125,9 @@ public class AdminUsersEndpointsTests : IAsyncLifetime
             }
         }
         while (exportState != "ready");
+
+        using var otherFactory = new ApiFactory();
+        using var otherInstance = otherFactory.CreateClient();
         using var fields = new FormUrlEncodedContent([new KeyValuePair<string, string>("ticket", ticket)]);
         using var streamed = await anonymous.PostAsync(prefix + "download", fields);
         streamed.StatusCode.Should().Be(HttpStatusCode.OK);

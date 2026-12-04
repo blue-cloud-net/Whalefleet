@@ -12,6 +12,8 @@ internal sealed class RestoreActivationGate(PlatformRestoreFiles files, bool swi
     private volatile bool _shuttingDown;
     private readonly bool _requiresActivation = switching || files.IsAwaitingActivation;
 
+    public bool IsSwitching { get; } = switching;
+
     public bool IsPending => _requiresActivation && !_activated.Task.IsCompleted;
 
     public void BeginShutdown() => _shuttingDown = true;
@@ -33,8 +35,11 @@ internal sealed class RestoreActivationGate(PlatformRestoreFiles files, bool swi
             if (descriptor.ServiceType == typeof(IHostedService) && descriptor.ImplementationType is { } workerType)
             {
                 services[index] = ServiceDescriptor.Singleton<IHostedService>(provider =>
-                    new GatedWorker(provider.GetRequiredService<RestoreActivationGate>(),
-                        (IHostedService)ActivatorUtilities.CreateInstance(provider, workerType)));
+                {
+                    var gate = provider.GetRequiredService<RestoreActivationGate>();
+                    var worker = (IHostedService)ActivatorUtilities.CreateInstance(provider, workerType);
+                    return gate.IsPending ? new GatedWorker(gate, worker) : worker;
+                });
             }
         }
     }
