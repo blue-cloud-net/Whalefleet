@@ -21,7 +21,8 @@ public static class PlatformBackupArchive
         string scratchDirectory,
         Stream destination,
         bool usesExternalJwtSecret,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action? snapshotCompleted = null)
     {
         var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
         var snapshotPath = Path.Combine(scratchDirectory, DatabaseEntry);
@@ -33,6 +34,7 @@ public static class PlatformBackupArchive
         source.BackupDatabase(snapshot);
         var schemaVersion = await InspectDatabaseAsync(snapshot, cancellationToken).ConfigureAwait(false);
         await snapshot.CloseAsync().ConfigureAwait(false);
+        snapshotCompleted?.Invoke();
 
         using var archive = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: true);
         var entries = new Dictionary<string, string>(StringComparer.Ordinal);

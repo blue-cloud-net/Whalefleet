@@ -132,6 +132,7 @@ if (restoreGate.IsPending)
 }
 
 var app = builder.Build();
+app.Services.GetRequiredService<BackupDownloadTickets>().DeleteAbandonedExports();
 
 // SPA 配置要在管道搭建前读出来（根目录不存在时要在挂中间件**之前**就知道，
 // 否则会为一个空目录注册静态文件中间件，日志里看不出任何异常）。

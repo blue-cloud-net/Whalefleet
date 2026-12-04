@@ -34,6 +34,14 @@
     "copyFailed": "Copy failed. Select and copy the preview manually."
   },
   "backup": {
+    "hostType": "Connection type",
+    "startExport": "Prepare backup",
+    "exportSnapshot": "Creating the database snapshot…",
+    "exportPackaging": "Packaging the backup…",
+    "exportReady": "Backup ready to download.",
+    "editHost": "Edit host",
+    "hostEndpoint": "New endpoint (optional)",
+    "hostSaved": "Host configuration saved.",
     "hostEnabled": "Enabled",
     "hostDisabled": "Disabled",
     "activeAutomation": "Takeover resumes {webhooks} webhooks and {policies} image update policies.",

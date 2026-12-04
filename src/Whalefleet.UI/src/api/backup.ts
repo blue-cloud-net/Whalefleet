@@ -6,8 +6,17 @@ export const restoreReceiptKey = 'whalefleet:restore-receipt'
 
 export type RestoreState = 'staged' | 'restarting' | 'awaitingActivation' | 'rolledBack' | 'activated'
 
-export async function exportPlatformBackup() {
-  const { ticket } = await request<{ ticket: string }>({ url: `${adminBackup}/export-ticket`, method: 'post' })
+export function startPlatformBackup() {
+  return request<{ ticket: string }>({ url: `${adminBackup}/export-ticket`, method: 'post' })
+}
+
+export function getExportStatus(ticket: string) {
+  return request<{ state: 'snapshot' | 'packaging' | 'ready' | 'failed' }>({
+    url: `${adminBackup}/export-status`, method: 'post', data: { ticket }
+  })
+}
+
+export function downloadPlatformBackup(ticket: string) {
   const frame = document.createElement('iframe')
   frame.hidden = true
   frame.name = `whalefleet-backup-${++downloadSequence}`
@@ -64,4 +73,12 @@ export function getActivationStatus() {
 
 export function activateRestoredPlatform(password: string) {
   return request<void>({ url: `${adminBackup}/activate`, method: 'post', data: { password, sourceStopped: true } })
+}
+
+export function updateActivationHost(name: string, enabled: boolean, endpoint?: string, type?: 'socket' | 'tcp') {
+  return request<void>({
+    url: `${adminBackup}/activation-hosts/${encodeURIComponent(name)}/update`,
+    method: 'post',
+    data: { enabled, endpoint, type }
+  })
 }

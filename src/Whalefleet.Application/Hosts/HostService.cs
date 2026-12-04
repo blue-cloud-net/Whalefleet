@@ -126,6 +126,7 @@ public sealed class HostService
     /// </summary>
     /// <param name="hostId">主机标识（主机名，不区分大小写）。</param>
     /// <param name="request">更新请求。</param>
+    /// <param name="connectionType">接管期间可切换的连接方式。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>更新后的主机（<c>Reachable</c> 为 <see langword="null"/>：未探测）。</returns>
     /// <exception cref="BusinessException">
@@ -134,7 +135,8 @@ public sealed class HostService
     public async Task<HostSummary> UpdateAsync(
         string hostId,
         UpdateHostRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        DockerHostType? connectionType = null)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -147,7 +149,7 @@ public sealed class HostService
 
 
         if (host.Type == DockerHostType.Agent
-            && (request.Endpoint is not null || request.BasicAuth is not null || request.TlsConfig is not null
+            && (connectionType is not null || request.Endpoint is not null || request.BasicAuth is not null || request.TlsConfig is not null
                 || request.ClearCredentials == true))
         {
             throw BusinessException.Validation("Agent 端点及凭据由 Agent 配置管理");
@@ -162,11 +164,12 @@ public sealed class HostService
 
         var credentials = ResolveCredentials(host, request);
 
+        var type = connectionType ?? host.Type;
         var changed = false;
 
-        if (endpoint != host.Endpoint || credentials != host.Credentials)
+        if (type != host.Type || endpoint != host.Endpoint || credentials != host.Credentials)
         {
-            host.UpdateConnection(host.Type, endpoint, credentials);
+            host.UpdateConnection(type, endpoint, credentials);
             changed = true;
         }
 

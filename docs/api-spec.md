@@ -455,12 +455,14 @@ flowchart LR
 | 方法与路径 | 输入与行为 |
 | --- | --- |
 | `POST /api/v1/admin/backups/export` | 在线生成 SQLite 快照，以 ZIP 附件返回数据库、校验清单和文件型密钥 |
-| `POST /api/v1/admin/backups/export-ticket` | 签发绑定当前会话、两分钟内有效的一次性浏览器下载票据 |
+| `POST /api/v1/admin/backups/export-ticket` | 启动后台导出，返回 202 和绑定当前会话的 `ticket`，就绪后保留 15 分钟 |
+| `POST /api/v1/admin/backups/export-status` | 提交 `ticket`，返回 `snapshot`、`packaging`、`ready` 或 `failed` |
 | `POST /api/v1/admin/backups/download` | 以表单字段 `ticket` 交付 ZIP，不通过 URL 传递票据 |
 | `POST /api/v1/admin/backups/stage` | `application/octet-stream` 上传新版 ZIP，成功返回 `receipt` 与 `expiresAt` |
 | `POST /api/v1/admin/backups/apply` | `receipt` 与当前管理员 `password`，返回 202 后请求应用退出 |
 | `POST /api/v1/backups/restore-status` | 用短期 `receipt` 查询 `staged`、`restarting`、`awaitingActivation`、`rolledBack` 或 `activated` |
 | `POST /api/v1/admin/backups/activation-status` | 返回 `isPending`、待接管主机状态与已启用自动化的计数 |
+| `POST /api/v1/admin/backups/activation-hosts/{name}/update` | 待接管时保存主机的 `enabled`，Docker 主机可提供 `endpoint` 和新的 `type`（`socket` 或 `tcp`）。保存时不连接主机 |
 | `POST /api/v1/admin/backups/activate` | 当前管理员 `password` 与 `sourceStopped: true`，解除待接管状态 |
 
 恢复成功后需使用备份中的账号重新登录。待接管期间外部管理请求返回 503。

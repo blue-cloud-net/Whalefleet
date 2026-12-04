@@ -34,6 +34,14 @@
     "copyFailed": "复制失败，可从预览手动复制。"
   },
   "backup": {
+    "hostType": "连接方式",
+    "startExport": "准备备份",
+    "exportSnapshot": "正在创建数据库快照…",
+    "exportPackaging": "正在打包备份…",
+    "exportReady": "备份已准备好，可以下载。",
+    "editHost": "编辑主机",
+    "hostEndpoint": "新连接地址（可选）",
+    "hostSaved": "主机配置已保存。",
     "hostEnabled": "已启用",
     "hostDisabled": "已停用",
     "activeAutomation": "接管后恢复 {webhooks} 个 Webhook 和 {policies} 条镜像更新策略。",

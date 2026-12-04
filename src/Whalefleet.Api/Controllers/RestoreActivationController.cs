@@ -12,7 +12,9 @@ using Whalefleet.Application.Abstractions.Auditing;
 using Whalefleet.Application.Abstractions.Persistence;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.Files;
+using Whalefleet.Application.Hosts;
 using Whalefleet.Core.Auditing;
+using Whalefleet.Core.Hosts;
 using Whalefleet.Core.Permissions;
 using Whalefleet.Core.Users;
 using Whalefleet.Infrastructure.Persistence;
@@ -52,15 +54,25 @@ public sealed class RestoreActivationController(
             throw new BusinessException(ErrorCodes.Unauthenticated, "登录态已失效，请重新登录");
         }
 
-        try
-        {
-            this.Response.Headers.CacheControl = "no-store";
-            return this.Ok(ApiResults.Ok(new { ticket = services.GetRequiredService<BackupDownloadTickets>().Issue(userId, sessionId) }));
-        }
-        catch (InvalidOperationException)
-        {
-            return this.Conflict(ApiResults.Fail<object>(ErrorCodes.ValidationFailed, "备份下载任务已满，请稍后重试"));
-        }
+        this.Response.Headers.CacheControl = "no-store";
+        var ticket = services.GetRequiredService<BackupDownloadTickets>().Issue(userId, sessionId);
+        return ticket is null
+            ? this.Conflict(ApiResults.Fail<object>(ErrorCodes.ValidationFailed, "备份导出任务已满，请稍后重试"))
+            : this.Accepted(ApiResults.Ok(new { ticket }));
+    }
+
+    /// <summary>查询当前会话提交的备份任务。</summary>
+    [HttpPost("export-status")]
+    public IActionResult GetExportStatus(ExportStatusRequest request)
+    {
+        var state = currentUser.UserId is Guid userId
+            && Guid.TryParse(this.User.FindFirst(JwtClaimNames.SessionId)?.Value, out var sessionId)
+            ? services.GetRequiredService<BackupDownloadTickets>().ReadStatus(request.Ticket, userId, sessionId)
+            : null;
+        this.Response.Headers.CacheControl = "no-store";
+        return state is null
+            ? this.NotFound(ApiResults.Fail<object>(ErrorCodes.DownloadTicketInvalid, "备份下载凭证已失效"))
+            : this.Ok(ApiResults.Ok(new { state }));
     }
 
     /// <summary>凭一次性票据原生下载备份，先复核当前会话及全局权限。</summary>
@@ -75,22 +87,42 @@ public sealed class RestoreActivationController(
         [FromServices] TimeProvider clock,
         CancellationToken cancellationToken)
     {
-        var grant = services.GetRequiredService<BackupDownloadTickets>().Consume(ticket);
-        if (grant is null || !await site.HasSessionTimeAsync(grant.SessionId, clock.GetUtcNow().UtcDateTime, cancellationToken)
-            .ConfigureAwait(false))
+        var exports = services.GetRequiredService<BackupDownloadTickets>();
+        var grant = exports.Consume(ticket);
+        if (grant is null)
         {
             throw new BusinessException(ErrorCodes.DownloadTicketInvalid, "备份下载凭证已失效");
         }
 
-        var session = await sessions.ValidateAsync(grant.SessionId, null, cancellationToken).ConfigureAwait(false);
-        if (session.Outcome != SessionOutcome.Valid || session.UserId != grant.UserId || session.MustChangePassword)
+        try
         {
-            throw new BusinessException(ErrorCodes.DownloadTicketInvalid, "备份下载凭证已失效");
-        }
+            var session = await sessions.ValidateAsync(grant.SessionId, null, cancellationToken).ConfigureAwait(false);
+            if (session.Outcome != SessionOutcome.Valid || session.UserId != grant.UserId || session.MustChangePassword
+                || !await site.HasSessionTimeAsync(grant.SessionId, clock.GetUtcNow().UtcDateTime, cancellationToken)
+                    .ConfigureAwait(false))
+            {
+                throw new BusinessException(ErrorCodes.DownloadTicketInvalid, "备份下载凭证已失效");
+            }
 
-        await permissions.EnsurePermissionAsync(grant.UserId, null, Permission.PlatformBackup, cancellationToken)
-            .ConfigureAwait(false);
-        return await this.CreateArchiveResponseAsync(grant.UserId, cancellationToken).ConfigureAwait(false);
+            await permissions.EnsurePermissionAsync(grant.UserId, null, Permission.PlatformBackup, cancellationToken)
+                .ConfigureAwait(false);
+            await this.RecordAsync(AuditActions.PlatformBackupExport, cancellationToken, grant.UserId).ConfigureAwait(false);
+            this.Response.Headers.CacheControl = "no-store";
+            var stream = new FileStream(grant.ArchivePath, FileMode.Open, FileAccess.Read, FileShare.Read,
+                81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+            this.Response.OnCompleted(() =>
+            {
+                stream.Dispose();
+                exports.Delete(grant);
+                return Task.CompletedTask;
+            });
+            return this.File(stream, "application/zip", "whalefleet-backup.zip");
+        }
+        catch
+        {
+            exports.Delete(grant);
+            throw;
+        }
     }
 
     private async Task<IActionResult> CreateArchiveResponseAsync(Guid? actorId, CancellationToken cancellationToken)
@@ -331,6 +363,53 @@ public sealed class RestoreActivationController(
 
     private sealed record ActivationHost(string Name, string Type, string? AgentMode, bool Enabled);
 
+    /// <summary>接管前保存主机连接地址或启用状态，保存时不探活。</summary>
+    [HttpPost("activation-hosts/{name}/update")]
+    public async Task<IActionResult> UpdateActivationHostAsync(
+        string name, ActivationHostRequest request, [FromServices] HostService hosts, CancellationToken cancellationToken)
+    {
+        await _stageLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!services.GetRequiredService<RestoreActivationGate>().IsPending)
+            {
+                return this.Conflict(ApiResults.Fail<object>(ErrorCodes.ValidationFailed, "实例未处于待接管状态"));
+            }
+
+            var type = request.Type switch
+            {
+                null => (DockerHostType?)null,
+                "socket" => DockerHostType.Socket,
+                "tcp" => DockerHostType.Tcp,
+                _ => throw BusinessException.Validation("接管前仅可调整 Docker socket 或 TCP 连接"),
+            };
+            if (type is not null && String.IsNullOrWhiteSpace(request.Endpoint))
+            {
+                throw BusinessException.Validation("切换连接方式时必须提供新端点");
+            }
+
+            var host = await hosts.UpdateAsync(name, new UpdateHostRequest
+            {
+                Endpoint = request.Endpoint,
+                Enabled = request.Enabled,
+            }, cancellationToken, type).ConfigureAwait(false);
+            await audit.RecordAsync(new AuditLogDraft
+            {
+                Category = AuditCategory.Activity,
+                Action = AuditActions.HostUpdate,
+                Outcome = AuditOutcome.Success,
+                TargetType = "host",
+                TargetId = host.Id.ToString("D", CultureInfo.InvariantCulture),
+                TargetName = host.Name,
+            }, cancellationToken).ConfigureAwait(false);
+            return this.Ok(ApiResults.Ok());
+        }
+        finally
+        {
+            _stageLock.Release();
+        }
+    }
+
     /// <summary>验证管理员密码并启用实例外部管理通道。</summary>
     [HttpPost("activate")]
     public async Task<IActionResult> ActivateAsync(ActivateRequest request, CancellationToken cancellationToken)
@@ -341,9 +420,23 @@ public sealed class RestoreActivationController(
             throw new BusinessException(ErrorCodes.ValidationFailed, "请确认源实例已停止管理这些主机");
         }
 
-        services.GetRequiredService<RestoreActivationGate>().Activate();
-        await this.RecordAsync(AuditActions.PlatformBackupActivate, cancellationToken).ConfigureAwait(false);
-        return this.Ok(ApiResults.Ok());
+        await _stageLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var gate = services.GetRequiredService<RestoreActivationGate>();
+            if (!gate.IsPending)
+            {
+                return this.Conflict(ApiResults.Fail<object>(ErrorCodes.ValidationFailed, "实例未处于待接管状态"));
+            }
+
+            gate.Activate();
+            await this.RecordAsync(AuditActions.PlatformBackupActivate, cancellationToken).ConfigureAwait(false);
+            return this.Ok(ApiResults.Ok());
+        }
+        finally
+        {
+            _stageLock.Release();
+        }
     }
 
     private async Task VerifyPasswordAsync(string password, CancellationToken cancellationToken)
@@ -369,6 +462,12 @@ public sealed class RestoreActivationController(
             ActorId = actorId,
             Outcome = AuditOutcome.Success,
         }, cancellationToken);
+
+    /// <summary>标识后台导出任务。</summary>
+    public sealed record ExportStatusRequest(Guid Ticket);
+
+    /// <summary>待接管主机可离线修改的配置。</summary>
+    public sealed record ActivationHostRequest(string? Endpoint, bool Enabled, string? Type);
 
     private sealed record StagedRestore(string Receipt, Guid? UserId, DateTimeOffset ExpiresAt);
 

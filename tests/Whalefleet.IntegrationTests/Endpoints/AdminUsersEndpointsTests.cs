@@ -99,12 +99,32 @@ public class AdminUsersEndpointsTests : IAsyncLifetime
         apply.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         using var status = await admin.PostAsJsonAsync(prefix + "activation-status", new { });
         (await ReadAsync(status)).GetProperty("data").GetProperty("isPending").GetBoolean().Should().BeFalse();
+        using var edit = await admin.PostAsJsonAsync(prefix + "activation-hosts/local/update", new { enabled = false });
+        edit.StatusCode.Should().Be(HttpStatusCode.Conflict);
         using var activate = await admin.PostAsJsonAsync(prefix + "activate", new { password = _adminPassword, sourceStopped = false });
         activate.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         using var anonymous = _factory.CreateClient();
         using var issue = await admin.PostAsJsonAsync(prefix + "export-ticket", new { });
+        issue.StatusCode.Should().Be(HttpStatusCode.Accepted);
         var ticket = (await ReadAsync(issue)).GetProperty("data").GetProperty("ticket").GetString()!;
+        using var anotherSession = await this.LoginAsync(_adminName, _adminPassword);
+        using var foreign = await anotherSession.PostAsJsonAsync(prefix + "export-status", new { ticket });
+        foreign.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        string? exportState;
+        do
+        {
+            using var progress = await admin.PostAsJsonAsync(prefix + "export-status", new { ticket }, timeout.Token);
+            progress.StatusCode.Should().Be(HttpStatusCode.OK);
+            exportState = (await ReadAsync(progress)).GetProperty("data").GetProperty("state").GetString();
+            exportState.Should().BeOneOf("snapshot", "packaging", "ready");
+            if (exportState != "ready")
+            {
+                await Task.Delay(25, timeout.Token);
+            }
+        }
+        while (exportState != "ready");
         using var fields = new FormUrlEncodedContent([new KeyValuePair<string, string>("ticket", ticket)]);
         using var streamed = await anonymous.PostAsync(prefix + "download", fields);
         streamed.StatusCode.Should().Be(HttpStatusCode.OK);

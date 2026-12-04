@@ -3,8 +3,8 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
-  activateRestoredPlatform, applyPlatformBackup, exportPlatformBackup, getActivationStatus,
-  getRestoreStatus, restoreReceiptKey, stagePlatformBackup
+  activateRestoredPlatform, applyPlatformBackup, downloadPlatformBackup, getActivationStatus, getExportStatus,
+  getRestoreStatus, restoreReceiptKey, stagePlatformBackup, startPlatformBackup, updateActivationHost
 } from '@/api/backup'
 import SectionCard from '@/components/common/SectionCard.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -20,6 +20,20 @@ const activation = ref<Awaited<ReturnType<typeof getActivationStatus>>>()
 const confirmedSourceStopped = ref(false)
 const busy = ref(false)
 const feedback = ref('')
+const exportKey = 'whalefleet:export-ticket'
+const exportTicket = ref('')
+const exportState = ref<Awaited<ReturnType<typeof getExportStatus>>['state']>()
+const exportMessages = {
+  snapshot: 'backup.exportSnapshot',
+  packaging: 'backup.exportPackaging',
+  ready: 'backup.exportReady',
+  failed: 'backup.failed'
+} as const
+const editingHost = ref('')
+const editedEnabled = ref(false)
+const editedEndpoint = ref('')
+const editedType = ref<'socket' | 'tcp'>()
+let exportTimer: ReturnType<typeof setTimeout> | undefined
 let pollTimer: ReturnType<typeof setTimeout> | undefined
 let disposed = false
 
@@ -42,8 +56,59 @@ function chooseFile(event: Event) {
   feedback.value = ''
 }
 
+async function pollExport(ticket: string) {
+  try {
+    const { state } = await getExportStatus(ticket)
+    if (disposed) return
+    exportState.value = state
+    if (state === 'snapshot' || state === 'packaging') {
+      exportTimer = setTimeout(() => void pollExport(ticket), 1000)
+    } else if (state === 'failed') {
+      sessionStorage.removeItem(exportKey)
+      exportTicket.value = ''
+    }
+  } catch {
+    if (disposed) return
+    sessionStorage.removeItem(exportKey)
+    exportTicket.value = ''
+    exportState.value = 'failed'
+  }
+}
+
+function startExport() {
+  return perform(async () => {
+    const { ticket } = await startPlatformBackup()
+    sessionStorage.setItem(exportKey, ticket)
+    if (disposed) return
+    exportTicket.value = ticket
+    exportState.value = 'snapshot'
+    void pollExport(ticket)
+  })
+}
+
 function download() {
-  return perform(exportPlatformBackup)
+  downloadPlatformBackup(exportTicket.value)
+  sessionStorage.removeItem(exportKey)
+  exportTicket.value = ''
+  exportState.value = undefined
+}
+
+function editHost(host: NonNullable<typeof activation.value>['hosts'][number]) {
+  editingHost.value = host.name
+  editedEnabled.value = host.enabled
+  editedEndpoint.value = ''
+  editedType.value = host.type === 'agent' ? undefined : host.type === 'tcp' ? 'tcp' : 'socket'
+}
+
+function saveHost() {
+  return perform(async () => {
+    const originalType = activation.value?.hosts.find(host => host.name === editingHost.value)?.type
+    const changedType = originalType === editedType.value ? undefined : editedType.value
+    await updateActivationHost(editingHost.value, editedEnabled.value, editedEndpoint.value.trim() || undefined, changedType)
+    activation.value = await getActivationStatus()
+    editingHost.value = ''
+    feedback.value = t('backup.hostSaved')
+  })
 }
 
 function stage() {
@@ -114,6 +179,11 @@ onMounted(async () => {
   try {
     activation.value = await getActivationStatus()
     pending.value = activation.value.isPending
+    const existingExport = sessionStorage.getItem(exportKey)
+    if (existingExport && !pending.value) {
+      exportTicket.value = existingExport
+      void pollExport(existingExport)
+    }
     const existingReceipt = sessionStorage.getItem(restoreReceiptKey)
     if (existingReceipt && !pending.value) {
       feedback.value = t('backup.restarting')
@@ -128,6 +198,7 @@ onMounted(async () => {
 onUnmounted(() => {
   disposed = true
   clearTimeout(pollTimer)
+  clearTimeout(exportTimer)
 })
 </script>
 
@@ -141,19 +212,34 @@ onUnmounted(() => {
             <li v-for="host in activation.hosts" :key="host.name">
               {{ host.name }} · {{ host.agentMode ?? host.type }} ·
               {{ t(host.enabled ? 'backup.hostEnabled' : 'backup.hostDisabled') }}
+              <el-button size="small" :disabled="busy" @click="editHost(host)">{{ t('backup.editHost') }}</el-button>
+              <form v-if="editingHost === host.name" class="my-2 flex flex-wrap items-center gap-2" @submit.prevent="saveHost">
+                <el-checkbox v-model="editedEnabled">{{ t('backup.hostEnabled') }}</el-checkbox>
+                <el-select v-if="host.type !== 'agent'" v-model="editedType" :aria-label="t('backup.hostType')" class="max-w-40">
+                  <el-option label="Docker socket" value="socket" />
+                  <el-option label="TCP" value="tcp" />
+                </el-select>
+                <el-input v-if="host.type !== 'agent'" v-model="editedEndpoint"
+                  :aria-label="t('backup.hostEndpoint')" :placeholder="t('backup.hostEndpoint')" />
+                <el-button native-type="submit" :loading="busy"
+                  :disabled="!!editedType && editedType !== host.type && !editedEndpoint.trim()">{{ t('common.save') }}</el-button>
+                <el-button :disabled="busy" @click="editingHost = ''">{{ t('common.cancel') }}</el-button>
+              </form>
             </li>
           </ul>
           <p>{{ t('backup.activeAutomation', { webhooks: activation.webhookCount, policies: activation.policyCount }) }}</p>
         </template>
         <el-checkbox v-model="confirmedSourceStopped">{{ t('backup.sourceStopped') }}</el-checkbox>
         <el-input v-model="password" type="password" autocomplete="current-password" :aria-label="t('backup.password')" />
-        <el-button type="primary" :disabled="!confirmedSourceStopped || !password" :loading="busy" @click="activate">
+        <el-button type="primary" :disabled="!confirmedSourceStopped || !password || !!editingHost" :loading="busy" @click="activate">
           {{ t('backup.activate') }}
         </el-button>
       </template>
       <template v-else>
         <p>{{ t('backup.description') }}</p>
-        <el-button :disabled="busy" @click="download">{{ t('backup.download') }}</el-button>
+        <el-button v-if="exportState === 'ready'" :disabled="busy" @click="download">{{ t('backup.download') }}</el-button>
+        <el-button v-else :disabled="busy || !!exportTicket" @click="startExport">{{ t('backup.startExport') }}</el-button>
+        <p v-if="exportState" role="status">{{ t(exportMessages[exportState]) }}</p>
         <div class="flex flex-wrap items-center gap-3">
           <input type="file" accept=".zip,application/zip" :aria-label="t('backup.choose')" :disabled="busy" @change="chooseFile">
           <el-button :disabled="!file || busy" @click="stage">{{ t('backup.validate') }}</el-button>
