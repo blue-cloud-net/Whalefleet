@@ -54,6 +54,7 @@ namespace Whalefleet.Infrastructure.Persistence;
     private readonly SqliteSchemaMigrator _migrator;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<DatabaseInitializer> _logger;
+    private readonly string _seedEndpoint;
 
     /// <summary>
     /// 初始化初始化器。
@@ -62,11 +63,13 @@ namespace Whalefleet.Infrastructure.Persistence;
     /// <param name="migrator">架构迁移器。</param>
     /// <param name="scopeFactory">作用域工厂（用于按需创建 Scoped 仓储）。</param>
     /// <param name="logger">日志。</param>
+    /// <param name="seedEndpoint">首次种入主机时使用的 TCP 端点，缺省使用本地 socket。</param>
     public DatabaseInitializer(
         IDbConnectionFactory connections,
         SqliteSchemaMigrator migrator,
         IServiceScopeFactory scopeFactory,
-        ILogger<DatabaseInitializer> logger)
+        ILogger<DatabaseInitializer> logger,
+        string? seedEndpoint)
     {
         ArgumentNullException.ThrowIfNull(connections);
         ArgumentNullException.ThrowIfNull(migrator);
@@ -77,6 +80,7 @@ namespace Whalefleet.Infrastructure.Persistence;
         _migrator = migrator;
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _seedEndpoint = seedEndpoint ?? _defaultHostEndpoint;
     }
 
     /// <inheritdoc />
@@ -130,8 +134,8 @@ namespace Whalefleet.Infrastructure.Persistence;
         var host = DockerHost.Register(
             _defaultHostId,
             _defaultHostName,
-            DockerHostType.Socket,
-            new HostEndpoint(_defaultHostEndpoint));
+            _seedEndpoint == _defaultHostEndpoint ? DockerHostType.Socket : DockerHostType.Tcp,
+            new HostEndpoint(_seedEndpoint));
 
         // 归入内置的「本机」分组。**必须在这里做，不能写进迁移脚本**：
         // 迁移先于种子执行，那时 hosts 表还是空的，「把名为 local 的主机归组」这句话无事可做。
