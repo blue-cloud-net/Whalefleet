@@ -5,7 +5,8 @@ import {
   MOCK_HOSTS_DEFAULT,
   MOCK_HOSTS_WITH_AGENT,
   MOCK_HOSTS_WITH_COUNTS,
-  MOCK_HOSTS_WITH_DISABLED
+  MOCK_HOSTS_WITH_DISABLED,
+  MOCK_HOSTS_WITH_OFFLINE_SNAPSHOT
 } from './data/hosts'
 import type { HostCounts, HostOverview } from '@/types/api'
 
@@ -31,6 +32,13 @@ export type MockScenario =
   | 'agent'
   | 'bulk'
   | 'scoped'
+  // ===== 0.20.0 移动端基线（B1 失败场景 / C1 复现数据）=====
+  | 'forbidden'
+  | 'partial'
+  | 'compose-fail'
+  | 'notify'
+  | 'long-paths'
+  | 'offline-snapshot'
 
 export const MOCK_SCENARIOS: MockScenario[] = [
   'default',
@@ -43,7 +51,13 @@ export const MOCK_SCENARIOS: MockScenario[] = [
   'disabled',
   'agent',
   'bulk',
-  'scoped'
+  'scoped',
+  'forbidden',
+  'partial',
+  'compose-fail',
+  'notify',
+  'long-paths',
+  'offline-snapshot'
 ]
 
 /** 场景 → 中文说明，渲染在 MOCK 角标的 tooltip 里。 */
@@ -58,7 +72,13 @@ export const MOCK_SCENARIO_LABELS: Record<MockScenario, string> = {
   disabled: '停用主机：验证后端 1302「主机已停用」分支',
   agent: 'Agent 主机：验证宿主机性能页脚与趋势（正常采样 / 单点采样 / 断采 / 平台本地采集）',
   bulk: '长列表：1000 个容器（验证「全部」模式、虚拟窗口与滚动）',
-  scoped: '授权收窄：只可见 local 与 prod-01，staging-01 不可见（深链回退总览）'
+  scoped: '授权收窄：只可见 local 与 prod-01，staging-01 不可见（深链回退总览）',
+  forbidden: '操作拒绝：写操作一律 1502/403（验证「权限不足」的提示与禁用态）',
+  partial: '批量部分成功：批量删除必定部分失败（failures 非空、succeeded < requested）',
+  'compose-fail': '编排任务失败：apply / update 的任务终态为 failed（1901）',
+  notify: '通知递增：每次请求新增一条通知（验证「新通知」链路）',
+  'long-paths': '超长路径：文件浏览返回超长目录与文件路径（路径格滑动 / 渐隐）',
+  'offline-snapshot': '离线快照：带「最后观测时间」的离线主机（Agent 模式）'
 }
 
 const DEFAULT_SCENARIO: MockScenario = 'default'
@@ -100,6 +120,8 @@ export function hostsFor(scenario: MockScenario): HostOverview[] {
       return MOCK_HOSTS_WITH_AGENT
     case 'bulk':
       return MOCK_HOSTS_DEFAULT
+    case 'offline-snapshot':
+      return MOCK_HOSTS_WITH_OFFLINE_SNAPSHOT
     case 'scoped':
       // 「不可见主机」：staging-01 不在授权列表里。
       //

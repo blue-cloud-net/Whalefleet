@@ -1,6 +1,7 @@
 import { http, HttpResponse, delay } from 'msw'
 import { ErrorCode, fail, httpStatusOf, ok } from '../envelope'
 import type { MockScenario } from '../scenarios'
+import { canWriteContainers, canWriteVolumes, usernameFromAuthorization } from '../data/accounts'
 import type {
   ComposeExportResult,
   ContainerRunSpec,
@@ -92,19 +93,140 @@ const TREE: Record<string, FileEntry[]> = {
   '/var': []
 }
 
+
+/**
+ * 超长路径的目录树（`long-paths` 场景）。
+ *
+ * 目的：验证「路径格内滑动 + 渐隐 + **不产生页面级横向溢出**」——
+ * 文件名刻意很长（分区 + 时间戳 + 随机后缀），整条路径比常见手机宽好几倍。
+ *
+ * ⚠️ 内容全部是**非敏感**的样例数据（指标 JSON、说明文件、分片文件），
+ * 不放任何看起来像密钥或口令的东西——走查截图会被贴进文档。
+ */
+const LONG_PARTITION = 'partition=2026-12-05'
+const LONG_HOUR = 'hour=23'
+const LONG_FILE_NAME =
+  'part-00042-8f3c1d2e4b5a6978c0d1e2f3a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7.parquet'
+
+const LONG_TREE: Record<string, FileEntry[]> = {
+  '/': [
+    {
+      name: 'srv',
+      path: '/srv',
+      kind: 'directory',
+      sizeBytes: 0,
+      modifiedAt: '2026-12-05T18:00:00Z',
+      linkTarget: null,
+      mode: 'drwxr-xr-x'
+    }
+  ],
+  '/srv': [
+    {
+      name: 'data',
+      path: '/srv/data',
+      kind: 'directory',
+      sizeBytes: 0,
+      modifiedAt: '2026-12-05T18:00:00Z',
+      linkTarget: null,
+      mode: 'drwxr-xr-x'
+    }
+  ],
+  '/srv/data': [
+    {
+      name: 'warehouse',
+      path: '/srv/data/warehouse',
+      kind: 'directory',
+      sizeBytes: 0,
+      modifiedAt: '2026-12-05T18:00:00Z',
+      linkTarget: null,
+      mode: 'drwxr-xr-x'
+    }
+  ],
+  '/srv/data/warehouse': [
+    {
+      name: LONG_PARTITION,
+      path: `/srv/data/warehouse/${LONG_PARTITION}`,
+      kind: 'directory',
+      sizeBytes: 0,
+      modifiedAt: '2026-12-05T23:59:58Z',
+      linkTarget: null,
+      mode: 'drwxr-xr-x'
+    },
+    {
+      name: 'warehouse-metadata.json',
+      path: '/srv/data/warehouse/warehouse-metadata.json',
+      kind: 'file',
+      sizeBytes: 2048,
+      modifiedAt: '2026-12-05T23:59:58Z',
+      linkTarget: null,
+      mode: '-rw-r--r--'
+    },
+    {
+      name: 'README.md',
+      path: '/srv/data/warehouse/README.md',
+      kind: 'file',
+      sizeBytes: 512,
+      modifiedAt: '2026-12-01T00:00:00Z',
+      linkTarget: null,
+      mode: '-rw-r--r--'
+    }
+  ],
+  '/srv/data/warehouse/partition=2026-12-05': [
+    {
+      name: LONG_HOUR,
+      path: `/srv/data/warehouse/${LONG_PARTITION}/${LONG_HOUR}`,
+      kind: 'directory',
+      sizeBytes: 0,
+      modifiedAt: '2026-12-05T23:59:58Z',
+      linkTarget: null,
+      mode: 'drwxr-xr-x'
+    },
+    {
+      name: 'manifest-2026-12-05T23-59-58-000Z.json',
+      path: `/srv/data/warehouse/${LONG_PARTITION}/manifest-2026-12-05T23-59-58-000Z.json`,
+      kind: 'file',
+      sizeBytes: 1024,
+      modifiedAt: '2026-12-05T23:59:58Z',
+      linkTarget: null,
+      mode: '-rw-r--r--'
+    }
+  ],
+  '/srv/data/warehouse/partition=2026-12-05/hour=23': [
+    {
+      name: LONG_FILE_NAME,
+      path: `/srv/data/warehouse/${LONG_PARTITION}/${LONG_HOUR}/${LONG_FILE_NAME}`,
+      kind: 'file',
+      sizeBytes: 1048576,
+      modifiedAt: '2026-12-05T23:59:58Z',
+      linkTarget: null,
+      mode: '-rw-r--r--'
+    }
+  ]
+}
+
 /** 本次会话里写入的文件（路径 → 大小），用于让上传后的列举看得到。 */
 const writtenInSession = new Map<string, number>()
 
 /** 导出任务状态表（jobId → 轮询次数）。 */
 const jobs = new Map<string, { polls: number; operation: string }>()
 
+/** 当前场景的目录树。 */
+function treeFor(current: MockScenario): Record<string, FileEntry[]> {
+  return current === 'long-paths' ? LONG_TREE : TREE
+}
+
 /** 生成目录列举结果。 */
-function listingOf(path: string, volumeName?: string, containerId?: string): FileListResult | null {
+function listingOf(
+  current: MockScenario,
+  path: string,
+  volumeName?: string,
+  containerId?: string
+): FileListResult | null {
   if (!path.startsWith('/')) {
     return null
   }
 
-  const entries = TREE[path]
+  const entries = treeFor(current)[path]
 
   if (!entries) {
     return null
@@ -160,9 +282,51 @@ function normalizePath(value: unknown): string {
   return value.trim()
 }
 
+/**
+ * 从请求路径里取主机名。
+ *
+ * 与容器的 `hostIdOf` 同构：路径形如 `/api/v1/hosts/{hostId}/containers/files/list`。
+ */
+function hostIdOf(request: Request): string {
+  const match = new URL(request.url).pathname.match(/\/hosts\/([^/]+)\//)
+  const raw = match?.[1]
+
+  return raw === undefined ? '' : decodeURIComponent(raw)
+}
+
+/**
+ * 当前请求的登录用户。
+ *
+ * 取不到（没有 Authorization 头）时返回 null —— 按**默认（admin）**处理，
+ * 与容器侧同一口径（见 `handlers/containers.ts`）。
+ */
+function currentUsername(request: Request): string | null {
+  return usernameFromAuthorization(request.headers.get('Authorization'))
+}
+
 /** 组装文件相关 handler。 */
 export function transferHandlers(scenario: () => MockScenario) {
-  void scenario
+  /**
+   * 写文件的权限门禁。
+   *
+   * 后端口径：容器文件写入需要 `container.write`（`ContainerFileService`），
+   * 卷文件写入需要 `volume.write`（`VolumeFileService`），缺权限一律 `1502`/403。
+   *
+   * @param permission 需要的权限判定函数。
+   */
+  function denyWrite(
+    request: Request,
+    permission: (username: string, hostName: string) => boolean
+  ): Response | null {
+    const username = currentUsername(request)
+
+    if (username === null || permission(username, hostIdOf(request))) return null
+
+    return HttpResponse.json(
+      fail(ErrorCode.OperationForbidden, '缺少文件写入权限，请联系管理员开通。'),
+      { status: httpStatusOf(ErrorCode.OperationForbidden) }
+    )
+  }
 
   return [
     // ===== 导出：发起 =====
@@ -238,7 +402,7 @@ export function transferHandlers(scenario: () => MockScenario) {
 
       const body = (await request.json().catch(() => ({}))) as { containerId?: string; path?: string }
       const path = normalizePath(body.path)
-      const result = listingOf(path, undefined, body.containerId)
+      const result = listingOf(scenario(), path, undefined, body.containerId)
 
       if (!result) {
         return HttpResponse.json(fail(ErrorCode.FilePathNotFound), {
@@ -256,7 +420,7 @@ export function transferHandlers(scenario: () => MockScenario) {
       const body = (await request.json().catch(() => ({}))) as { path?: string }
       const path = normalizePath(body.path)
 
-      if (!TREE[path]?.length && path !== '/') {
+      if (!treeFor(scenario())[path]?.length && path !== '/') {
         return HttpResponse.json(fail(ErrorCode.FilePathNotFound), {
           status: httpStatusOf(ErrorCode.FilePathNotFound)
         })
@@ -276,13 +440,17 @@ export function transferHandlers(scenario: () => MockScenario) {
       const directory = normalizePath(form?.get('directoryPath'))
       const file = form?.get('file')
 
+      const denied = denyWrite(request, canWriteContainers)
+      if (denied) return denied
+
       if (!(file instanceof File) || file.size === 0) {
         return HttpResponse.json(fail(ErrorCode.ValidationFailed), {
           status: httpStatusOf(ErrorCode.ValidationFailed)
         })
       }
 
-      if (directory !== '/' && !TREE[directory]) {
+      // 目标目录必须存在（后端同样按路径校验，目录不存在 → 1406）
+      if (directory !== '/' && !treeFor(scenario())[directory]) {
         return HttpResponse.json(fail(ErrorCode.FilePathNotFound), {
           status: httpStatusOf(ErrorCode.FilePathNotFound)
         })
@@ -298,7 +466,7 @@ export function transferHandlers(scenario: () => MockScenario) {
       await delay(120)
 
       const body = (await request.json().catch(() => ({}))) as { volumeName?: string; path?: string }
-      const result = listingOf(normalizePath(body.path), body.volumeName)
+      const result = listingOf(scenario(), normalizePath(body.path), body.volumeName)
 
       if (!result) {
         return HttpResponse.json(fail(ErrorCode.FilePathNotFound), {
@@ -326,17 +494,43 @@ export function transferHandlers(scenario: () => MockScenario) {
       })
     }),
 
+    /**
+     * 上传到卷内的一个目录。
+     *
+     * ⚠️ **必须带卷名与目标目录**（后端 `VolumeFilesController.WriteAsync` 的表单字段）：
+     * 少了 `volumeName` → `1000`；目标目录不存在 → `1406`。
+     * mock 早先只收 `file`，于是「上传到哪个卷的哪个目录」这条语义根本没被验证过。
+     */
     http.post('/api/v1/hosts/:hostId/volumes/files/write', async ({ request }) => {
       await delay(180)
 
       const form = await request.formData().catch(() => null)
+      const volumeName = String(form?.get('volumeName') ?? '').trim()
+      const directory = normalizePath(form?.get('directoryPath'))
       const file = form?.get('file')
 
-      if (!(file instanceof File)) {
+      const denied = denyWrite(request, canWriteVolumes)
+      if (denied) return denied
+
+      if (volumeName.length === 0) {
         return HttpResponse.json(fail(ErrorCode.ValidationFailed), {
           status: httpStatusOf(ErrorCode.ValidationFailed)
         })
       }
+
+      if (!(file instanceof File) || file.size === 0) {
+        return HttpResponse.json(fail(ErrorCode.ValidationFailed), {
+          status: httpStatusOf(ErrorCode.ValidationFailed)
+        })
+      }
+
+      if (directory !== '/' && !treeFor(scenario())[directory]) {
+        return HttpResponse.json(fail(ErrorCode.FilePathNotFound), {
+          status: httpStatusOf(ErrorCode.FilePathNotFound)
+        })
+      }
+
+      writtenInSession.set(`${directory === '/' ? '' : directory}/${file.name}`, file.size)
 
       return HttpResponse.json(ok(file.size))
     }),

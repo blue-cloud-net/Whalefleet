@@ -53,7 +53,7 @@ if (breadcrumb && path) {
 </script>
 
 <template>
-  <header class="mb-4 sm:mb-5">
+  <header class="mb-4 desktop:mb-5">
     <div class="flex items-start justify-between gap-4 flex-wrap">
       <div class="min-w-0">
         <h1 class="app-page-title">
@@ -100,13 +100,13 @@ if (breadcrumb && path) {
         三个宽按钮加起来超过屏宽时就会**横向溢出**——按钮被裁掉右半截，
         而移动端横向溢出还会让整页可横向拖动。
 
-        `sm:shrink-0` 保留宽屏行为：宽屏空间充足时操作区不参与压缩，
+        `desktop:shrink-0` 保留宽屏行为：宽屏空间充足时操作区不参与压缩，
         标题被压缩（`app-truncate`）而不是把按钮挤扁。
-        `max-sm:min-w-0` 让窄屏的操作区允许被压缩，按钮因此能内部换行。
+        `mobile:min-w-0` 让窄屏的操作区允许被压缩，按钮因此能内部换行。
       -->
       <div
         v-if="$slots.actions"
-        class="flex flex-wrap items-center justify-end gap-2 sm:shrink-0 max-sm:min-w-0"
+        class="flex flex-wrap items-center justify-end gap-2 desktop:shrink-0 mobile:min-w-0"
       >
         <slot name="actions" />
       </div>

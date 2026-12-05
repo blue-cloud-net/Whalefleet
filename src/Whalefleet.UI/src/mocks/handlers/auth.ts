@@ -3,6 +3,13 @@ import { ErrorCode, fail, httpStatusOf, ok } from '../envelope'
 import { delayFor, type MockScenario } from '../scenarios'
 import { MOCK_ROLES_DEFAULT } from '../data/permissions'
 import type { UserPreferences } from '@/api/preferences'
+import {
+  accountOf,
+  permissionsOfAssignments,
+  usernameFromAuthorization,
+  usernameFromToken,
+  type MockAccountAssignment
+} from '../data/accounts'
 import type { LoginResult } from '@/types/api'
 
 /**
@@ -13,7 +20,15 @@ import type { LoginResult } from '@/types/api'
  * 进而撤销该用户全部会话。因此 mock 必须做到：
  *   1. 每次 refresh 返回一个**新的** refresh token
  *   2. 旧 refresh token 立刻作废，再拿来换 → `1102`
- * 3. 并发多个 refresh 时，后到的那些因令牌已轮换而失败 → 正好复刻真实并发行为
+ *   3. 并发多个 refresh 时，后到的那些因令牌已轮换而失败 → 正好复刻真实并发行为
+ *
+ * ## 令牌里为什么带用户名
+ * 主机作用域权限**不在全局权限集里**：登记过的账号里，
+ * `host-scoped` 在 `local` 上能写、在 `prod-01` 上只能读，
+ * 而这条差异只有服务端算得出来（前端看的是资源上的 `effectivePermissions`）。
+ * 因此 mock 的令牌必须能还原出「当前是谁」——
+ * 否则所有 handler 都只能按 admin 处理，「只读账号执行写操作」这条路径永远走不到。
+ * 真实后端同理：access token 里就带着用户主键。
  */
 
 /** mock 用户的角色，可用 `?role=` 切换以验证 admin-only 菜单的显示与拦截。 */
@@ -36,30 +51,57 @@ function accountFor(request: Request) {
 }
 
 let tokenSeq = 0
-function nextToken(prefix: string): string {
+
+/**
+ * 签发令牌。
+ *
+ * ⚠️ **令牌里带用户名**：服务端必须能还原「当前是谁」，
+ * 否则主机作用域的权限差异算不出来（见文件头的说明）。
+ */
+function nextToken(prefix: string, username: string): string {
   tokenSeq += 1
-  return `${prefix}.mock.${tokenSeq}.${Math.random().toString(36).slice(2, 10)}`
+  return `${prefix}.mock.${username}.${tokenSeq}.${Math.random().toString(36).slice(2, 10)}`
 }
 
-function readRole(request: Request): string {
-  const fromQuery = new URL(request.url).searchParams.get('role')
-  return fromQuery ?? DEFAULT_ROLE
+/** `?role=` 是既有的走查开关（只看某个角色的界面）；省略即按账号本身算。 */
+function readRole(request: Request): string | null {
+  return new URL(request.url).searchParams.get('role')
 }
 
-/** 由用户名推导角色：`viewer` 是唯一的非 admin 测试账号，其余一律 admin。 */
-function roleOf(username: string, request: Request): string {
-  return username === 'viewer' ? 'viewer' : readRole(request)
+/** 一次请求对应的身份。 */
+interface MockIdentity {
+  username: string
+  /** 角色数组（后端是「用户与角色多对多」，因此这里也是数组） */
+  roles: string[]
+  /** **全局**有效权限集；主机作用域权限不在其中 */
+  permissions: string[]
 }
 
 /**
- * 角色 → **全局**有效权限集。
+ * 由账号夹具推导身份。
  *
- * 取角色夹具的权限（也就是后端迁移里种下的那份）：界面靠它决定菜单与按钮的显隐，
- * 而 `stores/auth.ts` 的 `isAdmin` 就是「这组权限是否涵盖管理面」的判定。
- * 认不出的角色名一律给空集——**宁可为空也不给全套**，猜错的方向永远是「权限更多」。
+ * `?role=` 优先（既有的走查开关：只看某个角色的界面）；
+ * 否则按用户名取账号——**没登记过的用户名一律当 admin**，
+ * 这是 mock「用户名任意」的既有约定。
  */
-function permissionsOf(roleName: string): string[] {
-  return MOCK_ROLES_DEFAULT.find((role) => role.name === roleName)?.permissions ?? []
+function identityOf(username: string, forcedRole: string | null): MockIdentity {
+  if (forcedRole !== null) {
+    const assignments: MockAccountAssignment[] = [{ role: forcedRole }]
+
+    return {
+      username: forcedRole === 'viewer' ? 'viewer' : DEFAULT_ROLE,
+      roles: [forcedRole],
+      permissions: permissionsOfAssignments(assignments)
+    }
+  }
+
+  const account = accountOf(username)
+
+  return {
+    username: account.username,
+    roles: [...new Set(account.assignments.map((item) => item.role))],
+    permissions: permissionsOfAssignments(account.assignments)
+  }
 }
 
 /**
@@ -69,9 +111,9 @@ function permissionsOf(roleName: string): string[] {
  * 用户信息嵌在 `user` 里，且 `roles` 是**数组**、`permissions` 是全局权限集——
  * 写扁平结构或单值角色会让 `auth.store` 与菜单权限判定一起失准。
  */
-function issueTokens(username: string, role: string, mustChangePassword = false) {
-  const accessToken = nextToken('access')
-  const refreshToken = nextToken('refresh')
+function issueTokens(identity: MockIdentity, mustChangePassword = false) {
+  const accessToken = nextToken('access', identity.username)
+  const refreshToken = nextToken('refresh', identity.username)
   issuedRefreshTokens.add(refreshToken)
   accessAccounts.set(accessToken, username)
   const result: LoginResult = {
@@ -79,10 +121,10 @@ function issueTokens(username: string, role: string, mustChangePassword = false)
     refreshToken,
     expiresIn: EXPIRES_IN,
     user: {
-      id: 'u-0000a1',
-      username,
-      roles: [role],
-      permissions: permissionsOf(role),
+      id: `u-${identity.username}`,
+      username: identity.username,
+      roles: identity.roles,
+      permissions: identity.permissions,
       mustChangePassword
     }
   }
@@ -151,7 +193,7 @@ export function authHandlers(scenario: () => MockScenario) {
 
       // 非 admin 用户的用户名，用于验证 requiresAdmin 路由拦截
       return HttpResponse.json(
-        issueTokens(body.username, roleOf(body.username, request), readMustChange(request))
+        issueTokens(identityOf(body.username, readRole(request)), readMustChange(request))
       )
     }),
 
@@ -175,7 +217,14 @@ export function authHandlers(scenario: () => MockScenario) {
 
       // 轮换：旧令牌立即作废
       issuedRefreshTokens.delete(body.refreshToken)
-      return HttpResponse.json(issueTokens('admin', DEFAULT_ROLE, readMustChange(request)))
+
+      // ⚠️ 刷新必须**还原成原来的那个用户**：早先的 mock 一律签发 admin，
+      // 于是「只读账号静默刷新一次就变成了管理员」——与后端完全相反。
+      const username = usernameFromToken(body.refreshToken) ?? DEFAULT_ROLE
+
+      return HttpResponse.json(
+        issueTokens(identityOf(username, readRole(request)), readMustChange(request))
+      )
     }),
 
     // ===== 登出 =====
@@ -188,14 +237,20 @@ export function authHandlers(scenario: () => MockScenario) {
     // ===== 当前用户 =====
     http.post('*/api/v1/auth/me', async ({ request }) => {
       await delay(delayFor(scenario()))
-      const role = readRole(request)
-      const username = role === 'viewer' ? 'viewer' : 'admin'
+      const forcedRole = readRole(request)
+      // 当前用户从令牌里还原（页面刷新后前端只剩令牌，没有「我是谁」）
+      const username =
+        forcedRole === null
+          ? usernameFromAuthorization(request.headers.get('Authorization')) ?? DEFAULT_ROLE
+          : DEFAULT_ROLE
+      const identity = identityOf(username, forcedRole)
+
       return HttpResponse.json(
         ok({
-          id: 'u-0000a1',
-          username,
-          roles: [role],
-          permissions: permissionsOf(role),
+          id: `u-${identity.username}`,
+          username: identity.username,
+          roles: identity.roles,
+          permissions: identity.permissions,
           mustChangePassword: readMustChange(request)
         })
       )

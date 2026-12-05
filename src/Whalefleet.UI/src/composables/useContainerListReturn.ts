@@ -1,8 +1,13 @@
 import { nextTick } from 'vue'
-import { onBeforeRouteLeave, useRoute } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, type RouteLocationNormalized, type RouteLocationRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { mobileResourceParent } from '@/utils/mobile-navigation'
-import { clearContainerListSource, readContainerListSource, rememberContainerListSource } from '@/utils/container-list-source'
+import {
+  clearContainerListSource,
+  containerSourceLocation,
+  readContainerListSource,
+  rememberContainerListSource
+} from '@/utils/container-list-source'
 
 export function useContainerListReturn(pageIndex: () => number) {
   const auth = useAuthStore()
@@ -65,4 +70,30 @@ export function useContainerListReturn(pageIndex: () => number) {
   }
 
   return { sourcePage: () => currentSource()?.pageIndex, restoreScroll }
+}
+
+/**
+ * 详情页「返回」的目标。
+ *
+ * ## 两种情形
+ * - **有来源记录**（从容器列表点进来的）→ 回那个列表的 URL。
+ *   URL 里带着当时的查询条件，列表页再按记录恢复页码与滚动锚点
+ *   （见 `useContainerListReturn` 的 `sourcePage` / `restoreScroll`）。
+ * - **没有来源记录**（深链打开 / 从「动态」跳过来）→ 回**这个容器所属主机**的容器列表。
+ *   此时不能回「上一条历史」——那条历史可能是别的页面，甚至是一条已经失效的深链。
+ *
+ * @param route 当前路由（详情页）。
+ * @param userId 当前用户标识（来源记录按用户隔离）。
+ * @param hostId 当前容器所属的主机。
+ * @returns 路由目标。
+ */
+export function resolveContainerReturn(
+  route: RouteLocationNormalized,
+  userId: string | undefined,
+  hostId: string
+): RouteLocationRaw {
+  const source = containerSourceLocation(route, userId)
+  if (source) return source
+
+  return { name: 'host-containers', params: { hostId } }
 }

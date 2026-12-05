@@ -699,10 +699,37 @@ html.dark {
   min-height: 44px;
 }
 
+/* 手机全屏表单壳的**字段触控目标**（0.20.0，任务 S11）。
+ *
+ * ⚠️ 为什么用 `.mobile-form-dialog` 而不是再写一遍媒体查询：
+ * 这个类**只在 `useMobileFormDialog` 判定为手机布局时**才加到对话框根节点上，
+ * 也就是「是不是手机」已经由 JS 用同一个媒体查询（`utils/mobile-breakpoint.ts`）
+ * 判过了。在这里再写一份媒体查询，就多出一处可能漂移的副本——
+ * 而漂移的后果不是「多了一行 CSS」，而是「手机壳配桌面尺寸」。
+ *
+ * ⚠️ 为什么只改高度：
+ * Element Plus 的输入框 / 下拉默认 32px 高（`min-height`），低于手机上
+ * 44×44 的触控目标门槛。这里只把**高度**抬到 44，不动宽度与内边距，
+ * 因此不会引起横向溢出（实测 320px 视口下 `scrollWidth == clientWidth`）。
+ */
+.el-dialog.mobile-form-dialog .el-input__wrapper,
+.el-dialog.mobile-form-dialog .el-select__wrapper {
+  min-height: 44px;
+}
+
+/* 复选框：勾选框本身只有 14px 见方，整行才是真正能点到的目标。 */
+.el-dialog.mobile-form-dialog .el-checkbox {
+  min-height: 44px;
+}
+
 .el-tabs__item { font-weight: 500; }
 .el-pagination { font-variant-numeric: tabular-nums; }
 
-@media (max-width: 639px) {
+/* ⚠️ 这条查询必须与 `src/utils/mobile-breakpoint.ts` 的 `MOBILE_MEDIA_QUERY`
+   逐字相同（守卫测试 `tests/mobile-breakpoint.spec.ts` 会比对）。
+   ⚠️ **不要退回 `max-width: 639px`**：那只是「窄屏」，
+   手机横屏（宽 932 CSS px、粗指针）不在其中 ⇒ 手机壳套桌面 CSS ⇒ 横向溢出。 */
+@media (max-width: 639px), (pointer: coarse) and (max-width: 1023px) {
   :root { --spacing-page: var(--space-4); --spacing-panel: var(--space-4); }
   .app-section-header { flex-wrap: wrap; }
   .app-section-header > :last-child { max-width: 100%; }
@@ -716,6 +743,8 @@ html.dark {
      是为了让「窄屏下搜索框撑满」这条约定只有一个地方。 */
   .app-list-toolbar__filters > .el-input { flex: 1 1 0%; min-width: 0; }
 }
-@media (min-width: 640px) and (max-width: 1023px) {
+/* 平板间距只给**精细指针**：粗指针设备在 ≤1023px 走的是手机布局
+   （上面那块已经把 --spacing-page 压回 space-4），这里不能再抬回 space-5。 */
+@media (min-width: 640px) and (pointer: fine) and (max-width: 1023px) {
   :root { --spacing-page: var(--space-5); }
 }

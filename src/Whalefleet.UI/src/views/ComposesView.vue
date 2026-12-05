@@ -4,8 +4,9 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import MobileResourceList from '@/components/common/MobileResourceList.vue'
-import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
+import MobileComposeCard from '@/components/business/MobileComposeCard.vue'
 import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import type { MobileStateAction, MobileStateKind } from '@/components/common/MobileStateBlock.vue'
 import { useMobileLayout } from '@/composables/useMobileLayout'
 import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -52,6 +53,15 @@ const pageIndex = ref(0)
 const pageSize = ref<number>(usePreferencesStore().pageSize)
 const loading = ref(false)
 const error = ref<string | null>(null)
+
+/**
+ * 失败时的错误码。
+ *
+ * ⚠️ 它和 `error`（给人看的那句话）是**两件事**：页面上要区分
+ * 「你没权限」（1500 / 1501）与「主机连不上」（1301）——
+ * 而这两者的下一步完全不同：前者是找管理员授权，后者是重连。
+ */
+const errorCode = ref<number | null>(null)
 
 /** 状态筛选。 */
 const statusFilter = ref<ComposeProjectStatus | 'all'>('all')
@@ -143,8 +153,10 @@ async function load(): Promise<void> {
     if (pageSize.value !== PAGE_SIZE_ALL) pageSize.value = result.pageSize
 
     error.value = null
+    errorCode.value = null
   } catch (e) {
     error.value = e instanceof ApiRequestError ? e.message : t('compose.loadFailed')
+    errorCode.value = e instanceof ApiRequestError ? e.code : null
   } finally {
     loading.value = false
   }
@@ -329,6 +341,7 @@ watch(
   () => route.params.hostId,
   () => {
     error.value = null
+    errorCode.value = null
     statusFilter.value = 'all'
     pageIndex.value = 0
     void load()
@@ -343,11 +356,36 @@ const mobilePageActions = computed<MobileResourceAction[]>(() => [
   { label: t('common.refresh'), run: load }
 ])
 
+/**
+ * 行级动作（进卡片右侧唯一的 `⋯`）。
+ *
+ * ⚠️ **外部项目不给「更新」入口**：它没有 YAML，更新必然失败。
+ * 手机端的菜单项放不下提示文案（桌面上那个按钮挂着「外部项目不能更新」的 hint），
+ * 一个永远点不动的灰项只会被读成「功能坏了」——
+ * 不给入口，让卡片上的「外部项目」标记去解释，语义更完整。
+ */
 function mobileRowActions(row: ComposeProjectSummary): MobileResourceAction[] {
   return [
-  { label: t('compose.action.update'), disabled: !row.managed || loadingApply.value || busyNames.value.has(row.name), run: () => openUpdate(row) },
-  { label: t('compose.action.stop'), disabled: busyNames.value.has(row.name) || row.runningCount === 0, run: () => stopComposeProjectByName(row) },
-  { label: t('common.delete'), danger: true, disabled: busyNames.value.has(row.name), run: () => removeComposeProjectByName(row) }
+    ...(row.managed
+      ? [
+          {
+            label: t('compose.action.update'),
+            disabled: loadingApply.value || busyNames.value.has(row.name),
+            run: () => openUpdate(row)
+          }
+        ]
+      : []),
+    {
+      label: t('compose.action.stop'),
+      disabled: busyNames.value.has(row.name) || row.runningCount === 0,
+      run: () => stopComposeProjectByName(row)
+    },
+    {
+      label: t('common.delete'),
+      danger: true,
+      disabled: busyNames.value.has(row.name),
+      run: () => removeComposeProjectByName(row)
+    }
   ]
 }
 
@@ -356,6 +394,76 @@ function applyMobileFilters(keyword: string, choice: string) {
   statusFilter.value = (statusOptions.value.find(({ value }) => value === choice)?.value ?? 'all') as ComposeProjectStatus | 'all'
   searchNow()
 }
+
+/**
+ * 手机端是否带着筛选条件。
+ *
+ * 只有「没有结果」这一种情况需要区分「本来就没有」与「筛掉了」——
+ * 前者要给「部署第一个」的出口，后者要给「清除筛选」的出口。
+ */
+const hasMobileFilter = computed(() => search.value.trim().length > 0 || statusFilter.value !== 'all')
+
+/**
+ * 手机端的**反馈态**（六态）。
+ *
+ * | 情况 | 状态 | 为什么这么分 |
+ * |------|------|-------------|
+ * | 加载中 | `loading` | **只出骨架，不出文案** |
+ * | 权限不足（1500 / 1501） | `forbidden` | 说清缺什么权限、找谁开，而不是一句「加载失败」 |
+ * | 主机不可达（1301） | `offline` | 这里**没有快照** ⇒ 显示「状态未知」，绝不是 0 |
+ * | 其它失败 | `error` | 显示服务端给的原因 |
+ * | 有筛选但没结果 | `no-match` | 与「这台机器真的没有编排项目」区分开 |
+ * | 什么都没有 | `empty` | 给「部署第一个」的出口 |
+ */
+const mobileState = computed<MobileStateKind | null>(() => {
+  if (loading.value) return 'loading'
+  if (error.value !== null) {
+    if (errorCode.value === 1500 || errorCode.value === 1501) return 'forbidden'
+    if (errorCode.value === 1301) return 'offline'
+    return 'error'
+  }
+  if (composeProjects.value.length === 0) return hasMobileFilter.value ? 'no-match' : 'empty'
+  return null
+})
+
+/** 清除全部筛选条件（搜索 + 状态）并重新查询。 */
+function clearMobileFilters(): void {
+  search.value = ''
+  statusFilter.value = 'all'
+  searchNow()
+}
+
+/**
+ * 反馈态的**下一步**。
+ *
+ * - **空清单** → 「部署编排项目」（不是「清除筛选」——后者会把用户引到一条走不通的路上）；
+ * - **筛选无结果** → 「清除筛选」；
+ * - **权限不足** → 「返回概览」（权限不足时待在这页没有出路）。
+ *
+ * 失败与离线不给这里：它们由 `MobileResourceList` 自己给「重试」。
+ */
+const mobileStateAction = computed<MobileStateAction | undefined>(() => {
+  if (mobileState.value === 'empty') {
+    return { label: t('compose.action.deploy'), icon: 'i-carbon-add', run: openDeploy }
+  }
+  if (mobileState.value === 'no-match') {
+    return {
+      label: t('mobile.common.clearFilters'),
+      icon: 'i-carbon-filter-remove',
+      run: clearMobileFilters
+    }
+  }
+  if (mobileState.value === 'forbidden') {
+    return {
+      label: t('mobile.common.backToOverview'),
+      icon: 'i-carbon-arrow-left',
+      run: () => {
+        void router.push('/overview')
+      }
+    }
+  }
+  return undefined
+})
 
 </script>
 
@@ -392,6 +500,11 @@ function applyMobileFilters(keyword: string, choice: string) {
       </el-alert>
     </div>
 
+    <!--
+      手机端：**只挂载这一份**。
+      ⚠️ 桌面端的 `<el-table>` 在下面（`v-else`），手机视口下**不会**被渲染——
+      一千行表格挂到手机上会直接把页面拖垮。
+    -->
     <MobileResourceList
       v-if="mobile"
       :title="t('nav.composes')"
@@ -399,7 +512,9 @@ function applyMobileFilters(keyword: string, choice: string) {
       :actions="mobilePageActions"
       :loading="loading"
       :error="error"
-      :empty="isEmpty ? t('compose.emptyHint') : undefined"
+      :state="mobileState ?? undefined"
+      :state-title="mobileState === 'empty' ? t('compose.empty') : undefined"
+      :state-action="mobileStateAction"
       :search="search"
       :search-placeholder="t('compose.search.placeholder')"
       :filter-label="t('compose.column.status')"
@@ -411,17 +526,13 @@ function applyMobileFilters(keyword: string, choice: string) {
       @change-page="goToPage"
       @retry="load"
     >
-      <MobileResourceCard
+      <MobileComposeCard
         v-for="row in composeProjects"
         :key="row.name"
-        :title="row.name"
+        :row="row"
         :actions="mobileRowActions(row)"
         @activate="openDetail(row)"
-      >
-        <StatusBadge :tone="composeTone(row.status)">{{ t(composeStatusKey(row.status)) }}</StatusBadge>
-        <span>{{ t('compose.column.services') }} {{ row.serviceCount }}</span>
-        <span>{{ t('compose.column.containers') }} {{ row.runningCount }} / {{ row.containerCount }}</span>
-      </MobileResourceCard>
+      />
     </MobileResourceList>
 
     <SectionCard v-else density="flush">

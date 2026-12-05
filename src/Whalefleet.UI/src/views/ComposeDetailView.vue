@@ -580,6 +580,34 @@ onBeforeUnmount(() => {
   stopHealthPolling()
 })
 const mobile = useMobileLayout()
+
+/**
+ * 手机端的**四个标签**。
+ *
+ * ⚠️ **用组件内的状态实现，不加路由**：
+ * 标签是「这一页里换一块内容看」，不是「另一个页面」。
+ * 给它加路由，浏览器的前进 / 后退键就会在四块内容之间跳，
+ * 而用户期待的是「退一步回到上一个页面」。
+ *
+ * ⚠️ 标签 → 词条必须是**显式映射**：在模板里拼 key 的话，
+ * 拼错时 vue-i18n 只告警不报错，界面上直接显示原始 key 路径
+ * （见 AGENTS.md「常见陷阱」）。
+ */
+type MobileTab = 'overview' | 'variables' | 'containers' | 'webhook'
+
+const MOBILE_TAB_KEYS: Record<MobileTab, string> = {
+  overview: 'compose.section.overview',
+  variables: 'compose.section.variables',
+  containers: 'compose.section.containers',
+  webhook: 'compose.section.webhook'
+}
+
+/** 标签的顺序 = 标签条的顺序（从左到右）。 */
+const MOBILE_TABS: MobileTab[] = ['overview', 'variables', 'containers', 'webhook']
+
+/** 当前标签。 */
+const activeTab = ref<MobileTab>('overview')
+
 const mobilePageActions = computed<MobileResourceAction[]>(() => [
   ...(managed.value ? [{ label: t('compose.action.update'), disabled: taskBusy.value, run: () => { applyVisible.value = true } }] : []),
   { label: t('compose.action.stop'), disabled: taskBusy.value, run: stopComposeProjectByName },
@@ -608,10 +636,23 @@ function applyMobileContainerFilter(_: string, value: string) {
 
 <template>
   <div>
-    <div v-if="mobile" class="flex min-w-0 items-center gap-2">
-      <div class="min-w-0 flex-1">
-        <h1 class="break-all text-xl font-semibold">{{ composeName }}</h1>
-        <StatusBadge :tone="composeTone(composeStatus)">{{ t(composeStatusKey(composeStatus)) }}</StatusBadge>
+    <!--
+      手机页头：**只有一个 `⋯`**（页面级动作：更新 / 停止 / 删除 / 刷新）。
+      ⚠️ 状态徽标与「外部项目」标记要在这里就看得见：
+      外部项目没有 YAML、不能更新——把这条信息藏进菜单里，
+      用户只会在「更新不见了」的时候才发现。
+    -->
+    <div v-if="mobile" class="compose-detail-head">
+      <div class="compose-detail-head-main">
+        <h1 class="compose-detail-title">{{ composeName }}</h1>
+        <div class="compose-detail-badges">
+          <StatusBadge :tone="composeTone(composeStatus)">
+            {{ t(composeStatusKey(composeStatus)) }}
+          </StatusBadge>
+          <el-tag v-if="!managed" size="small" type="info">
+            {{ t('compose.managed.external') }}
+          </el-tag>
+        </div>
       </div>
       <MobileResourceMenu :label="t('common.actions')" :actions="mobilePageActions" />
     </div>
@@ -676,7 +717,158 @@ function applyMobileContainerFilter(_: string, value: string) {
     </div>
 
     <template v-else-if="detail">
-      <div class="flex flex-col gap-4">
+      <!--
+        手机形态：**四个标签 + 单一滚动流**。
+        ⚠️ 标签切换的是「这一页里换一块内容看」，因此内容仍在文档流里、
+        跟着页面一起滚——不套一层自己的滚动容器，
+        否则用户会同时面对「页面在滚」和「这一块也在滚」两个滚动条。
+      -->
+      <div v-if="mobile" class="compose-mobile">
+        <div class="compose-tabs" role="tablist" :aria-label="t('compose.detail.pageTitle')">
+          <button
+            v-for="tab in MOBILE_TABS"
+            :key="tab"
+            type="button"
+            role="tab"
+            class="compose-tab"
+            :aria-selected="activeTab === tab"
+            @click="activeTab = tab"
+          >
+            {{ t(MOBILE_TAB_KEYS[tab]) }}
+          </button>
+        </div>
+
+        <!-- 概览：统计 + 告警 + Compose 原文 -->
+        <section v-if="activeTab === 'overview'" class="compose-tab-panel" role="tabpanel">
+          <el-alert v-if="!managed" type="info" :closable="false" show-icon>
+            <template #title>{{ t('compose.managed.hint') }}</template>
+          </el-alert>
+
+          <div class="grid grid-cols-2 gap-3">
+            <StatCard
+              icon="i-carbon-cube"
+              :value="detail.summary.serviceCount"
+              :label="t('compose.column.services')"
+            />
+            <StatCard
+              icon="i-carbon-activity"
+              :value="`${detail.summary.runningCount} / ${detail.summary.containerCount}`"
+              :label="t('compose.column.containers')"
+            />
+            <StatCard
+              icon="i-carbon-network-3"
+              :value="detail.summary.networkCount"
+              :label="t('compose.column.networks')"
+            />
+            <StatCard
+              icon="i-carbon-data-volume"
+              :value="detail.summary.volumeCount"
+              :label="t('compose.column.volumes')"
+            />
+          </div>
+
+          <!--
+            缺失服务提示：**换掉服务表之后，这是「哪个服务没起来」的唯一答案**——
+            没有容器的服务在容器列表里根本不出现。
+            ⚠️ 只在真的有缺失时显示：没有 YAML 的外部项目不适用。
+          -->
+          <el-alert
+            v-if="detail.missingServices.length > 0"
+            type="warning"
+            :closable="false"
+            show-icon
+          >
+            <template #title>{{ t('compose.missing.title') }}</template>
+            <p class="mt-1 text-xs">
+              {{ t('compose.missing.hint', { services: detail.missingServices.join('、') }) }}
+            </p>
+          </el-alert>
+
+          <!-- 解析期的提示必须显眼：它是「有些配置没生效」的唯一解释 -->
+          <el-alert
+            v-if="detail.warnings.length > 0"
+            type="warning"
+            :closable="false"
+            show-icon
+          >
+            <template #title>{{ t('compose.warnings.title') }}</template>
+            <ul class="mt-1 list-disc pl-4 text-xs">
+              <li v-for="(warning, index) in detail.warnings" :key="index">{{ warning }}</li>
+            </ul>
+          </el-alert>
+
+          <!--
+            Compose 原文。
+            ⚠️ 手机上**不给它自己的竖向滚动**：整页只有一条滚动流，
+            原文区再套一层滚动条，用户会分不清自己在滚哪一段。
+          -->
+          <div class="compose-yaml">
+            <div class="compose-yaml-head">
+              <h2 class="text-sm font-semibold text-content-strong">
+                {{ t('compose.section.compose') }}
+              </h2>
+              <CopyableText v-if="detail.composeContent" :value="detail.composeContent" />
+            </div>
+            <pre v-if="detail.composeContent" class="compose-yaml-body">{{ detail.composeContent }}</pre>
+            <EmptyState
+              v-else
+              icon="i-carbon-document"
+              :title="t('compose.compose.unavailable')"
+              :description="t('compose.compose.unavailableHint')"
+            />
+          </div>
+        </section>
+
+        <!-- 变量与密钥 -->
+        <section v-else-if="activeTab === 'variables'" class="compose-tab-panel" role="tabpanel">
+          <ComposeVariablesCard
+            :host-id="hostId"
+            :compose-name="composeName"
+            @changed="load"
+          />
+        </section>
+
+        <!-- 容器 -->
+        <section v-else-if="activeTab === 'containers'" class="compose-tab-panel" role="tabpanel">
+          <MobileResourceList
+            subsection
+            :title="t('compose.section.containers')"
+            :total-label="t('compose.total', { total: containerTotal })"
+            :actions="[]"
+            :filter-value="stateFilter"
+            :filter-choices="mobileStateOptions"
+            :filter-label="t('container.col.state')"
+            :empty="containers.length === 0 ? t(hasContainerFilter ? 'container.empty.filtered' : 'compose.containers.empty') : undefined"
+            :page-index="containerPageIndex"
+            :page-count="containerPageCount"
+            @apply="applyMobileContainerFilter"
+            @change-page="goToPage"
+          >
+            <MobileResourceCard
+              v-for="row in containers"
+              :key="row.id"
+              :title="row.name"
+              :actions="mobileContainerActions(row)"
+              @activate="openInspect(row)"
+            >
+              <ContainerStatusBadge :status="row.state" :health="healthMap[row.id]?.healthStatus ?? null" />
+              <span class="min-w-0 break-all">{{ row.image }}</span>
+            </MobileResourceCard>
+          </MobileResourceList>
+        </section>
+
+        <!-- Webhook -->
+        <section v-else class="compose-tab-panel" role="tabpanel">
+          <ComposeWebhookCard
+            :host-id="hostId"
+            :compose="detail.summary"
+            @changed="load"
+          />
+        </section>
+      </div>
+
+      <!-- 桌面形态：保持原样（分区卡片 + 容器表） -->
+      <div v-else class="flex flex-col gap-4">
         <!-- 外部项目提示：说明「为什么没有更新按钮」 -->
         <el-alert v-if="!managed" type="info" :closable="false" show-icon>
           <template #title>{{ t('compose.managed.hint') }}</template>
@@ -748,33 +940,7 @@ function applyMobileContainerFilter(_: string, value: string) {
           按 compose 项目过滤。
           ⚠️ 不提供「删除容器」：compose 会把被删的容器重建出来。
         -->
-        <MobileResourceList
-          v-if="mobile"
-          subsection
-          :title="t('compose.section.containers')"
-          :total-label="t('compose.total', { total: containerTotal })"
-          :actions="[]"
-          :filter-value="stateFilter"
-          :filter-choices="mobileStateOptions"
-          :filter-label="t('container.col.status')"
-          :empty="containers.length === 0 ? t(hasContainerFilter ? 'container.empty.filtered' : 'compose.containers.empty') : undefined"
-          :page-index="containerPageIndex"
-          :page-count="containerPageCount"
-          @apply="applyMobileContainerFilter"
-          @change-page="goToPage"
-        >
-          <MobileResourceCard
-            v-for="row in containers"
-            :key="row.id"
-            :title="row.name"
-            :actions="mobileContainerActions(row)"
-            @activate="openInspect(row)"
-          >
-            <ContainerStatusBadge :status="row.state" :health="healthMap[row.id]?.healthStatus ?? null" />
-            <span class="min-w-0 break-all">{{ row.image }}</span>
-          </MobileResourceCard>
-        </MobileResourceList>
-        <SectionCard v-else :title="t('compose.section.containers')" density="flush">
+        <SectionCard :title="t('compose.section.containers')" density="flush">
           <template #actions>
             <ListToolbar>
               <template #filters>
@@ -923,3 +1089,97 @@ function applyMobileContainerFilter(_: string, value: string) {
     />
   </div>
 </template>
+
+<style scoped>
+/*
+  手机页头：标题 + 徽标在左，唯一的 `⋯` 在右。
+  ⚠️ 标题必须 `min-width: 0` + `overflow-wrap: anywhere`：
+  编排项目名可以是任意合法主机名风格的长串，不让它换行就会把 `⋯` 顶出屏幕。
+*/
+.compose-detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  min-width: 0;
+}
+.compose-detail-head-main {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: .25rem;
+}
+.compose-detail-title {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: rgb(var(--text-strong));
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.compose-detail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem;
+}
+
+/* 标签条：四等分，每格最小 44px 高（触控目标下限）。 */
+.compose-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--surface-card);
+  border-block-end: 1px solid var(--border-subtle);
+}
+.compose-tab {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 .25rem;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--text-body));
+  font: inherit;
+  font-size: .875rem;
+  text-align: center;
+}
+.compose-tab[aria-selected='true'] {
+  color: rgb(var(--brand-500));
+  box-shadow: inset 0 -2px rgb(var(--brand-500));
+  font-weight: 650;
+}
+
+/* 标签面板：内容在文档流里，跟着页面一起滚（单一滚动流）。 */
+.compose-mobile,
+.compose-tab-panel {
+  display: grid;
+  min-width: 0;
+  gap: .75rem;
+}
+
+/* Compose 原文：只允许横向滚动，竖向交给页面。 */
+.compose-yaml {
+  display: grid;
+  min-width: 0;
+  gap: .5rem;
+}
+.compose-yaml-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  min-width: 0;
+}
+.compose-yaml-body {
+  min-width: 0;
+  margin: 0;
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  background: var(--surface-card-hover);
+  padding: .75rem;
+  color: rgb(var(--text-body));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .75rem;
+  line-height: 1.6;
+}
+</style>

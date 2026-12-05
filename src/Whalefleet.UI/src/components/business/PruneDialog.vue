@@ -7,7 +7,9 @@ import { pruneImages } from '@/api/image'
 import { pruneVolumes } from '@/api/volume'
 import { buildPrunePreview, pruneCandidateLabel } from '@/utils/prune-preview'
 import { formatBytes } from '@/utils/container-status'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
 import EmphasisText from '@/components/common/EmphasisText.vue'
+import MobileDangerConfirm from '@/components/common/MobileDangerConfirm.vue'
 import type { PruneResult } from '@/types/api'
 import type { PrunePreview } from '@/utils/prune-preview'
 
@@ -26,6 +28,12 @@ import type { PrunePreview } from '@/utils/prune-preview'
  *
  * 因此结果区展示的是**实际删掉了什么**（后端回传的 `deleted`），
  * 而不是把预览原样再念一遍。
+ *
+ * ## 手机上改为全屏单栏面板（0.20.0，任务 B6-1）
+ * 清理要在手机上**能从头做完**：看清候选清单、确认、看到结果。
+ * 手机布局下扩成全屏单栏（`useMobileFormDialog`）：内容区自己滚，
+ * 取消与确认固定在底部。
+ * ⚠️ 三档范围的标题与副标题**一个字都不能改**——它们是这套流程的安全阀。
  */
 /**
  * 清理的三种范围。
@@ -56,6 +64,18 @@ const SCOPE_SUBTITLE_KEYS: Record<PruneScope, string> = {
   dangling: 'prune.subtitle.dangling',
   all: 'prune.subtitle.all',
   volumes: 'prune.subtitle.volumes'
+}
+
+/**
+ * 范围 → **短名词**（固定短语确认那一步拼标题用）。
+ *
+ * ⚠️ 必须显式映射，不能在模板里拼 ``t(`prune.scope.${scope}`)``——
+ * 拼出来的 key 不存在时 vue-i18n 只告警不报错，界面上直接显示 key 路径。
+ */
+const SCOPE_SHORT_KEYS: Record<PruneScope, string> = {
+  dangling: 'prune.scope.dangling',
+  all: 'prune.scope.all',
+  volumes: 'prune.scope.volumes'
 }
 
 const props = defineProps<{
@@ -95,6 +115,37 @@ const label = ref('')
 
 /** 清理完成后的实际结果；非 `null` 时对话框切到「结果」视图。 */
 const result = ref<PruneResult | null>(null)
+
+/**
+ * 手机端的**固定短语确认**闸门（设计稿 10-operations 第 8 张图）。
+ *
+ * ⚠️ **只在手机端生效**：桌面上点「确认清理」直接执行。
+ * 清理是**批量不可逆**操作，而这一档没有对象名可输——
+ * 用户能确认的是**意图**（「就是要清理」）而不是**对象**。
+ */
+const phraseConfirmVisible = ref(false)
+
+/**
+ * 只有「全量清理」两档要过短语闸门。
+ *
+ * ⚠️ 清**悬空镜像**（一个标签都不剩的残留）不进闸门：
+ * 它的破坏面小一个数量级，而设计稿也只给「未使用镜像」配了短语确认。
+ */
+const needsPhraseGate = computed(() => props.scope === 'all' || props.scope === 'volumes')
+
+/**
+ * 手机上的全屏单栏面板：内容区自己滚，取消 / 确认固定在底部。
+ *
+ * ⚠️ `dirty` 只保护**标签过滤**那一处输入：清单与范围是服务端给的，
+ * 用户改不了；被保护的是「手滑关掉，白填一遍标签过滤」。
+ */
+const { mobile, dirty, style, close, beforeClose } = useMobileFormDialog(visible, submitting)
+
+watch(mobile, (narrow) => {
+  // ⚠️ 同 `ContainersView`：离开手机布局时确认组件会被卸载，
+  // 不主动关掉的话转回来会**重新弹出一个还开着的确认框**。
+  if (!narrow) phraseConfirmVisible.value = false
+})
 
 const isImages = computed(() => props.scope !== 'volumes')
 
@@ -153,10 +204,35 @@ watch(visible, (open) => {
   label.value = ''
   advancedOpen.value = []
   result.value = null
+  // 重新打开就是一份新草稿：上一次没提交的标签过滤不该被「放弃草稿」拦住。
+  dirty.value = false
   void load()
 })
 
-async function submit(): Promise<void> {
+// ⚠️ 只有**用户改过**标签过滤才算草稿。
+watch(label, () => {
+  if (!visible.value) return
+  dirty.value = true
+})
+
+/**
+ * 提交清理。
+ *
+ * ⚠️ 手机端先过**固定短语确认**（`needsPhraseGate`），桌面上直接执行。
+ */
+function submit(): void {
+  if (!canSubmit.value) return
+
+  if (mobile.value && needsPhraseGate.value) {
+    phraseConfirmVisible.value = true
+    return
+  }
+
+  void executePrune()
+}
+
+/** 真正调用清理端点。 */
+async function executePrune(): Promise<void> {
   if (!canSubmit.value) return
 
   submitting.value = true
@@ -175,6 +251,9 @@ async function submit(): Promise<void> {
 
     ElMessage.success(t('prune.done', { count: result.value.deleted.length }))
 
+    // 清理已经执行完了，标签过滤的草稿不再有意义：这时再问「要不要放弃草稿」是多余的。
+    dirty.value = false
+
     // 结果要在对话框里显示（实际删了什么），因此不立刻关闭
     emit('done')
   } catch (e) {
@@ -184,14 +263,22 @@ async function submit(): Promise<void> {
   }
 }
 
-function close(): void {
-  visible.value = false
+
+/** 短语匹配后真正清理。 */
+async function onPhraseConfirm(): Promise<void> {
+  phraseConfirmVisible.value = false
+  await executePrune()
 }
+
 </script>
 
 <template>
   <el-dialog
     v-model="visible"
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
+    :style="style"
+    :before-close="beforeClose"
     :title="t(SCOPE_TITLE_KEYS[scope])"
     width="560px"
   >
@@ -264,7 +351,11 @@ function close(): void {
         {{ t('prune.empty') }}
       </p>
 
-      <ul v-else class="mt-2 max-h-56 space-y-1 overflow-y-auto">
+      <!--
+        候选清单：桌面上限 224px，手机上给到 45vh——
+        全屏面板里还只给 224px 的话，用户会以为「就这几个」。
+      -->
+      <ul v-else class="mt-2 space-y-1 overflow-y-auto" :class="mobile ? 'max-h-[45vh]' : 'max-h-56'">
         <li
           v-for="item in preview.candidates"
           :key="item.id"
@@ -291,20 +382,43 @@ function close(): void {
     </div>
 
     <template #footer>
-      <template v-if="result !== null">
-        <el-button @click="close">{{ t('prune.close') }}</el-button>
-      </template>
-      <template v-else>
-        <el-button :disabled="submitting" @click="close">{{ t('common.cancel') }}</el-button>
-        <el-button
-          type="danger"
-          :loading="submitting"
-          :disabled="!canSubmit"
-          @click="submit"
-        >
-          {{ t('prune.confirm') }}
-        </el-button>
-      </template>
+      <!-- 取消与确认放在同一个操作区：清单可能很长，按钮不能被顶走。 -->
+      <div class="flex gap-2">
+        <template v-if="result !== null">
+          <el-button class="flex-1" @click="close">{{ t('prune.close') }}</el-button>
+        </template>
+        <template v-else>
+          <el-button class="flex-1" :disabled="submitting" @click="close">{{ t('common.cancel') }}</el-button>
+          <el-button
+            class="flex-1"
+            type="danger"
+            :loading="submitting"
+            :disabled="!canSubmit"
+            @click="submit"
+          >
+            {{ t('prune.confirm') }}
+          </el-button>
+        </template>
+      </div>
     </template>
   </el-dialog>
+
+  <!--
+    固定短语确认（手机端，设计稿 10-operations 第 8 张图）。
+
+    ⚠️ 放在 `el-dialog` **外面**：它是另一个对话框。
+    ⚠️ 短语本身是**词条**（`prune.confirm`），不是组件内置的字面量——
+    短语是业务口径，通用组件不该决定它。
+  -->
+  <MobileDangerConfirm
+    v-if="mobile"
+    v-model="phraseConfirmVisible"
+    mode="phrase"
+    :host="hostId"
+    :action="t('prune.verb')"
+    :scope="t(SCOPE_SHORT_KEYS[scope])"
+    :phrase="t('prune.confirm')"
+    :submitting="submitting"
+    @confirm="onPhraseConfirm"
+  />
 </template>

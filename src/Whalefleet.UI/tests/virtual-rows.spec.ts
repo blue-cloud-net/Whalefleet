@@ -145,3 +145,62 @@ describe('findRowAt', () => {
     expect(findRowAt(prefix, 10, 0)).toBe(0)
   })
 })
+
+/**
+ * `offsetOf`：某一行顶部距内容顶部的偏移。
+ *
+ * 它是「按行恢复阅读位置」的地基：
+ * 旋转屏幕后行高变了，要按同一个序号把那一行放回原来的位置，
+ * 就得先知道它在内容里离顶部多远。
+ */
+describe('offsetOf', () => {
+  it('固定行高模式下是纯算术', () => {
+    const scroller = createVirtualScroller({ rowHeight: 20 })
+    scroller.setCount(1000)
+
+    expect(scroller.offsetOf(0)).toBe(0)
+    expect(scroller.offsetOf(1)).toBe(20)
+    expect(scroller.offsetOf(100)).toBe(2000)
+  })
+
+  it('固定行高模式下越界返回内容总高', () => {
+    const scroller = createVirtualScroller({ rowHeight: 20 })
+    scroller.setCount(10)
+
+    expect(scroller.offsetOf(10)).toBe(200)
+    expect(scroller.offsetOf(999)).toBe(200)
+  })
+
+  it('固定行高模式下负索引夹到 0', () => {
+    const scroller = createVirtualScroller({ rowHeight: 20 })
+    scroller.setCount(10)
+
+    expect(scroller.offsetOf(-5)).toBe(0)
+  })
+
+  it('可变行高模式下按实测行高累加', () => {
+    const scroller = createVirtualScroller({ rowHeight: 20, estimatedRowHeight: 20 })
+    scroller.setCount(3)
+    scroller.measure(0, 40)
+    scroller.measure(1, 10)
+    scroller.measure(2, 30)
+
+    expect(scroller.offsetOf(0)).toBe(0)
+    expect(scroller.offsetOf(1)).toBe(40)
+    expect(scroller.offsetOf(2)).toBe(50)
+    expect(scroller.offsetOf(3)).toBe(80)
+  })
+
+  it('可变行高模式下前插后偏移整体后移', () => {
+    const scroller = createVirtualScroller({ rowHeight: 20, estimatedRowHeight: 20 })
+    scroller.setCount(2)
+    scroller.measure(0, 40)
+    scroller.measure(1, 10)
+
+    scroller.prepend(1)
+
+    // 新插入的那一行高度是估算值 20。
+    expect(scroller.offsetOf(1)).toBe(20)
+    expect(scroller.offsetOf(2)).toBe(60)
+  })
+})

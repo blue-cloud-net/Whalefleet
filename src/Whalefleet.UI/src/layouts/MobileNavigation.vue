@@ -6,7 +6,13 @@ import { useAuthStore } from '@/stores/auth'
 import { containerSourceLocation } from '@/utils/container-list-source'
 import { useHostStore } from '@/stores/host'
 import { useNotificationStore } from '@/stores/notifications'
-import { mobileResourceParent, mobileResourceRoutes, readMobileHost } from '@/utils/mobile-navigation'
+import {
+  isMobileSelfHeaderRoute,
+  mobileActivityTabs,
+  mobileResourceParent,
+  mobileResourceRoutes,
+  readMobileHost
+} from '@/utils/mobile-navigation'
 
 defineProps<{ placement: 'header' | 'footer' }>()
 
@@ -17,11 +23,19 @@ const auth = useAuthStore()
 const hosts = useHostStore()
 const notifications = useNotificationStore()
 
-const activityTabs = computed(() => [
-  { name: 'notifications', title: 'nav.notifications' },
-  ...(auth.hasPermission('audit.read') ? [{ name: 'audit', title: 'nav.audit' }] : []),
-  { name: 'mobile-recent-logs', title: 'mobile.logs' }
-])
+/**
+ * 「动态」区的子页标签。
+ *
+ * ⚠️ **按权限过滤**：审计要 `audit.read`（内置 `auditor` 角色只有这一项），
+ * 少了它标签页会指向一个会被路由守卫弹回总览的入口。
+ */
+const activityTabs = computed(() =>
+  mobileActivityTabs
+    .filter((tab) => !tab.permission || auth.hasPermission(tab.permission))
+    .map((tab) => ({ name: tab.route, title: t(tab.titleKey) }))
+)
+
+/** 当前页归属哪个入口（决定底栏哪一项高亮）。 */
 const section = computed(() => {
   if (route.name === 'overview') return 'overview'
   if (activityTabs.value.some(({ name }) => name === route.name)) return 'activity'
@@ -29,10 +43,27 @@ const section = computed(() => {
   if (route.meta.scope === 'host' || route.name === 'mobile-resources') return 'resources'
   return 'manage'
 })
+
+/**
+ * 是否是「一级」页面（底栏常驻、不需要额外的上下文页头）。
+ *
+ * 一级页面：概览 / 资源入口 / 动态 / 管理，以及它们直接下属的资源列表。
+ * 二级页面（详情页、管理区子页）另有专门的返回条或由页面自己出页头。
+ */
 const isPrimary = computed(() => route.name === 'overview' || route.name === 'mobile-manage' ||
   route.name === 'mobile-resources' || route.name === 'host-resources' ||
   route.name === 'host-dashboard' || route.name === 'host-status' ||
   mobileResourceRoutes.some((name) => route.name === name) || section.value === 'activity')
+
+/**
+ * 当前页面是否**自带**手机页头。
+ *
+ * ⚠️ 这类页面（容器详情壳 / 镜像详情 / 卷文件）自己出「返回 + 名称」，
+ * 全局页头必须让位——否则页面上会同时出现两个页头、两个「返回」，
+ * 用户分不清点哪个才是真的回去。
+ */
+const selfHeader = computed(() => isMobileSelfHeaderRoute(route.name))
+
 const hostId = computed(() => typeof route.params.hostId === 'string' ? route.params.hostId : '')
 const activeList = computed(() => mobileResourceRoutes.find((name) => route.name === name) ?? mobileResourceParent(route.name))
 const back = computed(() => {
@@ -43,6 +74,13 @@ const back = computed(() => {
   return hostId.value ? { name: 'host-resources', params: { hostId: hostId.value } } : { name: 'overview' }
 })
 
+/**
+ * 底栏「资源」入口。
+ *
+ * ⚠️ 它是**按钮**而不是链接：目标是「当前主机」，而当前主机要么来自 URL，
+ * 要么来自会话记忆（`readMobileHost`）——两者都可能是空的，
+ * 空的时候没有可导航的目标，只能退回到「选主机」页。
+ */
 async function openResources() {
   const userId = auth.user?.id
   const from = route.fullPath
@@ -52,7 +90,10 @@ async function openResources() {
     return
   }
 
-  const authorized = await hosts.loadNavigationHosts()
+  // 已经有列表就不重拉：底栏入口是高频点击，每次都发一次请求会明显拖慢切换。
+  const authorized = hosts.navigationHosts.length
+    ? hosts.navigationHosts
+    : await hosts.loadNavigationHosts()
   if (auth.user?.id !== userId || route.fullPath !== from) return
 
   await router.push(authorized.some((host) => host.id === target)
@@ -63,29 +104,44 @@ async function openResources() {
 
 <template>
   <template v-if="placement === 'header'">
-    <header v-if="section === 'activity'" class="mobile-header">
-      <h1 class="px-3 text-lg font-semibold">{{ t('mobile.activity') }}</h1>
-      <nav class="mobile-tabs" :aria-label="t('mobile.activity')">
-        <RouterLink v-for="tab in activityTabs" :key="tab.name" :to="{ name: tab.name }">
-          {{ t(tab.title) }}
+    <!--
+      全局手机页头。
+
+      ⚠️ **自带页头的页面不渲染它**（`selfHeader`）：容器详情 / 镜像详情 / 卷文件
+      自己出「返回 + 名称」，这里再出一条「返回 + 主机切换」就会变成两个页头。
+    -->
+    <template v-if="!selfHeader">
+      <header v-if="section === 'activity'" class="mobile-header">
+        <h1 class="px-3 text-lg font-semibold">{{ t('mobile.activity') }}</h1>
+        <nav class="mobile-tabs" :aria-label="t('mobile.activity')">
+          <RouterLink v-for="tab in activityTabs" :key="tab.name" :to="{ name: tab.name }">
+            {{ tab.title }}
+          </RouterLink>
+        </nav>
+      </header>
+      <header v-else-if="!isPrimary || (section === 'resources' && hostId && route.name !== 'host-resources')" class="mobile-header mobile-context">
+        <RouterLink :to="back" class="mobile-context-link">
+          <span class="i-carbon-chevron-left" aria-hidden="true" />{{ t(section === 'resources' ? 'mobile.resources' : 'mobile.manage') }}
         </RouterLink>
-      </nav>
-    </header>
-    <header v-else-if="!isPrimary || (section === 'resources' && hostId && route.name !== 'host-resources')" class="mobile-header mobile-context">
-      <RouterLink :to="back" class="mobile-context-link">
-        <span class="i-carbon-chevron-left" aria-hidden="true" />{{ t(section === 'resources' ? 'mobile.resources' : 'mobile.manage') }}
-      </RouterLink>
-      <RouterLink
-        v-if="hostId"
-        class="mobile-context-link mobile-host"
-        :to="{ name: 'mobile-resources', query: activeList ? { list: activeList } : {} }"
-        :aria-label="t('mobile.switchCurrentHost', { host: hostId })"
-      >
-        <span class="truncate">{{ hostId }}</span>
-        <span class="i-carbon-chevron-down shrink-0" aria-hidden="true" />
-      </RouterLink>
-    </header>
+        <RouterLink
+          v-if="hostId"
+          class="mobile-context-link mobile-host"
+          :to="{ name: 'mobile-resources', query: activeList ? { list: activeList } : {} }"
+          :aria-label="t('mobile.switchCurrentHost', { host: hostId })"
+        >
+          <span class="truncate">{{ hostId }}</span>
+          <span class="i-carbon-chevron-down shrink-0" aria-hidden="true" />
+        </RouterLink>
+      </header>
+    </template>
   </template>
+  <!--
+    底栏：概览 / 资源 / 动态 / 管理。
+
+    ⚠️ **每个入口都是 ≥ 44×44 的触控目标**（`.mobile-bottom :is(a, button)`
+    的 `min-height: 52px`，横屏时 44px）——手机上低于 44px 的点击目标
+    在戴手套 / 颠簸的车上基本点不中。
+  -->
   <nav v-else-if="isPrimary" class="mobile-bottom" :aria-label="t('mobile.navigation')">
     <RouterLink :to="{ name: 'overview' }" :aria-current="section === 'overview' ? 'page' : undefined">
       <span class="i-carbon-dashboard mobile-icon" aria-hidden="true" />{{ t('mobile.overview') }}

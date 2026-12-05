@@ -487,7 +487,9 @@
       "volumeInvalid": "Line {line} is malformed, expected SOURCE:DESTINATION[:ro|rw]",
       "volumes": "Volumes",
       "warnings": "Notes from the daemon",
-      "workingDir": "Working directory"
+      "workingDir": "Working directory",
+      "logDriver": "Log driver",
+      "user": "Run as user"
     },
     "detail": {
       "overview": "Overview",
@@ -729,6 +731,16 @@
     "view": {
       "group": "Grouped",
       "list": "List"
+    },
+    "runCommand": {
+      "title": "Generate run command",
+      "subtitleDockerRun": "A docker run command you can execute on the target host. Check the volumes and ports before running it.",
+      "subtitleCompose": "A compose fragment equivalent to this container, for inclusion in a Compose project.",
+      "sensitiveHint": "The command may contain sensitive values such as environment variables. Keep it somewhere safe.",
+      "copied": "Copied to the clipboard",
+      "copyFailed": "Copy failed — select the text and copy it manually",
+      "save": "Save as file",
+      "copy": "Copy"
     }
   },
   "host": {
@@ -1149,7 +1161,12 @@
     "logs": "Logs",
     "terminal": "Terminal",
     "files": "Files",
-    "containerDetail": "Container details",
+    "containerDetail": {
+      "back": "Containers",
+      "mainConfig": "Main configuration",
+      "more": "More actions",
+      "tabs": "Container detail tabs"
+    },
     "discardDraftTitle": "Discard changes?",
     "discardDraftMessage": "Your changes to this resource have not been saved.",
     "discardDraft": "Discard changes",
@@ -1166,7 +1183,128 @@
     "searchHosts": "Search hosts",
     "noHosts": "No matching hosts",
     "retry": "Retry",
-    "activityUnread": "Activity, {count} unread notifications"
+    "activityUnread": "Activity, {count} unread notifications",
+    "containers": {
+      "filters": "Filter",
+      "apply": "Apply",
+      "clear": "Clear filters",
+      "results": "{count} results",
+      "filterHint": "The list updates only after you apply; cancel keeps the current conditions.",
+      "summary": {
+        "label": "Label: {value}",
+        "search": "Search: {value}",
+        "grouped": "Grouped view",
+        "allMode": "All rows"
+      },
+      "sort": "Sort",
+      "defaultOrder": "Default order",
+      "ascending": "{field}, ascending",
+      "descending": "{field}, descending",
+      "batch": "Select containers",
+      "exit": "Exit selection",
+      "page": "Page {page}",
+      "pageActions": "Container list actions",
+      "batchResultTitle": "Batch {action} results",
+      "batchSubtitle": "{host} · {count} container(s)"
+    },
+    "hosts": {
+      "connection": "Connection",
+      "group": "Group",
+      "observed": "Observed",
+      "lastObserved": "Last observed {time}",
+      "connectionType": {
+        "socket": "Local Docker socket",
+        "tcp": "TCP",
+        "agent": "Agent"
+      },
+      "manage": "Host management",
+      "summary": "{total} hosts · {offline} offline"
+    },
+    "common": {
+      "filter": "Filter",
+      "sort": "Sort",
+      "apply": "Apply",
+      "exitSelection": "Exit selection",
+      "selectItems": "Select items",
+      "resultsUnavailable": "Results unavailable",
+      "retryConnection": "Retry connection",
+      "state": {
+        "empty": "No data yet",
+        "noMatch": "No results match the current filters.",
+        "forbidden": "You do not have permission to access this resource",
+        "forbiddenHint": "Host-scoped access is required; ask an administrator to grant it under \"Manage → Hosts\".",
+        "error": "Failed to load",
+        "offline": "Host is offline.",
+        "offlineSnapshot": "Showing the last known state from {time}. Refresh once the connection is restored.",
+        "offlineNoSnapshot": "Cannot reach the host; no snapshot is available.",
+        "unknown": "Status unknown"
+      },
+      "clearFilters": "Clear filters",
+      "backToOverview": "Back to overview"
+    },
+    "volumes": {
+      "hits": "Hit {count}",
+      "usage": "Usage",
+      "noMatchHint": "No volumes match the current filters",
+      "clearFilters": "Clear filters",
+      "sortDefault": "Default order",
+      "browseFiles": "Browse files",
+      "nameTaken": "A volume with this name already exists",
+      "batchResultTitle": "Batch delete results"
+    },
+    "networks": {
+      "sort": {
+        "default": "Default order",
+        "asc": "{field}, ascending",
+        "desc": "{field}, descending"
+      },
+      "remove": {
+        "hint": "Deletion fails while containers are still attached — disconnect them first."
+      }
+    },
+    "images": {
+      "hits": "Matched {count}",
+      "sortDefault": "Default order",
+      "sortAsc": "{field} ascending",
+      "sortDesc": "{field} descending",
+      "updateAvailable": "Update available",
+      "noMatchHint": "Try clearing the filters, or search for something else.",
+      "batchResultTitle": "Batch remove result"
+    },
+    "danger": {
+      "name": {
+        "title": "{action} {object}",
+        "subtitle": "Scope: {object} on {host} ({action}). This cannot be undone.",
+        "confirm": "Confirm delete",
+        "placeholder": "Type the resource name to confirm",
+        "prompt": "Type **{object}** to confirm.",
+        "fieldLabel": "Confirmation",
+        "matched": "Confirmation matches.",
+        "mismatch": "Input does not match {object}."
+      },
+      "phrase": {
+        "title": "{action} {scope}",
+        "subtitle": "Scope: {scope} on {host} ({action}). This cannot be undone.",
+        "confirm": "Confirm prune",
+        "placeholder": "Type the confirmation phrase to confirm",
+        "prompt": "Type **{phrase}** to confirm.",
+        "fieldLabel": "Confirmation",
+        "matched": "Confirmation matches.",
+        "mismatch": "Input does not match {phrase}."
+      }
+    },
+    "batch": {
+      "subtitle": "{host} · {count} objects",
+      "allSucceeded": "All succeeded",
+      "partial": "Partially succeeded",
+      "allFailed": "All failed",
+      "succeededBadge": "{count} succeeded",
+      "failedBadge": "{count} failed",
+      "successDetail": "Done",
+      "retryHint": "Failed items are still selected in the list — you can retry them right away.",
+      "backToList": "Back to list",
+      "refreshList": "Refresh list"
+    }
   },
   "nav": {
     "alerts": "Alert rules",
@@ -1445,6 +1583,9 @@
       "note": "Depends on the container and image capabilities; scheduled as a whole for 0.10.0.",
       "title": "Compose projects",
       "subtitle": "Deploy whole service sets from a Compose file; apply, stop and clean up in one click."
+    },
+    "alerts": {
+      "subtitle": "Trigger alerts by condition and bind the channels to notify."
     }
   },
   "permission": {
@@ -1552,6 +1693,12 @@
     "result": {
       "count": "Actually removed {count} item(s)",
       "reclaimed": "Reclaimed {size}"
+    },
+    "verb": "Clean up",
+    "scope": {
+      "dangling": "dangling images",
+      "all": "unused images",
+      "volumes": "unused volumes"
     }
   },
   "repository": {
@@ -2235,7 +2382,8 @@
     "volume": {
       "title": "Volume files",
       "helperHint": "Browsing a volume makes the backend mount it through a temporary helper container that is removed right away"
-    }
+    },
+    "reselectFile": "Reselect file"
   },
   "transfer": {
     "download": "Download",
@@ -2271,10 +2419,10 @@
     "secretHint": "Mark as secret (masked in the UI, never overridable by webhooks)",
     "webhookOverridableHint": "Allow a webhook query string to override this variable (secrets never can)",
     "error": {
-      "nameInvalid": "Invalid variable name: letters, digits and underscores only; must not start with a digit",
       "1909": "Invalid variable name: letters, digits and underscores only; must not start with a digit",
       "1913": "Variable not found; it may have been deleted",
-      "1914": "A variable with this name already exists in the same scope"
+      "1914": "A variable with this name already exists in the same scope",
+      "nameInvalid": "Invalid variable name: letters, digits and underscores only; must not start with a digit"
     },
     "global": {
       "title": "Global variables",

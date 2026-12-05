@@ -106,6 +106,8 @@ async function submit(payload: CreateContainerPayload): Promise<void> {
     :class="{ 'mobile-form-dialog': mobile }"
     :style="style"
     :before-close="beforeClose"
+    :footer-class="mobile ? 'sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-line-subtle bg-surface-card' : ''"
+    :body-class="mobile ? 'pb-4' : ''"
     v-model="visible"
     :title="t('container.edit.title')"
     width="min(720px, 94vw)"
@@ -133,18 +135,19 @@ async function submit(payload: CreateContainerPayload): Promise<void> {
         :host-id="hostId"
         :initial="initial"
         :show-name="false"
-        @input="dirty = true"
-        @change="dirty = true"
+        @input="dirty = $event"
+        @change="dirty = $event"
         @submit="submit"
         @validity-change="formValid = $event"
       />
     </div>
 
     <template #footer>
-      <el-button @click="close">
+      <el-button :class="mobile ? 'flex-1' : ''" @click="close">
         {{ t('common.cancel') }}
       </el-button>
       <el-button
+        :class="mobile ? 'flex-1' : ''"
         type="primary"
         :loading="submitting"
         :disabled="!canSubmit || !formValid"

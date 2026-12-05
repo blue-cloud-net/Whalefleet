@@ -35,6 +35,16 @@ import type { ContainerLogLine, ContainerLogPayload, RealtimeError } from '@/typ
 export type LogStreamStatus = 'idle' | 'loading' | 'reconnecting' | 'live' | 'error'
 
 /**
+ * 本地失败（重连后重新订阅抛错等）没有服务端错误码，用 0 表示。
+ *
+ * ⚠️ 服务端的错误载荷是 `RealtimeErrorPayload(int Code, string Message)`，
+ * 契约上**必须有** `code`——前端此前把它写成了 `Pick<RealtimeError, 'message'>`，
+ * 结果是 mock 回调把 `{ code, message }` 整个传进来时编译不过。
+ * 与其放宽成「可有可无」，不如按后端的真实结构对齐。
+ */
+const LOCAL_ERROR_CODE = 0
+
+/**
  * 一次行集合变更的描述。
  *
  * ## 为什么需要它
@@ -88,6 +98,10 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
   let pending: ContainerLogLine[] = []
   /** 服务端流内序号的上一个值（用于检测丢行）。 */
   let lastStreamSeq = 0
+  /** 当前订阅的容器（退订时要用）。 */
+  let subscribedContainer = ''
+  /** 当前订阅的目标（主机 + 容器）；变了就要解除旧订阅。 */
+  let streamTarget = ''
   /** 是否已经发过首屏。 */
   let started = false
   let disposed = false
@@ -151,7 +165,7 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
    *
    * @param payload 错误载荷。
    */
-  function onStreamError(payload: Pick<RealtimeError, 'message'>): void {
+  function onStreamError(payload: RealtimeError): void {
     error.value = payload?.message || '实时通道出错'
     status.value = 'error'
   }
@@ -200,7 +214,7 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
       try {
         if (isCurrentHub()) await subscribe(hub, container)
       } catch (failure) {
-        if (isCurrentHub()) onStreamError({ message: String(failure) })
+        if (isCurrentHub()) onStreamError({ code: LOCAL_ERROR_CODE, message: String(failure) })
       }
     })
 
@@ -234,6 +248,7 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
 
     error.value = null
     status.value = 'live'
+    subscribedContainer = container
   }
 
   /**
@@ -247,6 +262,15 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
     const version = ++loadVersion
     const isCurrent = () => !disposed && version === loadVersion &&
       host === options.hostId() && container === options.containerId()
+
+    // ⚠️ **换容器 / 换主机 ⇒ 解除旧订阅**：
+    // 服务端的订阅是「连接 + 容器」绑定的——同一条连接订阅第二个容器会推它，
+    // 而不解除旧订阅的话，新容器一行日志都收不到（连接还在旧容器上）。
+    const target = `${host} ${container}`
+    if (streamTarget && streamTarget !== target) {
+      await stop()
+    }
+    streamTarget = target
 
     status.value = 'loading'
     error.value = null
@@ -368,11 +392,23 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
     connection.value = null
     if (hub) {
       try {
+        // ⚠️ **退订要设上限**：invoke 在服务端无响应时会挂满默认超时（30 秒），
+        // 而这里在「换容器」的关键路径上——不能让它挡住新连接的建立。
+        // 退订失败也不要紧：连接一断，服务端会清掉这条连接上的全部订阅。
+        await Promise.race([
+          hub.invoke('UnsubscribeLogs', subscribedContainer).catch(() => undefined),
+          new Promise((resolve) => setTimeout(resolve, 1000))
+        ])
+      } catch {
+        // 连接可能已经断了——退订失败不影响页面。
+      }
+      try {
         await hub.stop()
       } catch {
         // 连接可能已经断了——停止失败不影响页面。
       }
     }
+    subscribedContainer = ''
   }
 
   async function retry(): Promise<void> {

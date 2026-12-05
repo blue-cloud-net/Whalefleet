@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import MobileResourceList from '@/components/common/MobileResourceList.vue'
-import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
 import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import HostCard from '@/components/business/HostCard.vue'
 import { useMobileLayout } from '@/composables/useMobileLayout'
 import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -25,7 +26,7 @@ import { deleteHostGroup, listAdminHostGroups } from '@/api/host-group'
 import { listHostTags } from '@/api/host-tag'
 import { ApiRequestError } from '@/api'
 import { groupDescription, groupLabel } from '@/utils/group-display'
-import type { AdminHostSummary, HostGroup, HostTag } from '@/types/api'
+import type { AdminHostSummary, HostGroup, HostOverview, HostTag } from '@/types/api'
 
 /**
  * 主机管理页（0.0.13，admin 专用）。
@@ -40,9 +41,18 @@ import type { AdminHostSummary, HostGroup, HostTag } from '@/types/api'
  *    把它放在别处会让「新建主机时选分组」需要先跳走一趟。
  */
 const { t } = useI18n()
+const router = useRouter()
 
 const hosts = ref<AdminHostSummary[]>([])
 const groups = ref<HostGroup[]>([])
+
+/**
+ * 最近一次成功拉取列表的时刻（ISO 8601）。
+ *
+ * 移动端卡片的「观测」时间用它：管理端列表**每次都会探测连通性**，
+ * 探测完成的时刻就是那次观测的时刻——它是真实的，不是编出来的快照。
+ */
+const loadedAt = ref<string | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 /** 正在执行行内操作的 hostId（启用开关等） */
@@ -133,6 +143,7 @@ async function load(): Promise<void> {
     }
 
     hostTagIds.value = map
+    loadedAt.value = new Date().toISOString()
     error.value = null
   } catch (e) {
     error.value = e instanceof ApiRequestError ? e.message : String(e)
@@ -358,9 +369,60 @@ watch(() => t, load, { immediate: true })
 const mobile = useMobileLayout()
 useHideMobileBottomBar(() => mobile.value && (hostDialogVisible.value || groupDialogVisible.value || tagManagerVisible.value || tagAssignVisible.value || tagBatchVisible.value || agentDialogVisible.value))
 
+/**
+ * 管理端摘要 → 展示用主机视图（移动端卡片与总览页卡片共用同一个组件）。
+ *
+ * ⚠️ `AdminHostSummary.id` 是**主键**（Guid），而展示用的 `HostOverview.id` 是**主机名**
+ * （等于路径里的 hostId）——两者不能互换，否则卡片会带着一个进不去的 hostId。
+ */
+function toOverview(row: AdminHostSummary): HostOverview {
+  return {
+    id: row.name,
+    name: row.name,
+    type: row.type,
+    endpoint: row.endpoint,
+    enabled: row.enabled,
+    status: row.reachable === null ? 'unknown' : row.reachable ? 'online' : 'offline',
+    groupId: row.groupId ?? undefined,
+    agentState: row.agentState,
+    agentVersion: row.agentVersion,
+    agentLastSeenAt: row.agentLastSeenAt
+  }
+}
+
+/**
+ * 移动端卡片上的「观测」时间。
+ *
+ * - **在线**：列表这次请求探测过它，探测完成的时刻就是观测时刻；
+ * - **离线**：只有 Agent 主机有真实的「最后被看到」时间（`agentLastSeenAt`）；
+ *   其余情况是**没有快照** ⇒ 显示「状态未知」，不写 0、不留空白。
+ */
+function observedAtOf(row: AdminHostSummary): string | null {
+  if (row.agentLastSeenAt) return row.agentLastSeenAt
+  if (row.reachable === true) return loadedAt.value
+
+  return null
+}
+
+/** 卡片上的分组名：取管理端自己的分组列表（与该页的数据同源）。 */
+function groupNameOf(row: AdminHostSummary): string {
+  if (!row.groupId) return t('host.group.ungrouped')
+
+  return groupNameById.value.get(row.groupId) ?? t('host.group.ungrouped')
+}
+
+/** 移动端页头摘要：「3 台主机 · 1 台离线」。 */
+const mobileSummary = computed(() =>
+  t('mobile.hosts.summary', {
+    total: hosts.value.length,
+    offline: hosts.value.filter((row) => row.reachable === false).length
+  })
+)
+
 const mobilePageActions = computed<MobileResourceAction[]>(() => [
   { label: t('host.action.create'), run: openCreate },
   { label: t('host.agent.add'), run: () => openAgent(null) },
+  { label: t('host.group.action.create'), run: openCreateGroup },
   { label: t('host.tag.manage'), run: () => { tagManagerVisible.value = true } },
   { label: t('common.refresh'), run: load }
 ])
@@ -368,6 +430,7 @@ const mobilePageActions = computed<MobileResourceAction[]>(() => [
 function mobileRowActions(row: AdminHostSummary): MobileResourceAction[] {
   return [
   { label: t('common.edit'), run: () => openEdit(row) },
+  { label: t('host.actions.status'), run: () => router.push({ name: 'host-status', params: { hostId: row.name } }) },
   { label: t('host.tag.title'), run: () => openTagAssign(row) },
   { label: t(row.enabled ? 'host.action.disable' : 'host.action.enable'), disabled: busyNames.value.has(row.name), run: () => toggleEnabled(row) },
   ...(row.type === 'agent' ? [] : [{ label: t('host.agent.migrate'), run: () => openAgent(row) }]),
@@ -420,7 +483,7 @@ watch(mobile, (active) => {
     <MobileResourceList
       v-if="mobile"
       :title="t('nav.hosts')"
-      :total-label="t('host.total', { total: hosts.length })"
+      :total-label="mobileSummary"
       :actions="mobilePageActions"
       :loading="loading"
       :error="error"
@@ -432,19 +495,23 @@ watch(mobile, (active) => {
       @exit-selection="exitMobileSelection"
       @retry="load"
     >
-      <MobileResourceCard
+      <!--
+        主机卡：与总览页共用 `HostCard`（名称 / 连接状态 / 连接方式 / 分组 / 观测时间）。
+        ⚠️ 卡片主体在移动端**不导航**（`enter-on-activate="false"`）：
+        管理页里点卡片是「打开这台主机的编辑」，选中态则是「切换选区」。
+      -->
+      <HostCard
         v-for="row in hosts"
         :key="row.id"
-        :title="row.name"
+        :host="toOverview(row)"
         :actions="mobileRowActions(row)"
+        :observed-at="observedAtOf(row)"
+        :group-name="groupNameOf(row)"
+        :enter-on-activate="false"
         :selecting="mobileSelecting"
         :selected="selectedHosts.some((item) => item.id === row.id)"
         @activate="selectMobileRow(row)"
-      >
-        <span>{{ reachableLabel(row) }}</span>
-        <span>{{ row.type === 'agent' ? 'Agent' : row.type === 'socket' ? t('host.type.socket') : t('host.type.tcp') }}</span>
-        <span>{{ row.groupId ? groupNameById.get(row.groupId) ?? '—' : t('host.group.ungrouped') }}</span>
-      </MobileResourceCard>
+      />
     </MobileResourceList>
 
     <SectionCard v-else :title="t('host.list.title')" density="flush">
@@ -625,7 +692,12 @@ watch(mobile, (active) => {
       </EmptyState>
     </SectionCard>
 
-    <SectionCard class="app-section" :title="t('host.group.listTitle')" :description="t('host.group.listHint')" density="flush">
+    <!--
+      分组列表在窄屏上是一张宽表（必然横向溢出），因此移动端不渲染它；
+      「新建分组」放在页面菜单里。分组的编辑 / 删除在移动端暂无承载界面
+      （见本次交付报告的「跨代理请求」）。
+    -->
+    <SectionCard v-if="!mobile" class="app-section" :title="t('host.group.listTitle')" :description="t('host.group.listHint')" density="flush">
       <template #actions>
         <el-button @click="openCreateGroup">{{ t('host.group.action.create') }}</el-button>
       </template>

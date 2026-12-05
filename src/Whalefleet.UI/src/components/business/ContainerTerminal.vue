@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiRequestError } from '@/api'
 import { createTerminalToken } from '@/api/container'
@@ -10,7 +10,7 @@ import type { MockTerminal } from '@/realtime/mock-terminal'
 import type { Terminal } from '@xterm/xterm'
 
 /**
- * 容器交互式终端面板（0.8.0）。
+ * 容器交互式终端面板（0.8.0；0.20.0 补手机形态）。
  *
  * ## 为什么 xterm 是动态 import
  * xterm 加两个 addon 约 300 KB。它只在「用户真的点开终端」时才有用，
@@ -26,6 +26,14 @@ import type { Terminal } from '@xterm/xterm'
  * 终端是有状态的双向流：断线后容器里的那条 exec 会话已经结束，
  * 自动重连只会得到一个新的空 shell，而用户会以为「命令还在跑」。
  * 因此断线后显式显示「已断开」，由用户决定要不要重开。
+ *
+ * ## 手机形态（`touch`）
+ * 手机上终端是**整屏**的：控制条在上、xterm 居中、常用键行贴底。
+ * 高度不能靠猜——`100vh` 是布局视口，手机地址栏与软键盘都在它之外，
+ * 软键盘拉起时它纹丝不动，终端会被顶到屏幕外；
+ * 因此这里量的是**视觉视口**（`visualViewport`）底边到终端区顶边的距离，
+ * 量出来的值是**确定的像素值**，fit() 因此能算出正确的行列数
+ * （高度写成百分比或不定高，fit() 会算出 0 行）。
  */
 
 const props = withDefaults(defineProps<{
@@ -40,6 +48,16 @@ const props = withDefaults(defineProps<{
   active?: boolean
   touch?: boolean
 }>(), { active: true, touch: false })
+
+/**
+ * 打开会话失败。
+ *
+ * 页面据此把「权限不足」渲染成**无权限态**（而不是一行灰字）：
+ * 终端入口的权限是**主机作用域**的，失败码是后端给的，前端猜不出来。
+ */
+const emit = defineEmits<{
+  failed: [payload: { code?: number; message: string }]
+}>()
 
 const { t } = useI18n()
 
@@ -57,10 +75,21 @@ const message = ref('')
 /** 终端容器是否已渲染（xterm 需要一个有尺寸的宿主元素）。 */
 const started = ref(false)
 const terminalHost = ref<HTMLElement | null>(null)
+/** 组件根节点：量「终端区可用高度」时要用它的上边界。 */
+const rootRef = ref<HTMLElement | null>(null)
 
 const encoder = new TextEncoder()
 const hasFocus = ref(false)
-const viewportHeight = ref<number>()
+/** 触屏形态下终端区可用的确定高度（px）。 */
+const availableHeight = ref<number>()
+
+/**
+ * 触屏形态下的高度下限。
+ *
+ * 控件行与常用键行已经占掉一部分，剩下的至少要留一点给 xterm——
+ * 否则软键盘拉起时终端区被压到 0，`fit()` 会算出 0 行。
+ */
+const MIN_TOUCH_HEIGHT = 180
 
 const TOUCH_KEYS = [
   { label: 'Esc', value: '\u001b' },
@@ -83,6 +112,8 @@ let themeObserver: MutationObserver | null = null
 // 关闭或卸载后，尚未结束的动态导入和令牌请求不能再建立连接。
 let attempt = 0
 let lastSizeFrame: string | null = null
+// 视口监听的清理函数（视觉视口 / 窗口的 resize 与 scroll）。
+let viewportCleanup: (() => void) | null = null
 
 const busy = computed(() => status.value === 'connecting' || status.value === 'connected')
 
@@ -91,6 +122,16 @@ const openLabelKey = computed(() =>
 )
 
 const statusLabelKey = computed(() => `container.terminal.status.${status.value}`)
+
+/** 状态药丸的色调。 */
+const statusClass = computed(() => {
+  switch (status.value) {
+    case 'connected': return 'terminal-status--ok'
+    case 'connecting': return 'terminal-status--busy'
+    case 'closed': return 'terminal-status--down'
+    default: return ''
+  }
+})
 
 /** 深色主题的 xterm 调色板。 */
 const DARK_THEME = {
@@ -136,6 +177,59 @@ function currentTheme(): Record<string, string> {
     && document.documentElement.classList.contains('dark')
 
   return props.touch || dark ? DARK_THEME : LIGHT_THEME
+}
+
+/**
+ * 量出「终端区」当前可用的确定高度（px）。
+ *
+ * ## 为什么不能直接用 `100vh` / `100dvh`
+ * - `100vh` 是**布局视口**：手机浏览器的地址栏、底部工具栏、软键盘都在它之外，
+ *   软键盘拉起时它纹丝不动 ⇒ 终端被顶到屏幕外；
+ * - `100dvh` 会随地址栏收放跳动，横竖屏切换时给出的是另一个值。
+ *
+ * ## 量的是什么
+ * **视觉视口**（`visualViewport`）的底边到终端区顶边的距离。
+ * 终端区上方是容器详情壳的页头与标签栏，下方是常用键行——
+ * 两边都不该由终端自己猜，而要由实际布局算出来。
+ * 软键盘拉起时视觉视口变矮 ⇒ 可用高度同步变小 ⇒ 终端不会被顶飞。
+ */
+function measureAvailableHeight(): void {
+  if (!props.touch || !props.active) return
+
+  const root = rootRef.value
+  if (!root) return
+
+  const viewport = typeof window === 'undefined' ? undefined : window.visualViewport
+  if (!viewport) return
+
+  const rect = root.getBoundingClientRect()
+  // 视觉视口的底边（换算到布局视口坐标）。
+  const bottom = viewport.offsetTop + viewport.height
+  const available = Math.round(bottom - rect.top)
+
+  availableHeight.value = Math.max(MIN_TOUCH_HEIGHT, available)
+}
+
+/** 监听视觉视口与窗口的尺寸/滚动变化（软键盘、地址栏、横竖屏都会触发）。 */
+function observeViewport(): void {
+  if (viewportCleanup || !props.touch) return
+
+  const viewport = typeof window === 'undefined' ? undefined : window.visualViewport
+  if (!viewport) return
+
+  const handler = () => measureAvailableHeight()
+
+  viewport.addEventListener('resize', handler)
+  viewport.addEventListener('scroll', handler)
+  window.addEventListener('resize', handler)
+  window.addEventListener('scroll', handler)
+
+  viewportCleanup = () => {
+    viewport.removeEventListener('resize', handler)
+    viewport.removeEventListener('scroll', handler)
+    window.removeEventListener('resize', handler)
+    window.removeEventListener('scroll', handler)
+  }
 }
 
 /**
@@ -279,6 +373,11 @@ async function open(): Promise<void> {
     message.value = error instanceof ApiRequestError
       ? error.message
       : t('container.terminal.connectFailed')
+
+    emit('failed', {
+      code: error instanceof ApiRequestError ? error.code : undefined,
+      message: message.value
+    })
   }
 }
 
@@ -365,29 +464,36 @@ watch(() => props.active, async (active) => {
   }
 
   await nextTick()
+  measureAvailableHeight()
   fitVisibleTerminal()
 })
 
-watch(() => props.touch, () => {
+watch(() => props.touch, (touch) => {
   if (terminal) terminal.options.theme = currentTheme()
+
+  if (touch) {
+    observeViewport()
+    void nextTick(measureAvailableHeight)
+    return
+  }
+
+  viewportCleanup?.()
+  viewportCleanup = null
 })
 
-watch(() => props.active && props.touch, (enabled, _, onCleanup) => {
-  const viewport = typeof window === 'undefined' ? undefined : window.visualViewport
-  if (!enabled || !viewport) return
-
-  const setHeight = () => { viewportHeight.value = viewport.height }
-  setHeight()
-  viewport.addEventListener('resize', setHeight)
-  onCleanup(() => viewport.removeEventListener('resize', setHeight))
-}, { immediate: true })
+onMounted(() => {
+  observeViewport()
+  measureAvailableHeight()
+})
 
 onBeforeUnmount(() => {
   close()
   resizeObserver?.disconnect()
   themeObserver?.disconnect()
+  viewportCleanup?.()
   resizeObserver = null
   themeObserver = null
+  viewportCleanup = null
   fitAddon = null
   terminal?.dispose()
   terminal = null
@@ -396,16 +502,22 @@ onBeforeUnmount(() => {
 
 <template>
   <div
+    ref="rootRef"
     class="flex flex-col gap-3"
     :class="{ 'terminal-touch': props.touch }"
-    :style="props.touch && viewportHeight ? { '--terminal-viewport-height': `${viewportHeight}px` } : undefined"
+    :style="props.touch && availableHeight ? { '--terminal-viewport-height': `${availableHeight}px` } : undefined"
   >
     <!--
-      控制条：shell 选择 + 打开/关闭。
+      控制条：状态药丸 + 打开/关闭 + 触屏的键盘开关。
       ⚠️ el-select 上的 w-* 必须带 `!`（AGENTS 陷阱 47）：Element Plus 把宽度写死成
       `var(--el-select-width)`，而 EP 样式表排在 uno.css 之后，同特异度下 EP 赢。
     -->
     <div class="flex flex-wrap items-center gap-2">
+      <span class="terminal-status" :class="statusClass" role="status">
+        <span class="terminal-status-dot" aria-hidden="true" />
+        {{ t(statusLabelKey) }}
+      </span>
+
       <el-select
         v-if="!props.touch || !busy"
         v-model="shell"
@@ -429,7 +541,6 @@ onBeforeUnmount(() => {
         {{ t('container.terminal.close') }}
       </el-button>
 
-      <span class="text-xs text-content-muted" role="status">{{ t(statusLabelKey) }}</span>
       <code v-if="props.touch && busy" class="text-xs text-content-muted">{{ shell }}</code>
 
       <el-button
@@ -512,8 +623,26 @@ onBeforeUnmount(() => {
   background: var(--app-terminal-bg, #1b1f27);
 }
 
+/*
+  触屏形态：终端区占满「视觉视口里剩下的那块」。
+  ⚠️ 高度是**确定的像素值**（`--terminal-viewport-height` 由脚本量出），
+  宿主用 flex 拿到剩余空间——它的**用值**仍是确定的像素，fit() 因此算得出行列数。
+  写成百分比、或父级高度不定 ⇒ fit() 会算出 0 行。
+  常用键行与控制条不参与伸缩（flex: none），否则软键盘拉起时它们会被压扁。
+*/
+.terminal-touch {
+  height: var(--terminal-viewport-height, 100dvh);
+  overflow: hidden;
+}
+
+.terminal-touch > * {
+  flex: none;
+}
+
 .terminal-touch .terminal-host {
-  height: clamp(6rem, calc(var(--terminal-viewport-height, 100dvh) - 22rem), 56rem);
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
 }
 
 .terminal-touch :deep(.el-button) {
@@ -521,22 +650,42 @@ onBeforeUnmount(() => {
   margin-inline-start: 0;
 }
 
+/* 状态药丸：状态是「有没有连上」，必须一眼可见而不是一行灰字。 */
+.terminal-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: var(--surface-card-hover);
+  color: rgb(var(--text-muted));
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.terminal-status-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: rgb(var(--text-faint));
+}
+
+.terminal-status--ok .terminal-status-dot {
+  background: rgb(var(--status-ok));
+}
+
+.terminal-status--busy .terminal-status-dot {
+  background: rgb(var(--status-warn));
+}
+
+.terminal-status--down .terminal-status-dot {
+  background: rgb(var(--status-down));
+}
+
 .terminal-touch-keys {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-}
-
-@media (width < 352px) {
-  .terminal-touch .terminal-host {
-    height: clamp(6rem, calc(var(--terminal-viewport-height, 100dvh) - 24rem), 56rem);
-  }
-}
-
-@media (orientation: landscape) {
-  .terminal-touch .terminal-host {
-    height: clamp(6rem, calc(var(--terminal-viewport-height, 100dvh) - 16rem), 56rem);
-  }
 }
 
 .terminal-touch-keys button {
@@ -548,5 +697,7 @@ onBeforeUnmount(() => {
   background: var(--surface-card);
   color: rgb(var(--text-body));
   font-family: monospace;
+  /* 字号压到 12px：8 个常用键在 390px 宽的屏上要占两行才放得下 */
+  font-size: 0.75rem;
 }
 </style>

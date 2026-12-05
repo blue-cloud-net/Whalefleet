@@ -315,7 +315,20 @@ export function imageHandlers(scenario: () => MockScenario) {
       const failures: BatchOperationFailure[] = []
       let succeeded = 0
 
-      for (const imageId of requested) {
+      for (const [index, imageId] of requested.entries()) {
+        // `partial` 场景：第一个条目**必定失败**，于是批量删除必然是「部分成功」——
+        // failures 非空、succeeded < requested，而整体仍是 200。
+        // ⚠️ 失败原因用的是后端 `DockerErrorTranslator` 的原话
+        // （409 → 1404），不是 mock 自己编的措辞。
+        if (scenario() === 'partial' && index === 0) {
+          failures.push({
+            resourceId: imageId,
+            code: ErrorCode.DockerResourceConflict,
+            message: '镜像的当前状态不允许该操作（如需强制操作请在请求里显式指定）'
+          })
+          continue
+        }
+
         const image = findImage(scenario(), imageId)
 
         if (!image) {

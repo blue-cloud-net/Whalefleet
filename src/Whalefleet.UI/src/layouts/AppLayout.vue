@@ -232,8 +232,16 @@ function goOverview() {
       窄屏改成两列（`1fr auto`）：左列拿走全部剩余宽度，右列按内容自适应贴右，
       品牌名完整显示。宽屏再切回三列（`sm:grid-cols-[1fr_auto_1fr]`）。
     -->
+    <!--
+      ⚠️ **手机端用 `v-if` 而不是 `v-show`**：`v-show` 只切 `display`，
+      桌面顶栏（连同里面的主机选择器 / 铃铃 / 用户菜单）会**继续留在 DOM 里**——
+      它们各自的挂载副作用（订阅、轮询）也跟着继续跑，而手机上这些控件一个都用不上；
+      留在 DOM 里的顶栏还会让「这一页到底有几个页头」永远算不准：
+      容器详情页自己的页头 + 这条看不见的顶栏 ⇒ 计数是 2 不是 1。
+      桌面顶栏与手机壳是**两套壳**，不是同一套的两种样式。
+    -->
     <header
-      v-show="!isMobile"
+      v-if="!isMobile"
       class="h-[var(--header-h)] shrink-0 sticky top-0 z-20 grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4 bg-surface-card/80 backdrop-blur-md backdrop-saturate-150 border-b border-line-subtle"
     >
       <!-- 左列：品牌区 + 面包屑 -->
@@ -249,13 +257,13 @@ function goOverview() {
           产品名 `app.title` 中英文都是 `Whalefleet`（定长），所以这条对齐不会被 i18n 撑歪。
           ⚠️ 若日后产品名改长或侧边栏宽度调整，这里要重新量一次——这条竖线没有约束在代码里。
 
-          ⚠️ 窄屏允许这组被压缩（`max-sm:shrink max-sm:min-w-0`）：
+          ⚠️ 窄屏允许这组被压缩（`mobile:shrink mobile:min-w-0`）：
           整组是 `shrink-0` 时，它的宽度恒等于内容宽——标题再长也不会触发
           `app-truncate` 的省略号，而是被左列的 `overflow-hidden` **硬切一刀**
           （截图中「Whalefleet」变成「Wha」，断口齐齐的，没有省略号）。
           允许压缩后，超长时是「Whalefle…」这种带省略号的优雅降级。
         -->
-        <div class="flex items-center gap-2.5 shrink-0 max-sm:shrink max-sm:min-w-0">
+        <div class="flex items-center gap-2.5 shrink-0 mobile:shrink mobile:min-w-0">
           <!-- 移动端：打开侧边栏抽屉 -->
           <el-button
             text

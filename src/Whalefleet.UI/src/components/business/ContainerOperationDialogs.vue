@@ -27,6 +27,17 @@ import ContainerEditDialog from '@/components/business/ContainerEditDialog.vue'
  * 六个独立的 visible 与 id 会允许出现「A 对话框开着，B 的 id 却指着另一个容器」的组合——
  * 而那种状态下用户点确认，操作会作用在**错的容器**上。
  * 一个 `target` 从构造上排除了这种组合。
+ *
+ * ## 手机布局由**每个对话框自己**负责（0.20.0，任务 S11）
+ *
+ * 本宿主只做「挂载」这一件事，**不参与布局**：
+ * 每个对话框各自用 `useMobileFormDialog` 决定自己是不是全屏单栏、
+ * 页脚要不要固定在底部。因此新增一个对话框时，
+ * 手机形态是**它自己的事**，宿主不需要（也不应该）知道。
+ *
+ * ⚠️ 这样做还有个好处：各对话框的 `useMobileFormDialog` 各自注册
+ * `onBeforeRouteLeave`，而只有**当前打开的那个** `visible` 为真，
+ * 于是「离开页面要问放弃修改吗」只会问一次，且问的正是正在填的那一个。
  */
 export interface ContainerOperationTarget {
   id: string

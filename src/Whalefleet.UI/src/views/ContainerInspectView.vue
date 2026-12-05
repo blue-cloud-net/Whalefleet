@@ -26,12 +26,17 @@ import {
 import { ApiRequestError } from '@/api'
 import { probeContainerImageUpdates, updateContainerImages } from '@/api/image-update'
 import { useContainerStats } from '@/composables/useContainerStats'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import {
+  useRegisterContainerDetailActions,
+  type ContainerDetailAction
+} from '@/composables/useContainerIdentity'
 import { usePreferencesStore } from '@/stores/preferences'
 import { describePorts, formatBytes } from '@/utils/container-status'
 import { formatDateTime } from '@/utils/datetime'
 import { splitEnvEntry } from '@/utils/env'
 import { formatMemory, formatNetwork, formatPercent, memoryPercent } from '@/utils/log-format'
-import { canPerform, isActive } from '@/utils/container-actions'
+import { actionDisabledReason, canPerform, isActive, type ContainerAction } from '@/utils/container-actions'
 import { shortDigest } from '@/utils/image-update'
 import type { ByteUnits } from '@/utils/container-status'
 import type { ContainerDetail, ContainerImageUpdateResult } from '@/types/api'
@@ -50,6 +55,7 @@ const router = useRouter()
 const preferences = usePreferencesStore()
 
 const auth = useAuthStore()
+const mobile = useMobileLayout()
 const hostId = computed(() => String(route.params.hostId ?? ''))
 const containerId = computed(() => String(route.params.id ?? ''))
 
@@ -81,6 +87,9 @@ const isPaused = computed(() => detail.value?.state.paused === true)
 
 /** 容器是否处于「活动」一侧（运行中 / 已暂停 / 重启中）。 */
 const isRunning = computed(() => (detail.value ? isActive(detail.value.state.status) : false))
+
+/** 容器作用域的写权限（全局权限不在其中）。 */
+const canWrite = computed(() => detail.value?.effectivePermissions.includes('container.write') ?? false)
 
 /**
  * 页头主按钮的动作。
@@ -434,6 +443,131 @@ function cpuQuota(nanoCpus: number | null): string {
   return `${cores >= 1 ? cores.toFixed(1) : cores.toFixed(2)} ${t('container.detail.cores')}`
 }
 
+/**
+ * 手机端页头「⋯」菜单的条目。
+ *
+ * ## 为什么动作集合与桌面端一致
+ * 桌面端把它们平铺在页头，手机端收进菜单——**判定必须同一套**：
+ * 同一套 `canPerform` / `actionDisabledReason` / `effectivePermissions`，
+ * 否则两个端会出现「桌面能点、手机点不动（或反过来）」的分裂。
+ *
+ * ## 禁用原因要摆出来
+ * 置灰但仍可读：用户只知道「点不动」是不够的，
+ * 还要知道「先把容器启动起来」——所以菜单项右侧带一句原因。
+ */
+const mobileActions = computed<ContainerDetailAction[]>(() => {
+  const current = detail.value
+  if (!mobile.value || !current) return []
+
+  const state = current.state.status
+  const items: ContainerDetailAction[] = []
+
+  function reason(action: ContainerAction): string | undefined {
+    if (!canWrite.value) return t('container.action.disabled.permission')
+    const key = actionDisabledReason(action, state)
+
+    return key ? t(key) : undefined
+  }
+
+  // **镜像更新**（0.15.0）：有更新时才出现。
+  if (imageUpdate.value?.state === 'available') {
+    items.push({
+      label: t('container.imageUpdate.updateOne'),
+      icon: 'i-carbon-renew',
+      run: () => { void updateImage() },
+      disabled: !canWrite.value,
+      disabledReason: canWrite.value ? undefined : t('container.action.disabled.permission')
+    })
+  }
+
+  // **刷新**：桌面端它是页头的一个按钮，手机端页头放不下，收进菜单。
+  items.push({
+    label: t('container.action.refresh'),
+    icon: 'i-carbon-renew',
+    run: () => { void load() },
+    disabled: loading.value
+  })
+
+  // 主操作（按状态取一个：启动 / 停止 / 继续）。
+  items.push({
+    label: t(primaryLabelKey.value),
+    icon: primaryAction.value === 'stop' ? 'i-carbon-stop' : 'i-carbon-play',
+    run: () => { void onPrimary() },
+    disabled: !canWrite.value || !canPerform(primaryAction.value, state),
+    disabledReason: reason(primaryAction.value)
+  })
+
+  // ⚠️ **已暂停时不显示「重启」**：暂停的进程收不到 SIGTERM，
+  // 点了会先等满超时（默认 10 秒）才 SIGKILL——界面看起来就像卡住了。
+  if (!isPaused.value) {
+    items.push({
+      label: t('container.action.restart'),
+      icon: 'i-carbon-restart',
+      run: () => { void onRestart() },
+      disabled: !canWrite.value || !canPerform('restart', state),
+      disabledReason: reason('restart')
+    })
+  }
+
+  items.push({
+    label: t('container.action.pause'),
+    icon: 'i-carbon-pause',
+    run: () => { void onPause() },
+    disabled: !canWrite.value || !canPerform('pause', state),
+    disabledReason: reason('pause')
+  })
+
+  items.push({
+    label: t('container.action.kill'),
+    icon: 'i-carbon-warning',
+    run: onKill,
+    disabled: !canWrite.value || !canPerform('kill', state),
+    disabledReason: reason('kill')
+  })
+
+  items.push({
+    label: t('container.action.edit'),
+    icon: 'i-carbon-edit',
+    run: () => { operationDialogs.value?.openEdit() },
+    disabled: !canWrite.value
+  })
+
+  items.push({
+    label: t('container.action.recreate'),
+    icon: 'i-carbon-renew',
+    run: () => { operationDialogs.value?.openRecreate() },
+    disabled: !canWrite.value
+  })
+
+  items.push({
+    label: t('container.action.duplicate'),
+    icon: 'i-carbon-copy',
+    run: () => { operationDialogs.value?.openDuplicate() },
+    disabled: !canWrite.value
+  })
+
+  items.push({
+    label: t('container.action.remove'),
+    icon: 'i-carbon-trash-can',
+    danger: true,
+    divided: true,
+    run: () => { void onRemove() },
+    disabled: !canWrite.value
+  })
+
+  return items
+})
+
+/** 把动作登记到详情壳的「⋯」菜单（桌面端登记的是空数组，菜单不出现）。 */
+useRegisterContainerDetailActions(mobileActions)
+
+/** 手机端「原始 JSON」折叠区是否展开（展开后才去拉原文）。 */
+const rawOpen = ref(false)
+
+function onRawToggle(event: Event): void {
+  rawOpen.value = (event.target as HTMLDetailsElement).open
+}
+
 watch([hostId, containerId], () => {
   activeTab.value = 'overview'
   detail.value = null
@@ -456,7 +590,13 @@ watch(
 
 <template>
   <div v-loading="loading">
+    <!--
+      ⚠️ **桌面端才用这一行页头**：手机端的页头由详情壳给
+      （返回 + 容器名 + 一个「⋯」），动作全在那个菜单里——
+      平铺一排按钮在手机上会把容器名挤没。
+    -->
     <PageHeader
+      v-if="!mobile"
       icon="i-carbon-cube"
       :title="t('container.detail.title')"
       :resource-name="detail?.name"
@@ -611,7 +751,18 @@ watch(
         />
       </template>
     </PageHeader>
-    <ContainerRoleAssignments v-if="auth.hasPermission('role.read')" :host="hostId" :container-id="containerId" />
+
+    <!--
+      桌面端：角色分配在页头之下（与 0.7.0 起的布局一致）。
+
+      ⚠️ **手机端不在这里**：它是一个管理块，抢在资源信息前面会把首屏占掉——
+      手机端它被收进页面末尾的折叠区（见下方）。
+    -->
+    <ContainerRoleAssignments
+      v-if="!mobile && auth.hasPermission('role.read')"
+      :host="hostId"
+      :container-id="containerId"
+    />
 
     <div v-if="error" class="app-section">
       <EmptyState
@@ -624,7 +775,11 @@ watch(
     </div>
 
     <template v-else-if="detail">
-      <el-tabs v-model="activeTab">
+      <!--
+        ⚠️ **桌面端保留内层标签页**（概览 / 配置 / Inspect JSON）：
+        那是桌面端的信息架构，手机端不适用。
+      -->
+      <el-tabs v-if="!mobile" v-model="activeTab">
         <el-tab-pane :label="t('container.detail.overview')" name="overview">
           <div class="flex flex-col gap-4">
             <SectionCard :title="t('container.detail.basic')">
@@ -976,6 +1131,360 @@ watch(
           />
         </el-tab-pane>
       </el-tabs>
+
+      <!--
+        ============ 手机端：单一滚动流 ============
+
+        ⚠️ **不套内层标签页**：壳里已经有「概览 / 日志 / 终端 / 文件」四个标签，
+        再套一层「概览 / 配置 / Inspect JSON」就是**两层标签嵌套**——
+        用户要在一个 44px 高的标签行里再找另一个标签行。
+        这里改成「一条向下的滚动流 + 折叠区」：
+        首屏是资源本身的信息（标识 / 状态 / 镜像 / 端口 / 指标），
+        完整配置收进折叠区，角色分配挪到最末尾。
+      -->
+      <div v-else class="flex flex-col gap-4">
+        <SectionCard :title="t('container.detail.overview')">
+          <dl class="app-facts">
+            <div>
+              <dt>{{ t('container.col.state') }}</dt>
+              <dd>
+                <ContainerStatusBadge
+                  :status="detail.state.status"
+                  :health="detail.state.healthStatus"
+                  size="md"
+                />
+              </dd>
+            </div>
+            <div>
+              <dt>{{ t('container.col.image') }}</dt>
+              <dd class="font-mono text-xs">
+                {{ detail.image }}
+                <ImageUpdateIndicator
+                  v-if="imageUpdate && imageUpdate.state !== 'unchecked'"
+                  class="ml-2 align-middle"
+                  :state="imageUpdate.state"
+                  :reason="imageUpdate.reason"
+                  :local-digest="imageUpdate.localDigest"
+                  :remote-digest="imageUpdate.remoteDigest"
+                  :published-at="imageUpdate.publishedAt"
+                />
+              </dd>
+            </div>
+            <div>
+              <dt>{{ t('container.col.ports') }}</dt>
+              <dd class="font-mono text-xs">
+                <span v-if="ports.length">
+                  <span
+                    v-for="port in ports"
+                    :key="port.text"
+                    class="mr-2 inline-block"
+                  >{{ port.text }}<span v-if="port.extraIps.length"> · {{ port.extraIps.join(', ') }}</span></span>
+                </span>
+                <span v-else class="text-content-faint">—</span>
+              </dd>
+            </div>
+            <div>
+              <dt>{{ t('container.id') }}</dt>
+              <dd class="font-mono text-xs">{{ detail.id }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('container.col.created') }}</dt>
+              <dd>{{ formatDateTime(detail.created) }}</dd>
+            </div>
+            <div v-if="detail.state.startedAt">
+              <dt>{{ t('container.detail.startedAt') }}</dt>
+              <dd>{{ formatDateTime(detail.state.startedAt) }}</dd>
+            </div>
+            <div v-if="!detail.state.running">
+              <dt>{{ t('container.detail.exitCode') }}</dt>
+              <dd :class="{ 'text-status-down': detail.state.exitCode !== 0 }">
+                {{ detail.state.exitCode ?? '—' }}
+              </dd>
+            </div>
+            <div v-if="detail.state.healthStatus">
+              <dt>{{ t('container.detail.health') }}</dt>
+              <dd
+                :class="{
+                  'text-status-ok': detail.state.healthStatus === 'healthy',
+                  'text-status-down': detail.state.healthStatus === 'unhealthy'
+                }"
+              >
+                {{ t(HEALTH_LABEL_KEY[detail.state.healthStatus]) }}
+              </dd>
+            </div>
+            <div v-if="detail.state.restartCount > 0">
+              <dt>{{ t('container.detail.restartCount') }}</dt>
+              <dd class="text-status-warn">{{ detail.state.restartCount }}</dd>
+            </div>
+          </dl>
+        </SectionCard>
+
+        <SectionCard
+          v-if="detail.state.running"
+          :title="t('container.detail.metrics')"
+          :description="t('container.detail.metricsHint')"
+        >
+          <div v-if="sample" class="flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-4">
+              <span class="text-sm text-content-muted">{{ t('container.detail.cpu') }}</span>
+              <span class="font-mono text-sm">{{ formatPercent(sample.cpuPercent) }}</span>
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-4">
+                <span class="text-sm text-content-muted">{{ t('container.detail.memory') }}</span>
+                <span class="font-mono text-sm">
+                  {{ formatMemory(sample.memoryUsage, sample.memoryLimit) }}
+                </span>
+              </div>
+              <el-progress
+                v-if="memoryUsagePercent !== null"
+                :percentage="memoryUsagePercent"
+                :stroke-width="6"
+                :show-text="false"
+              />
+            </div>
+
+            <div class="flex items-center justify-between gap-4">
+              <span class="text-sm text-content-muted">{{ t('container.detail.networkIo') }}</span>
+              <span class="font-mono text-sm">
+                {{ formatNetwork(sample.networkRxBytes, sample.networkTxBytes) }}
+              </span>
+            </div>
+
+            <div class="mt-2">
+              <div class="mb-1.5 flex items-center justify-between gap-3">
+                <span class="text-xs text-content-muted">{{ t('container.detail.metricsChart') }}</span>
+                <el-radio-group v-model="windowSeconds" size="small">
+                  <el-radio-button :value="60">1m</el-radio-button>
+                  <el-radio-button :value="120">2m</el-radio-button>
+                  <el-radio-button :value="0">{{ t('container.detail.all') }}</el-radio-button>
+                </el-radio-group>
+              </div>
+
+              <MetricsChart :samples="visibleSamples" />
+            </div>
+          </div>
+
+          <p v-else class="text-sm text-content-faint">
+            {{ stats.status.value === 'error' ? (stats.error.value ?? '—') : t('container.detail.metricsWaiting') }}
+          </p>
+        </SectionCard>
+
+        <SectionCard :title="t('mobile.containerDetail.mainConfig')">
+          <dl class="app-facts">
+            <div>
+              <dt>{{ t('container.create.restartPolicy') }}</dt>
+              <dd>{{ restartPolicyLabel(detail.hostConfig.restartPolicy) }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('container.create.autoRemove') }}</dt>
+              <dd>{{ detail.hostConfig.autoRemove ? t('container.detail.yes') : t('container.detail.no') }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('container.create.network') }}</dt>
+              <dd>{{ orDash(detail.hostConfig.networkMode) }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('container.detail.memoryLimit') }}</dt>
+              <dd>{{ formatBytes(detail.hostConfig.memoryLimitBytes, byteUnits) }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('container.detail.nanoCpus') }}</dt>
+              <dd>{{ cpuQuota(detail.hostConfig.nanoCpus) }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('container.detail.privileged') }}</dt>
+              <dd>{{ detail.hostConfig.privileged ? t('container.detail.yes') : t('container.detail.no') }}</dd>
+            </div>
+            <div v-if="detail.hostConfig.logDriver">
+              <dt>{{ t('container.create.logDriver') }}</dt>
+              <dd>{{ detail.hostConfig.logDriver }}</dd>
+            </div>
+            <div v-if="detail.hostConfig.readOnlyRootFilesystem != null">
+              <dt>{{ t('container.detail.readOnlyRootFilesystem') }}</dt>
+              <dd>{{ detail.hostConfig.readOnlyRootFilesystem ? t('container.detail.yes') : t('container.detail.no') }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('container.create.cmd') }}</dt>
+              <dd class="font-mono text-xs">{{ orDash(detail.config.cmd.join(' ')) }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('container.create.entrypoint') }}</dt>
+              <dd class="font-mono text-xs">{{ orDash(detail.config.entrypoint.join(' ')) }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('container.create.workingDir') }}</dt>
+              <dd class="font-mono text-xs">{{ orDash(detail.config.workingDir) }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('container.create.hostname') }}</dt>
+              <dd class="font-mono text-xs">{{ orDash(detail.config.hostname) }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('container.create.user') }}</dt>
+              <dd>{{ orDash(detail.config.user) }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('container.create.tty') }}</dt>
+              <dd>{{ detail.config.tty ? t('container.detail.yes') : t('container.detail.no') }}</dd>
+            </div>
+          </dl>
+        </SectionCard>
+
+        <!--
+          折叠区：完整配置默认收起。
+
+          ⚠️ **环境变量要提示**：它常含密码 / Token，手机上截图分享的概率更高。
+        -->
+        <details class="mobile-detail-fold">
+          <summary>
+            <span>{{ t('container.detail.env') }}</span>
+            <span class="text-xs text-content-muted">{{ envEntries.length }}</span>
+          </summary>
+          <div class="mobile-detail-fold-body">
+            <p class="mb-2 text-xs text-content-muted">{{ t('container.detail.envHint') }}</p>
+            <div v-if="envEntries.length > 0" class="app-table-wrap">
+              <table class="app-table">
+                <thead>
+                  <tr>
+                    <th class="w-1/3">{{ t('common.key') }}</th>
+                    <th>{{ t('common.value') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(entry, index) in envEntries" :key="`${entry.key}-${index}`">
+                    <td class="font-mono text-xs break-all">{{ entry.key }}</td>
+                    <td class="font-mono text-xs break-all">
+                      <span v-if="entry.value">{{ entry.value }}</span>
+                      <span v-else class="text-content-faint">—</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="text-sm text-content-faint">—</p>
+          </div>
+        </details>
+
+        <details class="mobile-detail-fold">
+          <summary>
+            <span>{{ t('container.detail.mounts') }}</span>
+            <span class="text-xs text-content-muted">{{ detail.mounts.length }}</span>
+          </summary>
+          <div class="mobile-detail-fold-body">
+            <div v-if="detail.mounts.length > 0" class="app-table-wrap">
+              <table class="app-table">
+                <thead>
+                  <tr>
+                    <th>{{ t('container.detail.mountType') }}</th>
+                    <th>{{ t('container.detail.mountSource') }}</th>
+                    <th>{{ t('container.detail.mountTarget') }}</th>
+                    <th class="text-right">{{ t('container.detail.mountMode') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(mount, index) in detail.mounts" :key="index">
+                    <td>{{ mount.type }}</td>
+                    <td class="font-mono text-xs">{{ mount.source || '—' }}</td>
+                    <td class="font-mono text-xs">{{ mount.destination }}</td>
+                    <td class="text-right text-xs">
+                      {{ mount.readWrite ? t('container.detail.readWrite') : t('container.detail.readOnly') }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="text-sm text-content-faint">—</p>
+          </div>
+        </details>
+
+        <details class="mobile-detail-fold">
+          <summary>
+            <span>{{ t('container.detail.networks') }}</span>
+            <span class="text-xs text-content-muted">{{ detail.networks.length }}</span>
+          </summary>
+          <div class="mobile-detail-fold-body">
+            <div v-if="detail.networks.length > 0" class="app-table-wrap">
+              <table class="app-table">
+                <thead>
+                  <tr>
+                    <th>{{ t('nav.networks') }}</th>
+                    <th>{{ t('container.detail.networkIp') }}</th>
+                    <th>{{ t('container.detail.networkGateway') }}</th>
+                    <th>{{ t('container.detail.networkMac') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="network in detail.networks" :key="network.name">
+                    <td>{{ network.name }}</td>
+                    <td class="font-mono text-xs">{{ orDash(network.ipAddress) }}</td>
+                    <td class="font-mono text-xs">{{ orDash(network.gateway) }}</td>
+                    <td class="font-mono text-xs">{{ orDash(network.macAddress) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="text-sm text-content-faint">—</p>
+          </div>
+        </details>
+
+        <details v-if="Object.keys(detail.config.labels).length > 0" class="mobile-detail-fold">
+          <summary>
+            <span>{{ t('container.detail.labels') }}</span>
+            <span class="text-xs text-content-muted">{{ Object.keys(detail.config.labels).length }}</span>
+          </summary>
+          <div class="mobile-detail-fold-body">
+            <div class="app-table-wrap">
+              <table class="app-table">
+                <thead>
+                  <tr>
+                    <th class="w-1/3">{{ t('common.key') }}</th>
+                    <th>{{ t('common.value') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(value, key) in detail.config.labels" :key="key">
+                    <td class="font-mono text-xs break-all">{{ key }}</td>
+                    <td class="font-mono text-xs break-all">{{ value }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+
+        <!--
+          ⚠️ **原始 JSON 展开后才拉**：折叠区里的组件照样会挂载，
+          不加这一层的话每次打开概览都要多一次 inspect 原文请求。
+        -->
+        <details class="mobile-detail-fold" @toggle="onRawToggle">
+          <summary>
+            <span>{{ t('container.detail.inspectJson') }}</span>
+          </summary>
+          <div class="mobile-detail-fold-body">
+            <ContainerRawInspect
+              v-if="rawOpen"
+              :key="JSON.stringify([hostId, detail.id])"
+              :host-id="hostId"
+              :container-id="detail.id"
+            />
+          </div>
+        </details>
+
+        <!--
+          **角色分配放到最后**：它是管理块，不是资源信息。
+          放在首屏会把「这是哪个容器、跑得怎么样」挤到屏幕外。
+        -->
+        <details v-if="auth.hasPermission('role.read')" class="mobile-detail-fold">
+          <summary>
+            <span>{{ t('containerRbac.title') }}</span>
+          </summary>
+          <div class="mobile-detail-fold-body">
+            <ContainerRoleAssignments :host="hostId" :container-id="containerId" />
+          </div>
+        </details>
+      </div>
     </template>
 
     <!--
@@ -985,6 +1494,7 @@ watch(
       不换的话用户看到的会是「重建完页面 404 了」。
     -->
     <ContainerOperationDialogs
+      ref="operationDialogs"
       :host-id="hostId"
       :target="operationTarget"
       @done="onOperationDone"
@@ -992,3 +1502,39 @@ watch(
     />
   </div>
 </template>
+
+<style scoped>
+/*
+ * 折叠区：`<details>` 的默认标记（▸）在窄屏上很小，
+ * 换成整行 44px 的可点区域——手机上折叠区是主要导航手段。
+ */
+.mobile-detail-fold {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+
+.mobile-detail-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  min-height: 44px;
+  padding: 0 .75rem;
+  cursor: pointer;
+  font-size: .875rem;
+  list-style: none;
+}
+
+.mobile-detail-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.mobile-detail-fold[open] > summary {
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.mobile-detail-fold-body {
+  padding: .75rem;
+}
+</style>

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { recreateContainer } from '@/api/container'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
 
 /**
  * 重建容器对话框（0.7.0）。
@@ -43,12 +44,41 @@ const submitting = ref(false)
  */
 const start = ref<boolean | null>(null)
 
+/**
+ * 手机上的全屏单栏面板：内容区自己滚，取消 / 重建固定在底部。
+ *
+ * ⚠️ `dirty` 只保护「是否随重建一起启动」这个选择：
+ * 勾了又没提交就离开，用户得重新想一遍要不要跟着启动。
+ */
+const { mobile, dirty, style, close, beforeClose } = useMobileFormDialog(visible, submitting)
+
 const canSubmit = computed(() => !submitting.value && !!props.containerId)
+
+/**
+ * 取消。
+ *
+ * ⚠️ 手机上走 `close()`（带草稿保护），桌面上保持原来的「直接关闭」。
+ */
+function cancel(): void {
+  if (mobile.value) {
+    close()
+    return
+  }
+
+  visible.value = false
+}
 
 watch(visible, (open) => {
   if (open) {
     start.value = null
   }
+})
+
+// ⚠️ 只有**用户动过开关**才算草稿：打开时复位成「未选择」不算。
+watch(start, () => {
+  if (!visible.value) return
+
+  dirty.value = start.value !== null
 })
 
 async function submit(): Promise<void> {
@@ -80,6 +110,12 @@ async function submit(): Promise<void> {
 <template>
   <el-dialog
     :model-value="visible"
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
+    :style="style"
+    :before-close="beforeClose"
+    :footer-class="mobile ? 'sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-line-subtle bg-surface-card' : ''"
+    :body-class="mobile ? 'pb-4' : ''"
     :title="t('container.recreate.title')"
     :width="560"
     @close="visible = false"
@@ -106,10 +142,16 @@ async function submit(): Promise<void> {
     </el-form>
 
     <template #footer>
-      <el-button @click="visible = false">
+      <el-button :class="mobile ? 'flex-1' : ''" @click="cancel">
         {{ t('common.cancel') }}
       </el-button>
-      <el-button type="primary" :loading="submitting" :disabled="!canSubmit" @click="submit">
+      <el-button
+        :class="mobile ? 'flex-1' : ''"
+        type="primary"
+        :loading="submitting"
+        :disabled="!canSubmit"
+        @click="submit"
+      >
         {{ t('container.recreate.submit') }}
       </el-button>
     </template>

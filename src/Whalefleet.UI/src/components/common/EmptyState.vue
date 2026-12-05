@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 /**
@@ -11,9 +12,18 @@ import { useI18n } from 'vue-i18n'
  *
  * `tone` 用于区分「空的正常原因」（neutral）与「出问题了」（error）：
  * 「没查到数据」和「请求失败」如果都画成灰色卡片，用户会以为是自己操作的问题。
+ *
+ * ## ⚠️ `title` 必须真的渲染成标题
+ *
+ * 之前 `title` **不是** prop：`:title="…"` 落到了根 `div` 的 HTML `title` 属性上，
+ * 于是文案只在鼠标悬停时以原生气泡出现，页面上**一个字都看不见**——
+ * 而「没有容器」这类信息恰恰是用户最需要看到的。
+ * 现在它是真正的 prop，并渲染成标题元素。
  */
-withDefaults(
+const props = withDefaults(
   defineProps<{
+    /** 标题（渲染为标题元素；不给则只显示说明） */
+    title?: string
     icon?: string
     description?: string
     /** 紧凑模式：用于卡片内的小空态 */
@@ -34,6 +44,21 @@ const TONE_TEXT: Record<string, string> = {
   warning: 'text-amber-500',
   error: 'text-status-down'
 }
+
+/** 标题的配色：中性态用强色，异常态跟着色调走。 */
+const TONE_TITLE: Record<string, string> = {
+  neutral: 'text-content-strong',
+  warning: 'text-amber-500',
+  error: 'text-status-down'
+}
+
+/**
+ * 要不要显示说明段落。
+ *
+ * ⚠️ 有标题时**不再**补一句「暂无数据」——两句话说同一件事，
+ * 只会让人以为多了一条信息。
+ */
+const showDescription = computed(() => !!props.description || !props.title)
 
 const { t } = useI18n()
 </script>
@@ -56,9 +81,22 @@ const { t } = useI18n()
       <span :class="icon ?? 'i-carbon-document'" />
     </span>
 
+    <h3
+      v-if="title"
+      class="mt-4 text-sm leading-relaxed font-semibold"
+      :class="TONE_TITLE[tone]"
+    >
+      {{ title }}
+    </h3>
+
     <p
-      class="mt-4 text-sm max-w-sm leading-relaxed"
-      :class="[TONE_TEXT[tone], { 'font-medium': !compact }]"
+      v-if="showDescription"
+      class="text-sm max-w-sm leading-relaxed"
+      :class="[
+        TONE_TEXT[tone],
+        title ? 'mt-1.5' : 'mt-4',
+        { 'font-medium': !compact && !title }
+      ]"
     >
       {{ description ?? t('common.empty') }}
     </p>

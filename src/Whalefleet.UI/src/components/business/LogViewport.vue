@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUpdated, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useVirtualRows } from '@/composables/useVirtualRows'
 import type { LogMutation } from '@/composables/useContainerLogStream'
@@ -242,8 +242,96 @@ watch(
   }
 )
 
+/**
+ * 阅读锚点：首个可见行的身份 + 它在视口里的位置。
+ *
+ * ## 为什么用 `seq` 而不是行号
+ * 行号会随「向上加载更早的日志」整体后移，也随筛选变化；
+ * `seq` 是日志行自带的序号，**同一批日志里恒定**，
+ * 所以旋转屏幕后按它找回来，位置不会错行。
+ */
+interface LogAnchor {
+  /** 该行的 seq。 */
+  seq: number
+  /** 该行顶部距视口顶部的偏移（px，可为负）。 */
+  offset: number
+}
+
+/**
+ * 捕获当前阅读位置（首个还露着的行）。
+ *
+ * @returns 锚点；视口还没渲染出内容时返回 `null`。
+ */
+function captureAnchor(): LogAnchor | null {
+  const element = viewport.value
+  if (!element) return null
+
+  const view = rows.view.value
+  const top = element.scrollTop
+
+  for (let index = view.startIndex; index < view.endIndex; index += 1) {
+    const line = matchingLines.value[index]
+    if (!line) break
+
+    const offset = rows.offsetOf(index) - top
+    const rowHeight = Math.max(1, rows.offsetOf(index + 1) - rows.offsetOf(index))
+    if (offset + rowHeight > 0) {
+      return { seq: line.seq, offset }
+    }
+  }
+
+  return null
+}
+
+/**
+ * 恢复到某个阅读位置。
+ *
+ * @param anchor 之前捕获的锚点。
+ */
+function restoreAnchor(anchor: LogAnchor | null): void {
+  const element = viewport.value
+  if (!element || !anchor) return
+
+  const index = matchingLines.value.findIndex((line) => line.seq === anchor.seq)
+  if (index < 0) return
+
+  const top = Math.max(0, rows.offsetOf(index) - anchor.offset)
+  element.scrollTop = top
+  rows.onScroll(top)
+  lastTop = top
+}
+
+defineExpose({ captureAnchor, restoreAnchor })
+
+/**
+ * 视口尺寸观察器。
+ *
+ * ⚠️ **旋转屏幕必须重算**：手机横竖屏切换时视口高度变了，
+ * 而高度是虚拟窗口的入参。只在 `onMounted` 读一次 `clientHeight` 的话，
+ * 旋转后仍按旧高度渲染 ⇒ **底部少渲染几行，滚到底也看不到**。
+ */
+let resizeObserver: ResizeObserver | undefined
+
 onMounted(() => {
-  viewportHeight.value = viewport.value?.clientHeight ?? 0
+  const element = viewport.value
+  viewportHeight.value = element?.clientHeight ?? 0
+
+  if (!element || typeof ResizeObserver === 'undefined') return
+
+  resizeObserver = new ResizeObserver(() => {
+    const height = element.clientHeight
+    if (height === viewportHeight.value) return
+
+    viewportHeight.value = height
+    // 跟随模式下高度变了要重新贴底，否则底部会空出一段。
+    if (props.follow) void nextTick(() => scrollToBottom())
+  })
+  resizeObserver.observe(element)
+})
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  resizeObserver = undefined
 })
 
 onUpdated(() => {

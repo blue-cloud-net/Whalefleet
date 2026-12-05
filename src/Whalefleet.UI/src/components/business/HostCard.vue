@@ -8,15 +8,61 @@ import { listAdminHosts } from '@/api/host'
 import { useMobileLayout } from '@/composables/useMobileLayout'
 import { useAuthStore } from '@/stores/auth'
 import { useHostStore } from '@/stores/host'
-import type { AdminHostSummary, HostOverview, HostCounts } from '@/types/api'
+import { groupLabel } from '@/utils/group-display'
 import { hostTone, HOST_TONE_CHIP, HOST_TONE_LABEL_KEY, HOST_TONE_RAIL } from '@/utils/host-status'
+import type { AdminHostSummary, HostOverview, HostCounts } from '@/types/api'
 import StatusDot from '@/components/common/StatusDot.vue'
 import IconActionButton from '@/components/common/IconActionButton.vue'
+import MobileResourceMenu, { type MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
 import HostFormDialog from '@/components/business/HostFormDialog.vue'
+
+/**
+ * 主机卡片：总览页（桌面）与总览页 / 主机管理页（移动端）共用。
+ *
+ * ## 两种形态
+ * - **桌面**：一条长行（名称 / 类型 / 端点 / 版本 / 标签 / 四个资源磁贴 / 状态药丸 / 行内动作）。
+ * - **移动端（0.20.0 A6-1）**：一张摘要卡，只给五件事——
+ *   **名称 / 连接状态 / 连接方式 / 分组 / 观测时间**。
+ *   窄屏上塞不下磁贴与端点全文，硬塞的结果是每样都看不清。
+ *
+ * 移动端形态是设计稿 `docs/design/v0.20.0/04-hosts.html` 的「主机卡片」。
+ */
+
+/**
+ * 期望的离线快照结构（**后端尚未交付**，见本次交付报告的「跨代理请求」）。
+ *
+ * 0.19.0 规划过的「主机离线快照」（最后已知资源列表 + 观测时间）在本仓库里
+ * **没有任何结构**——后端没有字段、前端没有类型。因此这里只能**按约定读**：
+ * 字段不存在时一律走「无快照」分支（显示「状态未知」、不写 0、不留空白），
+ * **绝不在 mock 里编一个时间戳当快照**。
+ */
+interface HostOfflineSnapshot {
+  /** 最后已知状态的观测时刻（ISO 8601） */
+  observedAt?: string | null
+  /** 最后已知状态的资源计数 */
+  counts?: {
+    containers?: number | null
+    containersRunning?: number | null
+  } | null
+}
 
 const props = defineProps<{
   host: HostOverview
+  /** 行菜单动作（移动端「主机管理」页用）；不给就只留一个箭头 */
+  actions?: MobileResourceAction[]
+  /** 观测时刻的覆盖值（ISO 8601）：主机管理页用自己的探测时刻 */
+  observedAt?: string | null
+  /** 分组名的覆盖值：主机管理页有自己那份分组列表，不必绕回 store */
+  groupName?: string
+  /** 点卡片主体是否进入该主机的资源入口；主机管理页关掉，改由外部处理 */
+  enterOnActivate?: boolean
+  /** 是否处于批量选择态 */
+  selecting?: boolean
+  /** 批量选择态下是否已选中 */
+  selected?: boolean
 }>()
+
+const emit = defineEmits<{ activate: [] }>()
 
 const router = useRouter()
 const isMobile = useMobileLayout()
@@ -89,6 +135,102 @@ const typeIcon = computed(() =>
   props.host.type === 'socket' ? 'i-carbon-terminal' : 'i-carbon-cloud-satellite'
 )
 
+/**
+ * 连接方式（移动端摘要的「连接」行）。
+ *
+ * - socket → 「本地 Docker socket」；
+ * - tcp → 「TCP + 端点原文」（端点就是连接方式的一部分，单独列出来没有意义）；
+ * - agent → 「Agent 接入」。
+ *
+ * ⚠️ **端点原文可能很长**（TLS 场景下的 `tcp://…:2376` 加凭据提示），
+ * 因此由卡片用 `break-all` 折行，而不是截断成看不出端点的样子。
+ */
+const connectionLabel = computed(() => {
+  const host = props.host
+
+  if (host.type === 'agent') return t('mobile.hosts.connectionType.agent')
+  if (host.type === 'socket') return t('mobile.hosts.connectionType.socket')
+
+  const endpoint = host.endpoint?.trim()
+
+  return endpoint ? `${t('mobile.hosts.connectionType.tcp')} ${endpoint}` : t('mobile.hosts.connectionType.tcp')
+})
+
+/**
+ * 所属分组（移动端摘要的「分组」行）。
+ *
+ * 分组名取自 store 的 `groups`（与列表同源）；分组不存在（被删了）时按「未分组」处理——
+ * 与 `stores/host.ts` 的 `groupedHosts` 口径一致（找不到归属的主机归「未分组」）。
+ */
+const groupName = computed(() => {
+  if (props.groupName) return props.groupName
+
+  const group = hostStore.groups.find((item) => item.id === props.host.groupId)
+
+  return group ? groupLabel(group, t) : t('host.group.ungrouped')
+})
+
+/**
+ * 观测时刻（移动端摘要的「观测」行）。
+ *
+ * ## 取值顺序（**只认真实存在的时间戳**）
+ * 1. `observedAt`（外部传入）：主机管理页用它自己的探测时刻；
+ * 2. `lastObservedAt`：后端为每台主机下发的「最近一次观测时刻」（**字段尚未交付**，见跨代理请求）；
+ * 3. `snapshot.observedAt`：离线快照里的观测时刻（同样尚未交付）；
+ * 4. `agentLastSeenAt`：Agent 主机最后一次被 Agent 服务端看到的时间（现有契约里已有）；
+ * 5. 主机列表的同步时间：**在线**主机的连通性探测就是那次列表请求做的，
+ *    请求完成的时刻就是这次观测的时刻——它是真实的，不是编出来的。
+ *
+ * ## 拿不到时
+ * 离线且没有任何快照 → 「状态未知」。
+ * **不写 0、不留空白**：0 会被读成「这台机器确实没有容器」，而真相是「不知道」。
+ */
+const effectiveObservedAt = computed<string | null>(() => {
+  if (props.observedAt) return props.observedAt
+
+  const host = props.host as HostOverview & {
+    lastObservedAt?: string | null
+    snapshot?: HostOfflineSnapshot | null
+  }
+
+  if (host.lastObservedAt) return host.lastObservedAt
+  if (host.snapshot?.observedAt) return host.snapshot.observedAt
+  if (props.host.agentLastSeenAt) return props.host.agentLastSeenAt
+
+  return props.host.status === 'online' ? hostStore.lastSyncedAt : null
+})
+
+/**
+ * 「观测」行的文案。
+ *
+ * 在线主机只给时刻（设计稿是「14:36」）；离线主机给「最后观测 14:32」——
+ * 离线时那次观测指的是**最后一次拿到好数据**的时刻，与「刚探测到它连不上」不是一回事。
+ */
+const observedLabel = computed(() => {
+  const at = effectiveObservedAt.value
+  if (!at) return t('mobile.common.state.unknown')
+
+  const clock = clockOf(at)
+
+  return props.host.status === 'offline' ? t('mobile.hosts.lastObserved', { time: clock }) : clock
+})
+
+/**
+ * 观测时刻只显示到分钟（设计稿是「14:36」）。
+ *
+ * ⚠️ 仓库里 `utils/datetime.ts` 只有到秒的 `formatTime()`，而这里要的是到分钟；
+ * 本函数**刻意就地实现**而不去改那个工具文件——并行改动不该由本线顺手带过。
+ */
+function clockOf(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+
+  return `${hours}:${minutes}`
+}
+
 /** 进入该主机的概览页，切换为主机作用域（整行点击时触发） */
 function enter() {
   router.push({ name: isMobile.value ? 'host-resources' : 'host-dashboard', params: { hostId: props.host.id } })
@@ -97,6 +239,19 @@ function enter() {
 /** 跳转状态图页；总览卡片的「详情 / 状态图」按钮与该页面复用同一组件 */
 function openStatus() {
   router.push({ name: 'host-status', params: { hostId: props.host.id } })
+}
+
+/**
+ * 卡片主体被点中。
+ *
+ * 移动端卡片既可能是「进入该主机的资源入口」（总览页），也可能是「选中它」
+ * （主机管理页的批量选择）——后者由外部通过 `activate` 事件接管，
+ * 因此这里只负责**通知外部**，再按 `enterOnActivate` 决定要不要自己导航。
+ */
+function onActivate() {
+  emit('activate')
+
+  if (props.enterOnActivate !== false) enter()
 }
 
 /**
@@ -171,10 +326,72 @@ function onKeydown(e: KeyboardEvent) {
 
 <template>
   <!--
+    移动端主机卡（0.20.0 A6-1，设计稿 04-hosts）：
+    名称 + 状态药丸一行，下面是「连接 / 分组 / 观测」三行摘要。
+
+    ⚠️ 整张卡片是一个 **button**（触控目标 ≥ 44×44 CSS px），行菜单与它是**兄弟**
+    而不是子节点——按钮里再套按钮是非法的 HTML，点起来也会互相冒泡。
+  -->
+  <article
+    v-if="isMobile"
+    class="app-card mobile-host-card"
+    :class="{ 'mobile-host-card--selected': selected }"
+  >
+    <button
+      type="button"
+      class="mobile-host-card__body"
+      :aria-label="enterOnActivate === false ? undefined : t('host.actions.enterLabel', { name: host.name })"
+      :aria-pressed="selecting ? selected : undefined"
+      @click="onActivate"
+    >
+      <!-- 批量选择态：勾选框在卡片主体左侧，与主体一起切换选区 -->
+      <span v-if="selecting" class="mobile-host-card__check" aria-hidden="true">
+        <span v-if="selected" class="i-carbon-checkmark" />
+      </span>
+
+      <span class="min-w-0 flex-1">
+        <span class="flex items-start justify-between gap-2">
+          <span class="min-w-0 flex-1 break-all text-sm font-semibold text-content-strong">
+            {{ host.name }}
+          </span>
+          <span class="app-chip shrink-0" :class="HOST_TONE_CHIP[tone]">{{ statusLabel }}</span>
+        </span>
+
+        <span class="mt-2 grid gap-1 text-xs">
+          <span class="flex gap-2">
+            <span class="w-16 shrink-0 text-content-faint">{{ t('mobile.hosts.connection') }}</span>
+            <span class="min-w-0 flex-1 break-all text-content-muted">{{ connectionLabel }}</span>
+          </span>
+          <span class="flex gap-2">
+            <span class="w-16 shrink-0 text-content-faint">{{ t('mobile.hosts.group') }}</span>
+            <span class="min-w-0 flex-1 break-all text-content-muted">{{ groupName }}</span>
+          </span>
+          <span class="flex gap-2">
+            <span class="w-16 shrink-0 text-content-faint">{{ t('mobile.hosts.observed') }}</span>
+            <span class="min-w-0 flex-1 break-words text-content-muted">{{ observedLabel }}</span>
+          </span>
+        </span>
+      </span>
+    </button>
+
+    <!--
+      行菜单：主机管理页给的是「编辑 / 标签 / 启停 / 删除」这类**作用于当前卡片**的动作；
+      总览页不给动作，只留一个箭头（点卡片主体就是进入该主机的资源入口）。
+    -->
+    <MobileResourceMenu
+      v-if="!selecting && actions && actions.length > 0"
+      :label="`${host.name} · ${t('common.actions')}`"
+      :actions="actions"
+    />
+    <span v-else-if="!selecting" class="i-carbon-chevron-right shrink-0 text-content-faint" aria-hidden="true" />
+  </article>
+
+  <!--
     长条形主机条目：整行可点进入主机。
     行内按钮用 @click.stop 阻止冒泡，避免触发整行导航。
   -->
   <div
+    v-else
     role="button"
     tabindex="0"
     :aria-label="t('host.actions.enterLabel', { name: host.name })"
@@ -326,4 +543,55 @@ function onKeydown(e: KeyboardEvent) {
 
 <style scoped>
 /* hover 时的操作按钮显形依赖父级 group，此处仅补 group 声明 */
+
+/**
+ * 移动端主机卡。
+ *
+ * ⚠️ **触控目标 ≥ 44×44 CSS px**：卡片主体是按钮，`min-height: 44px` 钉死；
+ * 行菜单按钮由 `MobileResourceMenu` 自己保证 44×44。
+ *
+ * ⚠️ **零横向溢出**：主体 `min-width: 0` + 摘要行 `break-all`，
+ * 主机名再长也只在自己的行里折断，不会把整页撑出横向滚动。
+ */
+.mobile-host-card {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  gap: .25rem;
+  padding: .375rem;
+}
+
+.mobile-host-card--selected {
+  border-color: rgb(var(--brand-500));
+}
+
+.mobile-host-card__body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  align-items: flex-start;
+  gap: .625rem;
+  padding: .5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  text-align: start;
+}
+
+.mobile-host-card__body:focus-visible {
+  outline: 2px solid rgb(var(--brand-500));
+}
+
+.mobile-host-card__check {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  margin-top: .125rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
 </style>

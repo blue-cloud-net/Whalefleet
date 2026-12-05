@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+import { ElMessage, type FormInstance } from 'element-plus'
 import { inspectContainer, updateContainer } from '@/api/container'
 import {
   parseMemoryLimit,
@@ -10,6 +10,8 @@ import {
   type RestartPolicy
 } from '@/utils/advanced-input'
 import type { ContainerDetail } from '@/types/api'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
+import { scrollFirstErrorIntoView } from '@/components/business/mobile-form-scroll'
 
 /**
  * 容器热更新对话框（0.3.0）。
@@ -77,6 +79,30 @@ const cpusError = ref<string | null>(null)
 
 const detail = ref<ContainerDetail | null>(null)
 
+/** 表单根元素（用于把出错的那一项滚进可视区）。 */
+const formRoot = ref<FormInstance | null>(null)
+
+/**
+ * 手机上的全屏单栏面板：内容区自己滚，取消 / 保存固定在底部。
+ *
+ * ⚠️ `dirty` 保护**没保存的改动**：手机上「误触返回」比桌面常见得多，
+ * 而热更新的三个字段都要重新 inspect 一遍才能填回来。
+ */
+const { mobile, dirty, style, close, beforeClose } = useMobileFormDialog(visible, submitting)
+
+/**
+ * 载入完成时的字段快照（判断用户有没有改过）。
+ *
+ * ⚠️ 必须与「当前值」逐字可比：热更新是「请求里出现的字段才覆盖」，
+ * 而这里要判断的是「用户动过没有」，两者不是一回事。
+ */
+const baseline = ref('')
+
+/** 取当前三个字段的一份可比快照。 */
+function fieldSignature(): string {
+  return JSON.stringify([restartPolicy.value, memoryInput.value, cpusInput.value])
+}
+
 /**
  * 字节 → MiB（输入框的初值）。
  *
@@ -110,6 +136,27 @@ watch(visible, (open) => {
   void load()
 })
 
+// ⚠️ 只有**用户改过**才算草稿：打开时的预填与复位都不算。
+watch([restartPolicy, memoryInput, cpusInput], () => {
+  if (!visible.value) return
+
+  dirty.value = fieldSignature() !== baseline.value
+})
+
+/**
+ * 取消。
+ *
+ * ⚠️ 手机上走 `close()`（带草稿保护），桌面上保持原来的「直接关闭」。
+ */
+function cancel(): void {
+  if (mobile.value) {
+    close()
+    return
+  }
+
+  visible.value = false
+}
+
 async function load(): Promise<void> {
   if (!props.containerId) return
 
@@ -128,7 +175,10 @@ async function load(): Promise<void> {
     // ⚠️ 只预填「当前确实有限制」的两项：未限制（null）留空，
     // 因为空 = 不改，而把 null 显示成 0 会让人以为「0 就是不限」并顺手改它。
     memoryInput.value = currentMemoryMiB.value === null ? '' : String(currentMemoryMiB.value)
-    cpusInput.value = currentNanoCpus.value === null ? '' : String(currentNanoCpus.value / 1e9)  } catch {
+    cpusInput.value = currentNanoCpus.value === null ? '' : String(currentNanoCpus.value / 1e9)
+    // 预填完成后再取基线：否则预填本身会被算成「用户改过」。
+    baseline.value = fieldSignature()
+  } catch {
     // 拉不到详情就别让用户对着空表单瞎填：关掉对话框比给一个假初值好
     visible.value = false
   } finally {
@@ -143,7 +193,11 @@ async function submit(): Promise<void> {
   memoryError.value = memory === 'error' ? 'container.update.memoryInvalid' : null
   cpusError.value = cpus === 'error' ? 'container.update.cpusInvalid' : null
 
-  if (memory === 'error' || cpus === 'error') return
+  if (memory === 'error' || cpus === 'error') {
+    // ⚠️ 把出错的那一项滚进可视区（手机上错误提示在输入框下方，可能落在视口外）。
+    scrollFirstErrorIntoView(formRoot.value?.$el)
+    return
+  }
 
   submitting.value = true
 
@@ -192,12 +246,18 @@ async function submit(): Promise<void> {
 <template>
   <el-dialog
     :model-value="visible"
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
+    :style="style"
+    :before-close="beforeClose"
+    :footer-class="mobile ? 'sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-line-subtle bg-surface-card' : ''"
+    :body-class="mobile ? 'pb-4' : ''"
     :title="t('container.update.title')"
     :width="480"
     @close="visible = false"
   >
     <div v-loading="loading">
-      <el-form label-position="top" @submit.prevent="submit">
+      <el-form ref="formRoot" label-position="top" @submit.prevent="submit">
         <el-form-item :label="t('container.update.restartPolicy')">
           <el-select v-model="restartPolicy" class="w-full">
             <el-option
@@ -227,10 +287,16 @@ async function submit(): Promise<void> {
     </div>
 
     <template #footer>
-      <el-button @click="visible = false">
+      <el-button :class="mobile ? 'flex-1' : ''" @click="cancel">
         {{ t('common.cancel') }}
       </el-button>
-      <el-button type="primary" :loading="submitting" :disabled="!canSubmit" @click="submit">
+      <el-button
+        :class="mobile ? 'flex-1' : ''"
+        type="primary"
+        :loading="submitting"
+        :disabled="!canSubmit"
+        @click="submit"
+      >
         {{ t('common.save') }}
       </el-button>
     </template>

@@ -25,6 +25,7 @@
  * | `--wait-for <选择器>` | 轮询直到该元素出现（超时 15s） |
  * | `--eval <表达式>` | 截图**前**在页面里执行的表达式 |
  * | `--probe <表达式>` | 截图**后**求值并并入 metrics 输出 |
+| `--rotate <WxH>[,<WxH>…]` | 按顺序切换视口（模拟旋转），最后一档决定截图与度量 |
  *
  * 例：
  *
@@ -121,6 +122,12 @@ const waitForSelector = flagValue('wait-for')
 const evalBefore = flagValue('eval')
 const probeExpr = flagValue('probe')
 const logRequests = flagValue('log-requests')
+/**
+ * 旋转序列：`--rotate 1280x900,390x844` = 先转到 1280，再转回 390。
+ *
+ * ⚠️ 空串表示不旋转；每一段都必须是 `宽x高`。
+ */
+const rotateRaw = flagValue('rotate')
 const resetStorage = flags.has('reset-storage')
 const port = process.env.CDP_PORT ?? '9333'
 
@@ -339,6 +346,39 @@ if (fullPage) {
   const { cssContentSize } = await send('Page.getLayoutMetrics')
   await applyDeviceMetrics(Math.ceil(cssContentSize.height))
   await sleep(600)
+}
+
+/**
+ * 旋转序列。
+ *
+ * ⚠️ 必须走 CDP 的 `Emulation.setDeviceMetricsOverride`：
+ * 改 `window.innerWidth` **不会**触发 `matchMedia` 的 change 事件，
+ * `useMobileLayout()` 也就不会更新 ⇒ 测不到「手机 → 桌面 → 手机」这一圈。
+ *
+ * ⚠️ 每转一档都要等一会儿：媒体查询的 change 事件 → Vue 的 watch → 重渲染
+ * 是异步的，转完立刻截图会拍到**还没换完**的中间态。
+ */
+if (rotateRaw) {
+  const steps = rotateRaw
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const m = /^(\d+)x(\d+)$/.exec(part)
+      if (!m) throw new Error(`--rotate 的格式必须是 宽x高，收到：${part}`)
+      return { width: Number(m[1]), height: Number(m[2]) }
+    })
+
+  for (const step of steps) {
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: step.width,
+      height: step.height,
+      deviceScaleFactor: 2,
+      mobile: !desktop
+    })
+    await sleep(900)
+    console.log(`rotated -> ${step.width}x${step.height}`)
+  }
 }
 
 const { data } = await send('Page.captureScreenshot', { format: 'png' })

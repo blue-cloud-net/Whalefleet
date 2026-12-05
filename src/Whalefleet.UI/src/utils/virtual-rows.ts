@@ -81,6 +81,19 @@ export interface VirtualScroller {
    * @returns 渲染窗口。
    */
   window(scrollTop: number, viewportHeight: number, overscan: number): VirtualWindow
+  /**
+   * 某一行**顶部**距内容顶部的偏移（px）。
+   *
+   * ## 为什么需要它
+   * `window()` 只给出窗口起点那一行的偏移（`offsetY`），
+   * 而「按行恢复阅读位置」需要的是**任意一行**的偏移——
+   * 旋转屏幕后行高变了，要按同一个序号把那一行放回原来的位置，
+   * 就得先知道它在内容里离顶部多远。
+   *
+   * @param index 行索引。
+   * @returns 偏移（px）；`index <= 0` 返回 0，越界返回内容总高。
+   */
+  offsetOf(index: number): number
 }
 
 /**
@@ -211,6 +224,18 @@ export function createVirtualScroller(options: {
       }
 
       return true
+    },
+
+    offsetOf(index: number): number {
+      if (index <= 0) return 0
+      // 越界夹到末行：偏移不能超过内容总高，
+      // 否则「按行恢复位置」会把滚动条拉到一条不存在的行上。
+      const target = Math.min(index, count)
+      // ⚠️ 固定行高模式下 `prefix` 只有一个元素（`[0]`），
+      // 前缀和在那个模式下**不维护** ⇒ 必须走算术，不能读 `prefix`。
+      if (fixed) return target * rowHeight
+      if (target >= count) return prefix[count] ?? 0
+      return prefix[target] ?? 0
     },
 
     window(scrollTop: number, viewportHeight: number, overscan: number): VirtualWindow {

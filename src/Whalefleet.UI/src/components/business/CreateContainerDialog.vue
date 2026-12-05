@@ -126,6 +126,8 @@ function createOnly(): void {
     :class="{ 'mobile-form-dialog': mobile }"
     :style="style"
     :before-close="beforeClose"
+    :footer-class="mobile ? 'sticky bottom-0 z-10 border-t border-line-subtle bg-surface-card' : ''"
+    :body-class="mobile ? 'pb-4' : ''"
     v-model="visible"
     :title="t('container.create.title')"
     width="min(720px, 94vw)"
@@ -151,22 +153,33 @@ function createOnly(): void {
       v-else
       ref="formRef"
       :host-id="hostId"
-      @input="dirty = true"
-      @change="dirty = true"
+      @input="dirty = $event"
+      @change="dirty = $event"
       @submit="submit"
       @validity-change="formValid = $event"
     />
 
     <template #footer>
-      <div v-if="createdContainerId" class="flex justify-end gap-2">
-        <el-button @click="createOnly">{{ t('common.close') }}</el-button>
-        <el-button type="primary" :loading="submitting" @click="createAndStart">
+      <!--
+        ⚠️ 手机上按钮**等宽铺满**（触控目标够宽），桌面上保持原来的右对齐小按钮。
+        同一个 `div` 用两套类名，而不是写两份 DOM：两套类名互斥，
+        不会出现「手机与桌面同时生效」的中间态。
+      -->
+      <div v-if="createdContainerId" :class="mobile ? 'flex gap-2' : 'flex justify-end gap-2'">
+        <el-button :class="mobile ? 'flex-1' : ''" @click="createOnly">{{ t('common.close') }}</el-button>
+        <el-button
+          :class="mobile ? 'flex-1' : ''"
+          type="primary"
+          :loading="submitting"
+          @click="createAndStart"
+        >
           {{ t('container.create.startNow') }}
         </el-button>
       </div>
-      <div v-else class="flex justify-end gap-2">
-        <el-button @click="close">{{ t('common.cancel') }}</el-button>
+      <div v-else :class="mobile ? 'flex gap-2' : 'flex justify-end gap-2'">
+        <el-button :class="mobile ? 'flex-1' : ''" @click="close">{{ t('common.cancel') }}</el-button>
         <el-button
+          :class="mobile ? 'flex-1' : ''"
           type="primary"
           :loading="submitting"
           :disabled="!formValid"

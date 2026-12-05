@@ -315,16 +315,16 @@ export const MOCK_HOST_COUNTS_BULK: Record<string, HostCounts> = {
  */
 export const MOCK_HOSTS_WITH_COUNTS: HostOverview[] = [
   {
-    ...MOCK_HOSTS_DEFAULT[0],
-    counts: MOCK_HOST_COUNTS.local
+    ...MOCK_HOSTS_DEFAULT[0]!,
+    counts: MOCK_HOST_COUNTS.local!
   },
   {
-    ...MOCK_HOSTS_DEFAULT[1],
-    counts: MOCK_HOST_COUNTS['prod-01']
+    ...MOCK_HOSTS_DEFAULT[1]!,
+    counts: MOCK_HOST_COUNTS['prod-01']!
   },
   {
     // 离线主机的 counts 刻意缺失：离线时后端拿不到实时数据
-    ...MOCK_HOSTS_DEFAULT[2]
+    ...MOCK_HOSTS_DEFAULT[2]!
   }
 ]
 
@@ -421,3 +421,31 @@ export const MOCK_HOSTS_WITH_DISABLED: HostOverview[] = [
 
 /** `error` 场景下仍可返回的主机（配合 9999 让页面进入错误态）。 */
 export const MOCK_HOSTS_FOR_ERROR: HostOverview[] = MOCK_HOSTS_DEFAULT
+
+/**
+ * `offline-snapshot` 场景：带**最后观测时间**的离线主机。
+ *
+ * ⚠️ **只有 Agent 模式的主机才有观测时间**：后端 `HostOverviewSummary` /
+ * `HostSummary` 上的时间字段只有 `AgentLastSeenAt`（Agent 模式专属），
+ * socket / tcp 主机**没有**「最后一次连上是什么时候」这个字段。
+ * 因此这份夹具刻意做成一台 Agent 主机——给 tcp 主机硬造一个时间戳会与后端契约不符。
+ *
+ * 前端类型 `HostOverview` 继承 `AgentHostFields`，因此 `agentLastSeenAt` 是**读得到的**；
+ * 但 socket / tcp 主机的「离线快照时间」仍然缺字段（待后端交付后才能显示）。
+ */
+export const MOCK_HOSTS_WITH_OFFLINE_SNAPSHOT: HostOverview[] = [
+  ...MOCK_HOSTS_DEFAULT,
+  {
+    id: 'edge-01',
+    name: 'edge-01',
+    type: 'agent',
+    endpoint: 'https://edge-01.agent.example.com:8443',
+    enabled: true,
+    status: 'offline',
+    groupId: '00000000-0000-0000-0000-0000000000a2',
+    agentMode: 'edge',
+    agentState: 'offline',
+    agentVersion: '0.17.3',
+    agentLastSeenAt: '2026-12-05T18:24:11Z'
+  }
+]

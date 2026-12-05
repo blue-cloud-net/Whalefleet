@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useMobileLayout } from '@/composables/useMobileLayout'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import EmptyState from '@/components/common/EmptyState.vue'
 import IconActionButton from '@/components/common/IconActionButton.vue'
+import MobileStateBlock from '@/components/common/MobileStateBlock.vue'
 import { downloadContainerFile, downloadVolumeFile, listContainerFiles, listVolumeFiles, writeContainerFile, writeVolumeFile } from '@/api/transfer'
 import { formatDateTime } from '@/utils/datetime'
 import { saveBlob } from '@/utils/download'
 import type { FileEntry, FileListResult, FileEntryKind } from '@/types/api'
 
 /**
- * 文件浏览器（容器与卷共用）。
+ * 文件浏览器（容器与卷共用；0.20.0 补手机形态）。
  *
  * ## 为什么容器与卷共用同一个组件
  * 两侧的**交互**完全一致（面包屑、下载、上传、空目录提示），差别只在
@@ -26,6 +27,12 @@ import type { FileEntry, FileListResult, FileEntryKind } from '@/types/api'
  * Docker 没有「列目录」接口，列举靠读目标路径的 tar 条目。条目极多时读完整份
  * 代价不可控，因此后端有上限——`truncated` 必须提示，否则用户会以为
  * 「目录里就这么多东西」。
+ *
+ * ## 手机形态的三条硬要求
+ * 1. **零页面级横向溢出**：路径只做**局部横向滚动**，长文件名省略；
+ * 2. **反馈态走 `MobileStateBlock`**：加载只出骨架，失败给出重试出口，
+ *    请求没成功时不显示「共 0 个」（那是假的）；
+ * 3. **触控目标 ≥ 44px**：上一级目录与上传按钮都是 44 见方。
  */
 
 const props = defineProps<{
@@ -53,9 +60,26 @@ const pathInput = ref('')
 /** 正在下载的条目路径：只让那一行转圈 */
 const downloading = ref<string | null>(null)
 
+/**
+ * 路径是否超出可视宽度。
+ *
+ * ⚠️ **没得滑还渐隐是误导**：渐隐的作用是提示「右边还有」，
+ * 路径放得下的时候给一圈渐隐只会被读成「文字被切掉了」。
+ */
+const pathOverflow = ref(false)
+const pathRef = ref<HTMLElement | null>(null)
+
+/** 更新路径条的渐隐提示。 */
+function updatePathOverflow(): void {
+  const element = pathRef.value
+  pathOverflow.value = !!element && element.scrollWidth - element.clientWidth > 1
+}
+
 const uploading = ref(false)
 const uploadError = ref<string | null>(null)
 const uploadPercent = ref<number | null>(null)
+/** 正在上传的文件名：进度卡片要给名字，不能只有一串百分比。 */
+const uploadName = ref<string | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 /** 当前目录路径（后端规范化后的值）。 */
@@ -82,6 +106,13 @@ const parentPath = computed(() => listing.value?.parentPath ?? null)
 /** 目录在前、文件在后；同级按名称排序（与后端口径一致，前端只做兜底排序）。 */
 const entries = computed(() => listing.value?.entries ?? [])
 
+/** 失败态的「重试」出口。 */
+const retryAction = computed(() => ({
+  label: t('common.retry'),
+  icon: 'i-carbon-renew',
+  run: () => { void load() }
+}))
+
 watch(
   () => [props.hostId, props.kind, props.target],
   () => {
@@ -91,14 +122,30 @@ watch(
     uploading.value = false
     uploadError.value = null
     uploadPercent.value = null
+    uploadName.value = null
     downloading.value = null
     uploadPath = undefined
     void load()
   }
 )
 
-onMounted(() => void load())
-onUnmounted(() => { targetVersion++; listingVersion++ })
+let pathObserver: ResizeObserver | null = null
+
+onMounted(() => {
+  void load()
+  pathObserver = new ResizeObserver(updatePathOverflow)
+  if (pathRef.value) pathObserver.observe(pathRef.value)
+})
+
+onUnmounted(() => {
+  targetVersion++
+  listingVersion++
+  pathObserver?.disconnect()
+  pathObserver = null
+})
+
+// 目录切换后路径长度会变，渐隐提示要跟着重算。
+watch(listing, () => { void nextTick(updatePathOverflow) })
 
 /** 载入当前目录。 */
 async function load(): Promise<void> {
@@ -201,6 +248,7 @@ async function onFileSelected(event: Event): Promise<void> {
   uploading.value = true
   uploadError.value = null
   uploadPercent.value = 0
+  uploadName.value = file.name
 
   function onProgress(percent: number | null): void {
     if (version === targetVersion) uploadPercent.value = percent
@@ -224,6 +272,7 @@ async function onFileSelected(event: Event): Promise<void> {
     if (version === targetVersion) {
       uploading.value = false
       uploadPercent.value = null
+      uploadName.value = null
     }
   }
 }
@@ -272,32 +321,52 @@ function formatBytes(bytes: number): string {
 <template>
   <div class="flex flex-col gap-3">
     <!-- 工具条：面包屑在左（路径永远是最重要的上下文），操作在右。 -->
-    <div v-if="mobile" class="grid gap-2">
-      <div class="flex min-w-0 items-center gap-2">
+    <div v-if="mobile" class="flex flex-col gap-2">
+      <!--
+        手机：路径条。
+        ⚠️ 路径只做**局部横向滚动**——一条深路径若撑开整页，
+        用户会以为整个界面坏了（零页面级横向溢出是硬验收项）。
+        右侧的渐隐提示「还能往右滑」。
+      -->
+      <div class="file-pathbar">
         <button
           type="button"
-          class="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-line-subtle"
+          class="file-up"
           :aria-label="t('fileBrowser.up')"
           :disabled="!parentPath"
           @click="parentPath && enter(parentPath)"
         >
           <span class="i-carbon-arrow-up" aria-hidden="true" />
         </button>
-        <div class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-sm" tabindex="0">
+
+        <div
+          ref="pathRef"
+          class="file-path"
+          :class="{ 'file-path--overflow': pathOverflow }"
+          tabindex="0"
+          @scroll="updatePathOverflow"
+        >
           {{ currentPath }}
         </div>
-        <el-button class="!h-11" :disabled="allowWrite === false" :loading="uploading" @click="pickFile">
+
+        <el-button
+          class="!h-11 shrink-0"
+          :disabled="allowWrite === false"
+          :loading="uploading"
+          @click="pickFile"
+        >
           {{ t('fileBrowser.upload') }}
         </el-button>
       </div>
-      <p v-if="allowWrite === false" class="text-xs text-content-muted">{{ t('fileBrowser.writeDisabled') }}</p>
-      <p v-if="uploading" role="status" class="text-sm">
-        {{ uploadPercent == null ? t('fileBrowser.uploadDialog.hint') :
-          t('fileBrowser.uploadDialog.progress', { progress: uploadPercent }) }}
-      </p>
-      <el-button class="!min-h-11 self-start justify-self-start" :loading="loading" @click="load">
-        {{ t('fileBrowser.refresh') }}
-      </el-button>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <el-button class="!min-h-11" :loading="loading" @click="load">
+          {{ t('fileBrowser.refresh') }}
+        </el-button>
+        <span v-if="allowWrite === false" class="text-xs text-content-muted">
+          {{ t('fileBrowser.writeDisabled') }}
+        </span>
+      </div>
     </div>
     <div v-else class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex min-w-0 flex-wrap items-center gap-1 text-sm">
@@ -365,16 +434,20 @@ function formatBytes(bytes: number): string {
       </div>
     </div>
 
-    <!--
-      隐藏的文件选择框：放在分支之外，桌面与手机两端共用同一个。
-      （0.19 之前它只挂在桌面分支里，手机端点「上传」没有任何反应。）
-    -->
     <input ref="fileInput" type="file" class="hidden" @change="onFileSelected" />
 
-    <!-- 上传失败单独提示：它不阻断目录浏览，与「目录加载失败」不是一回事。 -->
-    <div v-if="uploadError" role="alert" class="rounded border border-danger/40 bg-danger/5 p-3 text-sm">
+    <!-- 上传失败：手机给一条可重试的横幅，桌面给红框。 -->
+    <div v-if="uploadError && !mobile" class="rounded border border-danger/40 bg-danger/5 p-3 text-sm">
       {{ uploadError }}
       <el-button class="!min-h-11" @click="pickFile">{{ t('common.retry') }}</el-button>
+    </div>
+
+    <div v-if="uploadError && mobile" class="file-transfer-error" role="alert">
+      <span class="i-carbon-warning-alt shrink-0" aria-hidden="true" />
+      <p class="min-w-0 flex-1 text-sm">{{ uploadError }}</p>
+      <el-button class="!min-h-11 shrink-0" @click="pickFile">
+        {{ t('fileBrowser.reselectFile') }}
+      </el-button>
     </div>
 
     <!--
@@ -404,120 +477,278 @@ function formatBytes(bytes: number): string {
       :title="t('fileBrowser.overwriteHint')"
     />
 
-    <div v-if="error" class="rounded border border-danger/40 bg-danger/5 p-3 text-sm">
-      {{ error }}
-    </div>
+    <!-- 手机：上传进度——路径、当前文件与实际进度同时可见。 -->
+    <section v-if="mobile && uploading" class="file-transfer">
+      <p class="file-transfer-title">
+        {{ uploadName }} · {{ t('fileBrowser.uploadDialog.progress', { progress: uploadPercent ?? 0 }) }}
+      </p>
+      <el-progress :percentage="uploadPercent ?? 0" :stroke-width="6" :show-text="false" />
+    </section>
 
-    <div v-else-if="mobile" v-loading="loading" class="app-card">
-      <ul v-if="entries.length" class="m-0 list-none p-0">
-        <li v-for="entry in entries" :key="entry.path" class="border-b border-line-subtle last:border-b-0">
-          <button
-            type="button"
-            class="min-h-11 w-full flex items-center gap-2 px-3 text-left"
-            :disabled="downloading === entry.path"
-            :title="entry.path"
-            @click="activate(entry)"
-          >
-            <span :class="entry.kind === 'directory' ? 'i-carbon-folder' : 'i-carbon-document'" aria-hidden="true" />
-            <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
-            <span v-if="entry.kind === 'directory'" class="i-carbon-chevron-right shrink-0" aria-hidden="true" />
-            <span v-else class="shrink-0 text-xs text-content-muted">{{ sizeLabel(entry) }}</span>
-          </button>
-        </li>
-      </ul>
-      <EmptyState v-else-if="!loading" compact icon="i-carbon-folder" :description="t('fileBrowser.empty')" />
-    </div>
-
-    <el-table
-      v-else
-      v-loading="loading"
-      :data="entries"
-      empty-text=""
-      size="small"
-      class="w-full"
-      row-key="path"
-      @row-dblclick="activate"
-    >
-      <el-table-column :label="t('fileBrowser.col.name')" min-width="240">
-        <template #default="{ row }">
-          <button
-            type="button"
-            class="flex min-w-0 items-center gap-2 text-left"
-            :title="row.path"
-            @click="activate(row)"
-          >
-            <span
-              class="shrink-0 text-base"
-              :class="row.kind === 'directory' ? 'i-carbon-folder' : 'i-carbon-document'"
-              aria-hidden="true"
-            />
-            <span class="truncate">{{ row.name }}</span>
-            <span v-if="row.linkTarget" class="shrink-0 text-xs text-content-muted">
-              → {{ row.linkTarget }}
-            </span>
-          </button>
-        </template>
-      </el-table-column>
-
-      <el-table-column :label="t('fileBrowser.col.kind')" width="110">
-        <template #default="{ row }">
-          <span class="text-xs text-content-muted">{{ kindLabel(row.kind) }}</span>
-        </template>
-      </el-table-column>
-
-      <el-table-column :label="t('fileBrowser.col.size')" width="110" align="right">
-        <template #default="{ row }">
-          <span class="tabular-nums text-xs">{{ sizeLabel(row) }}</span>
-        </template>
-      </el-table-column>
-
-      <el-table-column :label="t('fileBrowser.col.modified')" width="180">
-        <template #default="{ row }">
-          <span class="text-xs text-content-muted">
-            {{ row.modifiedAt ? formatDateTime(row.modifiedAt) : '—' }}
-          </span>
-        </template>
-      </el-table-column>
-
+    <!-- 手机：反馈态 + 纵向条目列表。 -->
+    <template v-if="mobile">
       <!--
-        行动作：与容器列表**同一套外观**（`appearance="outlined"`）——
-        方形描边图标按钮（28px 见方）。
-        列宽 60px：一个 28px 按钮 + EP `.cell` 的左右各 12px 内边距 = 52px，取 60。
-        ⚠️ 原先是一个 `el-button text` + `:title`：`title` 只是浏览器原生提示，
-        既不是 tooltip 也不是 `aria-label`（读屏读不到），改用组件的 `label`。
+        加载态**只出骨架、不出文案**：一句「加载中…」既占位置又反复闪烁。
+        失败态也不显示命中数——请求没成功时「共 0 个」是假的。
       -->
-      <el-table-column width="60" align="right">
-        <template #default="{ row }">
-          <div class="flex items-center justify-end">
-            <IconActionButton
-              v-if="row.kind !== 'directory'"
-              icon="i-carbon-download"
-              :label="t('fileBrowser.download')"
-              appearance="outlined"
-              :loading="downloading === row.path"
-              @click="download(row)"
-            />
-          </div>
-        </template>
-      </el-table-column>
+      <MobileStateBlock v-if="loading && !listing" kind="loading" />
 
-      <template #empty>
+      <MobileStateBlock
+        v-else-if="error"
+        kind="error"
+        :description="error"
+        :action="retryAction"
+      />
+
+      <MobileStateBlock
+        v-else-if="entries.length === 0"
+        kind="empty"
+        :description="t('fileBrowser.empty')"
+      />
+
+      <div v-else class="app-card">
+        <ul class="m-0 list-none p-0">
+          <li
+            v-for="entry in entries"
+            :key="entry.path"
+            class="border-b border-line-subtle last:border-b-0"
+          >
+            <!--
+              整行是一个按钮：点目录进入、点文件下载。
+              行高 48px（≥44px 触控目标），长文件名省略而不是把页面撑宽。
+            -->
+            <button
+              type="button"
+              class="file-row"
+              :disabled="downloading === entry.path"
+              :title="entry.path"
+              @click="activate(entry)"
+            >
+              <span
+                class="shrink-0 text-base"
+                :class="entry.kind === 'directory' ? 'i-carbon-folder' : 'i-carbon-document'"
+                aria-hidden="true"
+              />
+              <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
+              <span
+                v-if="downloading === entry.path"
+                class="i-carbon-renew file-row-busy shrink-0"
+                aria-hidden="true"
+              />
+              <span v-else class="shrink-0 text-xs text-content-muted">
+                {{ entry.kind === 'directory' ? kindLabel(entry.kind) : sizeLabel(entry) }}
+              </span>
+              <span
+                v-if="entry.kind === 'directory'"
+                class="i-carbon-chevron-right shrink-0"
+                aria-hidden="true"
+              />
+            </button>
+          </li>
+        </ul>
+      </div>
+    </template>
+
+    <!-- 桌面：失败态或表格。 -->
+    <template v-else>
+      <div v-if="error" class="rounded border border-danger/40 bg-danger/5 p-3 text-sm">
+        {{ error }}
+      </div>
+
+      <el-table
+        v-else
+        v-loading="loading"
+        :data="entries"
+        empty-text=""
+        size="small"
+        class="w-full"
+        row-key="path"
+        @row-dblclick="activate"
+      >
+        <el-table-column :label="t('fileBrowser.col.name')" min-width="240">
+          <template #default="{ row }">
+            <button
+              type="button"
+              class="flex min-w-0 items-center gap-2 text-left"
+              :title="row.path"
+              @click="activate(row)"
+            >
+              <span
+                class="shrink-0 text-base"
+                :class="row.kind === 'directory' ? 'i-carbon-folder' : 'i-carbon-document'"
+                aria-hidden="true"
+              />
+              <span class="truncate">{{ row.name }}</span>
+              <span v-if="row.linkTarget" class="shrink-0 text-xs text-content-muted">
+                → {{ row.linkTarget }}
+              </span>
+            </button>
+          </template>
+        </el-table-column>
+
+        <el-table-column :label="t('fileBrowser.col.kind')" width="110">
+          <template #default="{ row }">
+            <span class="text-xs text-content-muted">{{ kindLabel(row.kind) }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column :label="t('fileBrowser.col.size')" width="110" align="right">
+          <template #default="{ row }">
+            <span class="tabular-nums text-xs">{{ sizeLabel(row) }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column :label="t('fileBrowser.col.modified')" width="180">
+          <template #default="{ row }">
+            <span class="text-xs text-content-muted">
+              {{ row.modifiedAt ? formatDateTime(row.modifiedAt) : '—' }}
+            </span>
+          </template>
+        </el-table-column>
+
         <!--
-          ⚠️ `empty-text=""` 不能省：加载中本插槽渲染为空，
-          EP 会**回退到自己的默认文案**「暂无数据」——
-          那又是一句「这个目录是空的」，只是换了个说法。
-          空串让加载中只留加载遮罩。
-          加载中不渲染「这个目录是空的」：
-          加载态与空态混在一起时，用户会把「还在读」读成「目录里没有东西」——
-          而实测目录过大时后端要读几十秒，正是最容易误判成空目录的时候。
+          行动作：与容器列表**同一套外观**（`appearance="outlined"`）——
+          方形描边图标按钮（28px 见方）。
+          列宽 60px：一个 28px 按钮 + EP `.cell` 的左右各 12px 内边距 = 52px，取 60。
+          ⚠️ 原先是一个 `el-button text` + `:title`：`title` 只是浏览器原生提示，
+          既不是 tooltip 也不是 `aria-label`（读屏读不到），改用组件的 `label`。
         -->
-        <EmptyState
-          v-if="!loading"
-          compact
-          icon="i-carbon-folder"
-          :description="t('fileBrowser.empty')"
-        />
-      </template>
-    </el-table>
+        <el-table-column width="60" align="right">
+          <template #default="{ row }">
+            <div class="flex items-center justify-end">
+              <IconActionButton
+                v-if="row.kind !== 'directory'"
+                icon="i-carbon-download"
+                :label="t('fileBrowser.download')"
+                appearance="outlined"
+                :loading="downloading === row.path"
+                @click="download(row)"
+              />
+            </div>
+          </template>
+        </el-table-column>
+
+        <template #empty>
+          <!--
+            ⚠️ `empty-text=""` 不能省：加载中本插槽渲染为空，
+            EP 会**回退到自己的默认文案**「暂无数据」——
+            那又是一句「这个目录是空的」，只是换了个说法。
+            空串让加载中只留加载遮罩。
+            加载中不渲染「这个目录是空的」：
+            加载态与空态混在一起时，用户会把「还在读」读成「目录里没有东西」——
+            而实测目录过大时后端要读几十秒，正是最容易误判成空目录的时候。
+          -->
+          <EmptyState
+            v-if="!loading"
+            compact
+            icon="i-carbon-folder"
+            :description="t('fileBrowser.empty')"
+          />
+        </template>
+      </el-table>
+    </template>
   </div>
 </template>
+
+<style scoped>
+/*
+  手机：路径条。
+  ⚠️ 路径**只做局部横向滚动**——它撑不开页面，只在自己那一格内滑。
+  右侧渐隐提示「还能往右滑」（与设计稿的 `.pb-path` 一致）。
+*/
+.file-pathbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* 上一级目录：触控目标 44 × 44 */
+.file-up {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card-hover);
+  color: rgb(var(--text-body));
+}
+
+.file-up:disabled {
+  opacity: 0.5;
+}
+
+.file-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  color: rgb(var(--text-body));
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+/* 右侧渐隐：**只在真的还有内容可滑时**出现——没得滑还渐隐会被读成「文字被切了」 */
+.file-path--overflow {
+  mask: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  -webkit-mask: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+
+/* 条目行：行高 48px（≥44px 触控目标），长文件名省略而不是把页面撑宽 */
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 48px;
+  padding-inline: 0.75rem;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--text-body));
+  font: inherit;
+  text-align: left;
+}
+
+/* 正在下载的那一行：只让这一行转圈 */
+.file-row-busy {
+  animation: file-row-spin 1s linear infinite;
+}
+
+@keyframes file-row-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 上传进度：路径、文件名与实际进度同时可见 */
+.file-transfer {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.file-transfer-title {
+  margin: 0;
+  overflow: hidden;
+  color: rgb(var(--text-body));
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 上传失败：当前目录保持原位，用户可以重新选择文件 */
+.file-transfer-error {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: rgb(var(--status-down) / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(var(--status-down) / 0.25);
+  color: rgb(var(--text-body));
+}
+</style>

@@ -648,6 +648,18 @@ const CONTAINER_SEEDS: ContainerSeed[] = [
     mounts: ['volume:registry:/var/lib/registry'],
     owner: 'platform'
   },
+  {
+    // 运行中 **且带 tty**：终端入口的唯一前提。
+    // ⚠️ 既有带 tty 的两个容器（certbot-renew / debug-shell）都是**已停止**的——
+    // exec 要求容器在跑，于是「能打开终端」这条路径在 mock 模式下从来走不到。
+    name: 'ops-debug-shell',
+    image: 'ubuntu:24.04',
+    state: 'running',
+    restart: 'no',
+    tty: true,
+    cmd: ['/bin/bash'],
+    owner: 'ops'
+  },
 
   // ===== 已停止：退出码的每一种形态 =====
   {
@@ -988,8 +1000,8 @@ function parseMounts(specs: string[] | undefined): ContainerDetail['mounts'] {
     const readOnly = parts[parts.length - 1] === 'ro'
 
     return {
-      type: parts[0],
-      source: parts[1],
+      type: parts[0] ?? 'bind',
+      source: parts[1] ?? '',
       destination: readOnly ? parts.slice(2, -1).join(':') : parts.slice(2).join(':'),
       readWrite: !readOnly
     }
@@ -1092,7 +1104,7 @@ function buildDetail(
         ...(seed.env ?? [])
       ],
       labels: {
-        'com.example.owner': seed.owner ?? seed.name.split('-')[0],
+        'com.example.owner': seed.owner ?? seed.name.split('-')[0] ?? seed.name,
         'com.example.managed-by': 'whalefleet',
         // compose 标签：编排详情页靠它按项目筛容器
         ...(seed.composeProject

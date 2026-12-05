@@ -6,6 +6,7 @@ import { revokeComposeWebhook, rotateComposeWebhook } from '@/api/compose'
 import { ApiRequestError } from '@/api'
 import { formatDateTime } from '@/utils/datetime'
 import { TIP_DELAY_MS } from '@/utils/tooltip'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 import type { ComposeProjectSummary } from '@/types/api'
 
 /**
@@ -30,6 +31,9 @@ const props = defineProps<{
 const emit = defineEmits<{ changed: [] }>()
 
 const { t } = useI18n()
+
+/** 手机布局（单列堆叠、按钮满宽）。 */
+const mobile = useMobileLayout()
 
 /** 刚生成的令牌明文（一次性）。 */
 const freshToken = ref<string | null>(null)
@@ -133,13 +137,13 @@ async function copyToken(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
+  <div class="flex flex-col gap-3" :class="{ 'compose-webhook--mobile': mobile }">
     <!--
       状态行：是否启用 + 令牌提示 + 最近触发时间。
       ⚠️ **令牌提示不是令牌**：它只是明文的前几位，用于「区分哪一个令牌」，
       显示它是为了让用户知道「现在生效的是哪个」，而不是让他拿它去用。
     -->
-    <div class="flex flex-wrap items-center gap-3">
+    <div class="flex flex-wrap items-center gap-3 compose-webhook-status">
       <el-tag :type="compose.webhookEnabled ? 'success' : 'info'" size="small">
         {{ compose.webhookEnabled ? t('compose.webhook.enabled') : t('compose.webhook.disabled') }}
       </el-tag>
@@ -160,11 +164,13 @@ async function copyToken(): Promise<void> {
     <el-alert v-if="freshToken" type="warning" :closable="false" show-icon>
       <template #title>{{ t('compose.webhook.tokenTitle') }}</template>
       <p class="mt-1 text-xs">{{ t('compose.webhook.tokenHint') }}</p>
-      <div class="mt-2 flex items-center gap-2">
+      <div class="mt-2 flex items-center gap-2 compose-webhook-token">
         <code class="flex-1 truncate rounded bg-surface-hover px-2 py-1 font-mono text-xs">
           {{ freshToken }}
         </code>
-        <el-button size="small" @click="copyToken">{{ t('common.copy') }}</el-button>
+        <el-button class="compose-webhook-button" size="small" @click="copyToken">
+          {{ t('common.copy') }}
+        </el-button>
       </div>
     </el-alert>
 
@@ -177,22 +183,63 @@ async function copyToken(): Promise<void> {
       :title="errorMessage"
     />
 
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-2 compose-webhook-actions">
       <el-tooltip
         :content="t('compose.webhook.rotateHint')"
         placement="top"
         :show-after="TIP_DELAY_MS"
       >
-        <span class="inline-flex">
-          <el-button :loading="busy" @click="rotate">
+        <span class="compose-webhook-rotate inline-flex">
+          <el-button class="compose-webhook-button" :loading="busy" @click="rotate">
             {{ compose.webhookEnabled ? t('compose.webhook.rotate') : t('compose.webhook.enable') }}
           </el-button>
         </span>
       </el-tooltip>
 
-      <el-button v-if="compose.webhookEnabled" :loading="busy" @click="revoke">
+      <el-button
+        v-if="compose.webhookEnabled"
+        class="compose-webhook-button"
+        :loading="busy"
+        @click="revoke"
+      >
         {{ t('compose.webhook.revoke') }}
       </el-button>
     </div>
   </div>
 </template>
+
+<style scoped>
+/*
+  手机形态：单列堆叠，按钮满宽。
+  ⚠️ 令牌明文只出现一次，而「复制」按钮挤在令牌右边时，
+  用户很容易只看到令牌、看不到按钮——手机上把它挪到令牌下面独占一行。
+  ⚠️ 宽度**只在手机形态下放开**：桌面上给按钮 `width: 100%`
+  会把旁边的「吊销令牌」挤出容器。
+*/
+.compose-webhook--mobile .compose-webhook-status {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .375rem;
+}
+.compose-webhook--mobile .compose-webhook-token {
+  flex-direction: column;
+  align-items: stretch;
+  gap: .5rem;
+}
+.compose-webhook--mobile .compose-webhook-token code {
+  width: 100%;
+}
+.compose-webhook--mobile .compose-webhook-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: .5rem;
+}
+.compose-webhook--mobile .compose-webhook-rotate {
+  width: 100%;
+}
+/* 满宽 + 触控目标 ≥ 44px（EP 按钮默认 32px 高）。 */
+.compose-webhook--mobile .compose-webhook-button {
+  width: 100%;
+  min-height: 44px;
+}
+</style>

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import MobileResourceList from '@/components/common/MobileResourceList.vue'
 import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
+import MobileNetworkCard from '@/components/business/MobileNetworkCard.vue'
 import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import type { MobileStateAction, MobileStateKind } from '@/components/common/MobileStateBlock.vue'
 import { useMobileLayout } from '@/composables/useMobileLayout'
 import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -46,6 +48,7 @@ import type { ContainerSummary, NetworkDetail, NetworkSummary } from '@/types/ap
  */
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 
 const networks = ref<NetworkSummary[]>([])
 const total = ref(0)
@@ -68,6 +71,13 @@ function onSortChange({ prop, order }: { prop: string; order: string | null }): 
 const pageSize = ref<number>(usePreferencesStore().pageSize)
 const loading = ref(false)
 const error = ref<string | null>(null)
+/**
+ * 失败时的**错误码**。
+ *
+ * ⚠️ 光有错误文案分不清「没权限」「主机离线」与「一般失败」——
+ * 手机端这三种要给出完全不同的反馈（权限不足要说明找谁开、离线要说明状态未知）。
+ */
+const errorCode = ref<number | null>(null)
 const busyNames = ref<Set<string>>(new Set())
 
 /** 创建对话框 */
@@ -206,8 +216,10 @@ async function load(): Promise<void> {
     // 「全部」不回写：回显的是换算后的真实条数，写回去就把「全部」降级成了具体页大小。
     if (pageSize.value !== PAGE_SIZE_ALL) pageSize.value = result.pageSize
     error.value = null
+    errorCode.value = null
   } catch (e) {
     error.value = e instanceof ApiRequestError ? e.message : t('network.loadFailed')
+    errorCode.value = e instanceof ApiRequestError ? e.code : null
   } finally {
     loading.value = false
   }
@@ -287,7 +299,18 @@ async function removeOne(network: NetworkSummary): Promise<void> {
 
   try {
     await ElMessageBox.confirm(
-      h('span', t('network.remove.confirm.message', { name: network.name })),
+      // 手机端补一句「先断开」：删除接口**没有 force**，
+      // 仍有容器接入时必然失败。界面据实说明，不给一个按了也没用的开关。
+      mobile.value
+        ? h('div', [
+            h('p', t('network.remove.confirm.message', { name: network.name })),
+            h(
+              'p',
+              { style: 'margin-top:8px;font-size:12px;line-height:1.5;opacity:.8' },
+              t('mobile.networks.remove.hint')
+            )
+          ])
+        : h('span', t('network.remove.confirm.message', { name: network.name })),
       t('network.remove.confirm.title'),
       {
         confirmButtonText: t('common.delete'),
@@ -430,33 +453,137 @@ watch(
 const mobile = useMobileLayout()
 useHideMobileBottomBar(() => mobile.value && (detailVisible.value || createVisible.value))
 
+/**
+ * 手机端的**搜索是否生效**。
+ *
+ * 只有搜索会让结果变少（排序不会），因此「筛选无结果」只看搜索。
+ */
+const hasSearchFilter = computed(() => search.value.trim().length > 0)
+
+/**
+ * 手机端的反馈态。
+ *
+ * | 情况 | 状态 | 为什么这么分 |
+ * |------|------|-------------|
+ * | 加载中 | `loading` | **只出骨架，不出文案** |
+ * | 权限不足（1500 / 1501） | `forbidden` | 说清缺什么权限、找谁开，而不是一句「加载失败」 |
+ * | 主机不可达（1301） | `offline` | 这里**没有快照** ⇒ 显示「状态未知」，绝不是 0 |
+ * | 其它失败 | `error` | 显示服务端给的原因 |
+ * | 有搜索但没结果 | `no-match` | 与「这台机器真的没有网络」区分开 |
+ * | 什么都没有 | `empty` | 给「创建第一个」的出口 |
+ */
+const mobileState = computed<MobileStateKind | null>(() => {
+  if (loading.value) return 'loading'
+  if (error.value !== null) {
+    if (errorCode.value === 1500 || errorCode.value === 1501) return 'forbidden'
+    if (errorCode.value === 1301) return 'offline'
+    return 'error'
+  }
+  if (networks.value.length === 0) return hasSearchFilter.value ? 'no-match' : 'empty'
+  return null
+})
+
+/**
+ * 反馈态的**下一步**。
+ *
+ * 设计稿 09 组给每种反馈态都留了一个「能走通」的出口：
+ *
+ * - **空清单** → 「创建网络」（不是「清除筛选」——后者会把用户引到一条走不通的路上）；
+ * - **筛选无结果** → 「清除筛选」；
+ * - **权限不足** → 「返回概览」（权限不足时待在这页没有出路）。
+ *
+ * 失败与离线不给这里：它们由 `MobileResourceList` 自己给「重试」。
+ */
+const mobileStateAction = computed<MobileStateAction | undefined>(() => {
+  if (mobileState.value === 'empty') {
+    return { label: t('network.action.create'), icon: 'i-carbon-add', run: openCreate }
+  }
+  if (mobileState.value === 'no-match') {
+    return { label: t('mobile.common.clearFilters'), icon: 'i-carbon-filter-remove', run: clearMobileFilters }
+  }
+  if (mobileState.value === 'forbidden') {
+    return {
+      label: t('mobile.common.backToOverview'),
+      icon: 'i-carbon-arrow-left',
+      run: () => {
+        void router.push('/overview')
+      }
+    }
+  }
+  return undefined
+})
+
+/** 清除全部筛选条件（搜索 + 排序）并重新查询。 */
+function clearMobileFilters(): void {
+  search.value = ''
+  sortBy.value = undefined
+  sortDir.value = undefined
+  searchNow()
+}
+
+/**
+ * 页面级动作（进页头的 `⋯`）：创建网络 / 刷新。
+ *
+ * ⚠️ 手机上页头只留这一个入口：搜索与排序在**筛选面板**里，
+ * 页头再挂一个常驻搜索框会把「条件摘要 + 命中数」挤掉。
+ */
 const mobilePageActions = computed<MobileResourceAction[]>(() => [
   { label: t('network.action.create'), run: openCreate },
   { label: t('common.refresh'), run: load }
 ])
 
+/**
+ * 行级动作（进卡片右侧**唯一**的 `⋯`）。
+ *
+ * ⚠️ 内置网络**不给删除入口**：按了也必然 1404，
+ * 而「内置」徽标已经在卡片上说明了原因。
+ */
 function mobileRowActions(row: NetworkSummary): MobileResourceAction[] {
   return [
-  { label: t('network.action.detail'), run: () => openDetail(row) },
-  ...(isNetworkRemovable(row) ? [{
-    label: t('network.action.remove'), danger: true, disabled: busyNames.value.has(row.name), run: () => removeOne(row)
-  }] : [])
+    { label: t('network.action.detail'), run: () => openDetail(row) },
+    ...(isNetworkRemovable(row)
+      ? [
+          {
+            label: t('network.action.remove'),
+            danger: true,
+            disabled: busyNames.value.has(row.name),
+            run: () => removeOne(row)
+          }
+        ]
+      : [])
   ]
 }
 
+/**
+ * 排序选项（筛选面板里的下拉框）。
+ *
+ * ⚠️ 排序在**服务端**做：分页也是服务端内存切片，
+ * 前端排序只能排当前页——翻页后顺序就乱了。
+ */
 const mobileSortChoices = computed(() => [
-  { value: '', label: '—' },
-  ...[['name', 'network.col.name'], ['driver', 'network.col.driver']].flatMap(([field, label]) => [
-    { value: field + ':asc', label: t(label ?? '') + ' ↑' },
-    { value: field + ':desc', label: t(label ?? '') + ' ↓' }
+  { value: '', label: t('mobile.networks.sort.default') },
+  ...(
+    [
+      ['name', 'network.col.name'],
+      ['driver', 'network.col.driver']
+    ] as const
+  ).flatMap(([field, label]) => [
+    { value: `${field}:asc`, label: t('mobile.networks.sort.asc', { field: t(label) }) },
+    { value: `${field}:desc`, label: t('mobile.networks.sort.desc', { field: t(label) }) }
   ])
 ])
 
+/**
+ * 应用筛选面板的草稿：搜索与排序写回**共用查询**，然后回到第 0 页。
+ *
+ * ⚠️ `searchNow()` 触发的回调里会把 `pageIndex` 归零——
+ * 筛完还停在第 3 页的话，用户多半停在一片空白上。
+ */
 function applyMobileFilters(keyword: string, choice: string) {
   search.value = keyword
   const [field, direction] = choice.split(':')
   sortBy.value = choice ? field : undefined
-  sortDir.value = choice ? direction === 'asc' ? 'asc' : 'desc' : undefined
+  sortDir.value = choice ? (direction === 'asc' ? 'asc' : 'desc') : undefined
   searchNow()
 }
 
@@ -476,6 +603,11 @@ function applyMobileFilters(keyword: string, choice: string) {
       </template>
     </PageHeader>
 
+    <!--
+      手机端：**只挂载这一份**。
+      ⚠️ 桌面端的 `<el-table>` 在下面（`v-else`），手机视口下**不会**被渲染——
+      一千行表格挂到手机上会直接把页面拖垮。
+    -->
     <MobileResourceList
       v-if="mobile"
       :title="t('nav.networks')"
@@ -483,9 +615,12 @@ function applyMobileFilters(keyword: string, choice: string) {
       :actions="mobilePageActions"
       :loading="loading"
       :error="error"
-      :empty="isEmpty ? t('network.emptyHint') : undefined"
+      :state="mobileState ?? undefined"
+      :state-action="mobileStateAction"
+      :empty="isEmpty && !hasSearchFilter ? t('network.emptyHint') : undefined"
       :search="search"
       :search-placeholder="t('network.search.placeholder')"
+      :filter-label="t('mobile.common.sort')"
       :filter-value="sortBy && sortDir ? sortBy + ':' + sortDir : ''"
       :filter-choices="mobileSortChoices"
       :page-index="pageIndex"
@@ -494,16 +629,18 @@ function applyMobileFilters(keyword: string, choice: string) {
       @change-page="goToPage"
       @retry="load"
     >
-      <MobileResourceCard
+      <!--
+        网络卡片：名称 + 「内置」徽标 + 驱动 / 范围。
+        ⚠️ **没有「容器数」**：列表接口不返回 `Containers`（只有详情接口返回），
+        写一个恒为 0 的「容器数」会被读成「这个网络没在用」。
+      -->
+      <MobileNetworkCard
         v-for="row in networks"
         :key="row.id"
-        :title="row.name"
+        :row="row"
         :actions="mobileRowActions(row)"
         @activate="openDetail(row)"
-      >
-        <span>{{ row.driver }} · {{ row.scope }}</span>
-        <span v-if="isBuiltInNetwork(row)">{{ t('network.tag.builtIn') }}</span>
-      </MobileResourceCard>
+      />
     </MobileResourceList>
 
     <SectionCard v-else density="flush">

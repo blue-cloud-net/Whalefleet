@@ -1,5 +1,5 @@
 import { http, HttpResponse, delay } from 'msw'
-import { ErrorCode, fail, httpStatusOf, ok } from '../envelope'
+import { ERROR_MESSAGES, ErrorCode, fail, httpStatusOf, ok } from '../envelope'
 import { delayFor, type MockScenario } from '../scenarios'
 import { MOCK_COMPOSE_PROJECTS_DEFAULT, MOCK_COMPOSE_PROJECT_DETAILS } from '../data/composes'
 import type {
@@ -125,7 +125,8 @@ export function composeHandlers(scenario: () => MockScenario) {
     const finished = elapsed >= TASK_DURATION_MS
     const running = !finished && elapsed >= TASK_DURATION_MS / 3
 
-    const status = task.error ? 'failed' : finished ? 'succeeded' : running ? 'running' : 'queued'
+    const failed = task.error !== null
+    const status = failed ? 'failed' : finished ? 'succeeded' : running ? 'running' : 'queued'
 
     return {
       taskId: task.taskId,
@@ -134,12 +135,15 @@ export function composeHandlers(scenario: () => MockScenario) {
       resourceName: task.composeName,
       operation: task.operation,
       status,
-      percent: finished ? 100 : running ? 45 : null,
-      step: finished ? '完成' : running ? '服务 app' : '排队中',
+      // ⚠️ 失败任务的 percent / step **停在失败前的那一刻**
+      // （后端 `ResourceTaskRegistry.MarkFailed` 不改这两个字段），
+      // 因此不能给 100——那会被读成「跑完了」。
+      percent: failed ? 45 : finished ? 100 : running ? 45 : null,
+      step: failed ? '服务 app' : finished ? '完成' : running ? '服务 app' : '排队中',
       errorCode: task.errorCode,
       errorMessage: task.error,
       warnings: [],
-      result: finished
+      result: !failed && finished
         ? {
             created: task.operation === 'deploy' ? 1 : 0,
             recreated: 0,
@@ -187,12 +191,18 @@ export function composeHandlers(scenario: () => MockScenario) {
     return null
   }
 
-  /** 受理一次编排操作。 */
+  /**
+   * 受理一次编排操作。
+   *
+   * @param failure 失败原因；给出时任务的终态是 `failed`，
+   *   形状对齐后端 `ResourceTaskSnapshot`（`errorCode` + `errorMessage`）。
+   */
   function accept(
     taskId: string,
     hostId: string,
     composeName: string,
-    operation: string
+    operation: string,
+    failure: { code: number; message: string } | null = null
   ): string {
     tasks.set(taskId, {
       taskId,
@@ -200,8 +210,8 @@ export function composeHandlers(scenario: () => MockScenario) {
       composeName,
       operation,
       queuedAt: Date.now(),
-      error: null,
-      errorCode: null
+      error: failure?.message ?? null,
+      errorCode: failure?.code ?? null
     })
 
     return taskId
@@ -224,10 +234,25 @@ export function composeHandlers(scenario: () => MockScenario) {
       // ⚠️ 搜索发生在**分页之前**（后端先过滤再切片）：
       // 否则 total 是过滤前的条数，页脚显示的数字与翻页结果对不上。
       const search = String(body.search ?? '').trim().toLowerCase()
-      const matched = composeProjectsFor(scenario()).filter((compose) => {
-        if (search.length === 0) return true
 
-        return compose.name.toLowerCase().includes(search)
+      // ⚠️ 状态过滤的口径**照抄后端** `ComposeProjectService.MatchesStatus`：
+      // 逐字（忽略大小写）相等；**不认识的值不过滤**（而不是返回空列表）。
+      const statusFilter = String(body.status ?? '').trim()
+      const knownStatuses = new Set(
+        composeProjectsFor(scenario()).map((compose) => compose.status.toLowerCase())
+      )
+      const effectiveStatus =
+        statusFilter.length > 0 && knownStatuses.has(statusFilter.toLowerCase())
+          ? statusFilter.toLowerCase()
+          : ''
+
+      const matched = composeProjectsFor(scenario()).filter((compose) => {
+        if (search.length > 0 && !compose.name.toLowerCase().includes(search)) return false
+        if (effectiveStatus.length > 0 && compose.status.toLowerCase() !== effectiveStatus) {
+          return false
+        }
+
+        return true
       })
 
       const paged = paginate(matched, body)
@@ -290,6 +315,11 @@ export function composeHandlers(scenario: () => MockScenario) {
 
       const hostId = String(params.hostId)
 
+      // `compose-fail` 场景：这次部署**必定失败**。
+      // ⚠️ 失败的项目**不会出现在列表里**（后端是先建再跑，失败后不落库）——
+      // mock 若照样登记它，界面就会显示「部署失败还多了一个项目」。
+      const willFail = scenario() === 'compose-fail'
+
       // 会话内记住：部署之后紧接着的列表请求要能看到它
       const summary: ComposeProjectSummary = {
         name,
@@ -307,29 +337,43 @@ export function composeHandlers(scenario: () => MockScenario) {
         updatedAt: new Date().toISOString()
       }
 
-      createdComposeProjects.set(name, {
-        summary,
-        composeContent: content,
-        services: [
-          {
-            name: 'app',
-            image: 'alpine:3.20',
-            containerId: 'de819f2a4c5b6d3e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c',
-            containerName: `${name}-app-1`,
-            state: 'running',
-            status: 'Up 2 seconds',
-            health: 'none',
-            ports: [],
-            restartPolicy: 'unless-stopped'
-          }
-        ],
-        warnings: [],
-        // 刚部署完：声明了 1 个服务且容器已建好 → 没有缺失
-        declaredServiceCount: 1,
-        missingServices: []
-      })
+      if (!willFail) {
+        createdComposeProjects.set(name, {
+          summary,
+          composeContent: content,
+          services: [
+            {
+              name: 'app',
+              image: 'alpine:3.20',
+              containerId: 'de819f2a4c5b6d3e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c',
+              containerName: `${name}-app-1`,
+              state: 'running',
+              status: 'Up 2 seconds',
+              health: 'none',
+              ports: [],
+              restartPolicy: 'unless-stopped'
+            }
+          ],
+          warnings: [],
+          // 刚部署完：声明了 1 个服务且容器已建好 → 没有缺失
+          declaredServiceCount: 1,
+          missingServices: []
+        })
+      }
 
-      accept(taskId, hostId, name, 'deploy')
+      accept(
+        taskId,
+        hostId,
+        name,
+        'deploy',
+        willFail
+          ? {
+              code: ErrorCode.ComposeDeployFailed,
+              // 后端 `ErrorCodeCatalog.GetDefaultMessage(1901)` 的原文
+              message: ERROR_MESSAGES[ErrorCode.ComposeDeployFailed] ?? 'Compose 项目部署 / 更新失败'
+            }
+          : null
+      )
 
       // ⚠️ 202 而不是 200：部署是异步的
       return HttpResponse.json(ok({ taskId, status: 'queued', queuePosition: 1 }), {
@@ -375,7 +419,21 @@ export function composeHandlers(scenario: () => MockScenario) {
       detail.composeContent = content
       detail.summary.updatedAt = new Date().toISOString()
 
-      accept(taskId, String(params.hostId), name, 'update')
+      const willFail = scenario() === 'compose-fail'
+
+      accept(
+        taskId,
+        String(params.hostId),
+        name,
+        'update',
+        willFail
+          ? {
+              code: ErrorCode.ComposeDeployFailed,
+              // 后端 `ErrorCodeCatalog.GetDefaultMessage(1901)` 的原文
+              message: ERROR_MESSAGES[ErrorCode.ComposeDeployFailed] ?? 'Compose 项目部署 / 更新失败'
+            }
+          : null
+      )
 
       return HttpResponse.json(ok({ taskId, status: 'queued', queuePosition: 1 }), {
         status: 202
