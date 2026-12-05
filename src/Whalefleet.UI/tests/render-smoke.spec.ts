@@ -112,6 +112,41 @@ vi.mock('../src/api/variables', () => ({
   removeComposeVariable: vi.fn(async () => null)
 }))
 
+// ⚠️ **渲染守卫不该发网络请求**（本文件自己的约定）。
+// `api/volume` / `api/network` / `api/notification` 之前从来没被 mock 过，
+// 挂到用到它们的视图时 jsdom 会真的往 `http://127.0.0.1:3000` 发请求——
+// 本机 3000 端口上恰好有东西在跑时，守卫拿到的数据就不可控。
+vi.mock('../src/api/volume', () => ({
+  listVolumes: vi.fn(async () => ({ items: [], total: 0, pageIndex: 0, pageSize: 20, warnings: [] })),
+  inspectVolume: vi.fn(async () => ({ name: '', driver: '', mountPoint: '', scope: 'local', labels: {} })),
+  createVolume: vi.fn(),
+  removeVolume: vi.fn(),
+  batchRemoveVolumes: vi.fn(),
+  pruneVolumes: vi.fn()
+}))
+
+vi.mock('../src/api/network', () => ({
+  listNetworks: vi.fn(async () => ({ items: [], total: 0, pageIndex: 0, pageSize: 20 })),
+  inspectNetwork: vi.fn(async () => ({
+    id: '',
+    name: '',
+    driver: '',
+    scope: 'local',
+    labels: {},
+    containers: []
+  })),
+  createNetwork: vi.fn(),
+  removeNetwork: vi.fn(),
+  connectNetwork: vi.fn(),
+  disconnectNetwork: vi.fn()
+}))
+
+vi.mock('../src/api/notification', () => ({
+  listNotifications: vi.fn(async () => ({ items: [], total: 0, unread: 0, pageIndex: 0, pageSize: 20 })),
+  markNotificationsRead: vi.fn(async () => 0),
+  removeNotifications: vi.fn(async () => 0)
+}))
+
 vi.mock('../src/api/image-update', () => ({
   listImageUpdatePolicies: vi.fn(async () => []),
   createImageUpdatePolicy: vi.fn(),

@@ -674,7 +674,11 @@ function mobileRowActions(role: RoleSummary): MobileResourceAction[] {
         否则用户不知道自己在勾哪一个权限。
       -->
       <div v-loading="loading" class="roles-matrix-scroll">
-        <table class="w-full text-sm">
+        <!--
+          手机端：权限矩阵里的复选框命中区要撑满单元格（≥44×44），
+          类名由 `isMobile` 决定 ⇒ 桌面分支一行不动。
+        -->
+        <table class="w-full text-sm" :class="{ 'roles-matrix-mobile': isMobile }">
           <thead>
             <tr class="border-b border-line-subtle text-xs text-content-muted">
               <th class="sticky left-0 bg-surface-card py-2 pr-3 text-left font-medium">
@@ -912,5 +916,22 @@ function mobileRowActions(role: RoleSummary): MobileResourceAction[] {
   max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+/*
+  手机端权限矩阵的触控目标。
+  ⚠️ EP 的 `.el-checkbox` 是 `height: 32px` 的 inline-flex，
+  可见的小方块只有 14×14 ⇒ 命中区宽 14、高 32，两个方向都不达 44。
+  这里让**整个单元格**成为命中区：label 撑满单元格宽、抬到 44 高，
+  可见的 14px 小方块仍然居中显示（视觉不变）。
+  ⚠️ 手机判定走 `useMobileLayout()`（与 CSS 侧 `mobile:` 变体同源），
+  不在这里另写一份媒体查询。
+*/
+.roles-matrix-mobile :deep(.el-checkbox) {
+  width: 100%;
+  min-height: 44px;
+  /* EP 默认 `margin-right: 30px`，撑满宽后会顶出单元格 */
+  margin-right: 0;
+  justify-content: center;
 }
 </style>

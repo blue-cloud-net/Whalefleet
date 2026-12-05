@@ -235,6 +235,33 @@ function onLocaleChange(next: AppLocale) {
 .settings-page.is-mobile :deep(.el-radio-group) {
   flex-wrap: wrap;
 }
+/*
+  按钮在手机上要 ≥ 44px 高。
+  ⚠️ **不要用 `height`**：`size="small"` 的按钮有自己的行高与内边距，
+  硬写 `height` 会把文字挤偏；`min-height` 只抬下限。
+*/
+.settings-page.is-mobile :deep(.el-button) {
+  min-height: 44px;
+}
+/*
+  单选行（不是单选按钮组）：EP 的 `.el-radio` 高度由里面的圆点决定，
+  只有 32px ⇒ 手指点「未分配的容器继承主机权限」这行文字时命中区偏矮。
+*/
+.settings-page.is-mobile :deep(.el-radio) {
+  min-height: 44px;
+  align-items: center;
+}
+/*
+  开关：Element Plus 的轨道宽固定 40px（旋钮位移也是写死的），
+  所以不能改宽度，改成**外扩命中区**：
+  `.el-switch` 是 `position: relative`，伪元素向左右各扩 2px ⇒ 44×44，
+  视觉完全不变。
+*/
+.settings-page.is-mobile :deep(.el-switch)::after {
+  content: '';
+  position: absolute;
+  inset: 0 -2px;
+}
 .settings-page.is-mobile :deep(.el-radio-button__inner) {
   display: inline-flex;
   min-height: 44px;

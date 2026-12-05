@@ -1480,7 +1480,7 @@ watch(
           <summary>
             <span>{{ t('containerRbac.title') }}</span>
           </summary>
-          <div class="mobile-detail-fold-body">
+          <div class="mobile-detail-fold-body mobile-rbac-fold">
             <ContainerRoleAssignments :host="hostId" :container-id="containerId" />
           </div>
         </details>
@@ -1536,5 +1536,31 @@ watch(
 
 .mobile-detail-fold-body {
   padding: .75rem;
+}
+
+/*
+  手机端「角色分配」区块的触控目标（0.20.0 移动端规范：常用触控目标 >= 44x44 CSS px）。
+
+  ⚠️ 为什么写在这里，而不是写进 `styles/main.css`：
+  全局窄屏块只该管**通用**控件，而这一块是**页面自己的排布**——
+  全局块一旦开始管页面级排布，别的页面会跟着被改。
+
+  ⚠️ 为什么这里不用再写一份媒体查询：
+  这块内容**只在手机分支里渲染**（桌面分支在页头下另有一处），
+  「是不是手机」已经由 JS 用同一个媒体查询（`utils/mobile-breakpoint.ts`）判过了；
+  在这里再写一份媒体查询就多出一处可能漂移的副本，
+  漂移的后果不是「多了一行 CSS」，而是「手机壳配桌面尺寸」。
+
+  ⚠️ 为什么用 `min-height` 不用 `height`：
+  Element Plus 的输入框 / 下拉默认 32px 高（`min-height`），低于 44px 门槛；
+  `height` 会把文字挤偏，`min-height` 只抬下限、不改宽度，因此不会引起横向溢出。
+*/
+.mobile-rbac-fold :deep(.el-input__wrapper),
+.mobile-rbac-fold :deep(.el-select__wrapper) {
+  min-height: 44px;
+}
+
+.mobile-rbac-fold :deep(.el-button) {
+  min-height: 44px;
 }
 </style>

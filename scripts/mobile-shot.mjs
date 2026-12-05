@@ -396,6 +396,21 @@ writeFileSync(out, Buffer.from(data, 'base64'))
  * 另外固定输出两个媒体特性的**实测**值：0.20.0 的手机呈现由它们共同决定，
  * 靠 `mobile: true` 推断「应该是手机」会在边界用例上骗人。
  */
+/**
+ * 先把探针**单独**求值一次。
+ *
+ * ⚠️ **不能**把探针嵌进 metrics 的 `JSON.stringify({...})` 里：
+ * `Runtime.evaluate` 的 `awaitPromise` 只对**顶层**结果生效，
+ * 而顶层是 metrics 那个对象（不是 Promise）⇒ 嵌套的 Promise 被序列化成 `{}`，
+ * 于是**任何自包 async 的探针都静默返回空对象**，看起来像「页面里什么都没量到」。
+ */
+let probeValue = null
+if (probeExpr) {
+  probeValue = await evaluate(
+    `(() => { try { return (${probeExpr}) } catch (e) { return 'PROBE_ERROR ' + e.message } })()`
+  )
+}
+
 const metrics = await evaluate(`JSON.stringify({
   viewport: { width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio },
   media: {
@@ -442,7 +457,7 @@ const metrics = await evaluate(`JSON.stringify({
       cls: (x.el.className && x.el.className.baseVal !== undefined ? x.el.className.baseVal : String(x.el.className || '')).slice(0, 80),
       width: Math.round(x.r.width)
     })),
-  probe: ${probeExpr ? `(() => { try { return (${probeExpr}) } catch (e) { return 'PROBE_ERROR ' + e.message } })()` : 'null'}
+  probe: ${JSON.stringify(probeValue)}
 })`)
 
 if (requestLog.length > 0) {

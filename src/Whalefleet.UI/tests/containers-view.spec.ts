@@ -47,6 +47,20 @@ vi.mock('../src/api/compose', () => ({
   getComposeTask: vi.fn(async () => null)
 }))
 
+// ⚠️ **必须 mock**：不 mock 时，`ContainersView` 挂载会调
+// `probeContainerImageUpdates`，jsdom 于是真的往 `http://127.0.0.1:3000`
+// 发一次 XHR（用例输出里那段 ECONNREFUSED 就是它）。
+// 本机 3000 端口上恰好有东西在跑时，用例拿到的数据就不可控。
+vi.mock('../src/api/image-update', () => ({
+  listImageUpdatePolicies: vi.fn(async () => []),
+  createImageUpdatePolicy: vi.fn(async () => ({})),
+  updateImageUpdatePolicy: vi.fn(async () => ({})),
+  removeImageUpdatePolicy: vi.fn(async () => undefined),
+  checkImageUpdatePolicy: vi.fn(async () => ({ state: 'unknown' })),
+  probeContainerImageUpdates: vi.fn(async () => []),
+  updateContainerImages: vi.fn(async () => [])
+}))
+
 vi.mock('../src/realtime/notification', () => ({
   subscribeContainerDied: vi.fn(() => () => {}),
   subscribeProgress: vi.fn(() => () => {})

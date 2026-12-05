@@ -695,7 +695,12 @@ html.dark {
   flex: none;
 }
 
-.mobile-form-dialog .el-dialog__footer .el-button {
+/*
+  ⚠️ 选择器是「对话框里的**所有**按钮」，不只是页脚里的：
+  Element Plus 的按钮默认 32px 高，而正文里的按钮（「查询分配与角色」「分配角色」
+  这类）同样是要用手指点的 —— 只抬页脚会漏掉它们。
+*/
+.mobile-form-dialog .el-button {
   min-height: 44px;
 }
 

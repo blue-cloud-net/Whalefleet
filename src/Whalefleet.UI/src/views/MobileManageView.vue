@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
 import MobileResourceList from '@/components/common/MobileResourceList.vue'
 import type { MobileStateKind } from '@/components/common/MobileStateBlock.vue'
@@ -36,6 +37,15 @@ interface ManageLink {
 const { t } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
+
+/**
+ * 是否处于手机形态（判定只有一个出处：`useMobileLayout()`）。
+ *
+ * ⚠️ 下面那排按钮（主题切换 / 账户菜单）**在桌面顶栏也在用**
+ * （`layouts/AppLayout.vue`），所以命中区的放大必须限定在
+ * 手机形态 —— 否则桌面端其它页面会被波及。
+ */
+const isMobile = useMobileLayout()
 
 /** 管理区入口（按路由表声明顺序，与桌面侧边栏一致）。 */
 const links = computed<ManageLink[]>(() => {
@@ -100,7 +110,10 @@ function open(name: string): void {
       顶栏在手机上不存在，主题切换与账户菜单因此落在这里。
       放在卡片行的右侧，与桌面顶栏的位置感一致。
     -->
-    <div class="app-card flex items-center justify-end gap-1 p-2">
+    <div
+      class="app-card flex items-center justify-end gap-1 p-2"
+      :class="{ 'is-mobile': isMobile }"
+    >
       <ThemeSwitcher />
       <UserMenu />
     </div>
@@ -118,3 +131,26 @@ function open(name: string): void {
     </MobileResourceCard>
   </MobileResourceList>
 </template>
+
+<style scoped>
+/*
+  手机端顶栏的两个按钮（主题切换 / 账户菜单）命中区只有 32px 高，
+  手指点不准 —— 设计稿要求「常用触控目标至少 44 × 44 CSS px」。
+
+  ⚠️ 为什么限定在 `.is-mobile`：
+  这两个按钮来自共用组件（`ThemeSwitcher` / `layouts/UserMenu`），
+  桌面顶栏也在用它们。放大必须只发生在手机形态，
+  否则桌面端其它页面会被波及。
+
+  ⚠️ 为什么用 `min-height` / `min-width` 而不是 `height` / `width`：
+  EP 的按钮有自己的行高与内边距（`size="small"` 更是如此），
+  硬写 `height` 会把内容挤偏；min-* 只抬下限。
+
+  ⚠️ 主题按钮带 `!w-8 !h-8`（important），但 min-* 与 width/height
+  是两套属性：最终使用值取 min 与 width 的较大者 ⇒ 仍然是 44px。
+*/
+.is-mobile :deep(.el-button) {
+  min-width: 44px;
+  min-height: 44px;
+}
+</style>

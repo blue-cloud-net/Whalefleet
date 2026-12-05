@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 
 /**
  * 复制按钮（0.0.14）。
@@ -29,6 +30,16 @@ const props = withDefaults(
 )
 
 const { t } = useI18n()
+
+/**
+ * 是否处于手机形态。
+ *
+ * ⚠️ 判定**只有一个出处**：`useMobileLayout()`（内部用
+ * `utils/mobile-breakpoint.ts` 的 `MOBILE_MEDIA_QUERY`，与 UnoCSS 的
+ * `mobile:` 变体同源）。**不要在这里另写一份媒体查询** ——
+ * 副本会漂移，漂移的后果是「手机壳套桌面尺寸」。
+ */
+const isMobile = useMobileLayout()
 
 /**
  * 已复制状态用值而非布尔量。
@@ -114,7 +125,10 @@ onBeforeUnmount(() => {
     <button
       type="button"
       class="app-copy-btn"
-      :class="size === 'sm' ? 'w-6 h-6' : 'w-7 h-7'"
+      :class="[
+        size === 'sm' ? 'w-6 h-6' : 'w-7 h-7',
+        { 'is-mobile': isMobile, 'is-md': size === 'md' }
+      ]"
       :title="justCopied ? t('common.copied') : t('common.copy')"
       :aria-label="justCopied ? t('common.copied') : t('common.copy')"
       @click.stop="copy"
@@ -143,6 +157,66 @@ onBeforeUnmount(() => {
 }
 
 .app-copy-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+/*
+  手机端：命中区 ≥ 44×44，但**看得见的方框不变**（仍是 24×24）。
+  设计稿的 44px 是「触控目标（命中区）」的口径，不是视觉尺寸；
+  把按钮连同图标一起放大，这一行（代码 / 正文旁边）的密度就变了。
+
+  三步：
+  1. 按钮本体撑到 44×44 —— 这才是真正被点到的那块；
+  2. 负 margin 把**占位**拉回原来的 24px —— 布局与间距完全不变；
+  3. 边框与底色改由 ::before 画在正中 24×24 处 —— 否则按钮本体的
+     边框会跟着撑到 44×44，视觉密度就变了。
+
+  ⚠️ 桌面端**不受影响**：这些规则只在 `.is-mobile` 下生效。
+*/
+.app-copy-btn.is-mobile {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin: -10px;
+  border: 0;
+  background: transparent;
+}
+
+/* md 档位原本是 28×28，命中区同样补到 44×44（负 margin 随之改成 -8px）。 */
+.app-copy-btn.is-mobile.is-md {
+  margin: -8px;
+}
+
+.app-copy-btn.is-mobile::before {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-sunken);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.app-copy-btn.is-mobile.is-md::before {
+  inset: 8px;
+}
+
+/*
+  ⚠️ ::before 是定位元素（会盖在图标上面），图标要显式抬一层。
+*/
+.app-copy-btn.is-mobile > span {
+  position: relative;
+  z-index: 1;
+}
+
+/* 悬停底色落在 ::before（可见方框）上，而不是按钮本体（44×44 的空白区）。 */
+.app-copy-btn.is-mobile:hover {
+  background: transparent;
+  border-color: transparent;
+}
+
+.app-copy-btn.is-mobile:hover::before {
   background: var(--surface-hover);
   border-color: var(--border-strong);
 }

@@ -1530,10 +1530,13 @@ describe('角色与权限目录端点（0.1.0）', () => {
     // 0.4.0 把目录从 16 条扩到 18 条（repository.read / repository.write）；
     // 0.10.0 再加 compose.read / compose.write，扩到 20 条；
     // 0.11.0 加 alert.read / alert.write，扩到 22 条；
-    // 0.13.0 加 team.read / team.write，扩到 24 条。
+    // 0.13.0 加 team.read / team.write，扩到 24 条；
+    // 0.20.0 补上 platform.backup / platform.settings.write / variable.read / variable.write，
+    // 与后端 `Permission.Hosts` + `Permission.Globals` 对齐到 28 条
+    // （此前 mock 停在 24 条 ⇒ 矩阵少 4 列、全局变量卡在 mock 下永不渲染）。
     // admin 的权限集必须覆盖**整个目录**，因此这里跟着目录长度走：
     // 写死 16 会在新增权限时拦下「admin 漏了一项」——而那正是最该拦的情况。
-    expect(admin.permissions).toHaveLength(24)
+    expect(admin.permissions).toHaveLength(28)
     expect(typeof admin.assignmentCount).toBe('number')
 
     // 全库至多一个默认角色
@@ -1548,7 +1551,7 @@ describe('角色与权限目录端点（0.1.0）', () => {
     expect(roles.every((role) => !role.isBuiltIn)).toBe(true)
   })
 
-  it('权限目录共 24 条，Host 域在前、Global 在后（矩阵的分组顺序就来自它）', async () => {
+  it('权限目录共 28 条，Host 域在前、Global 在后（矩阵的分组顺序就来自它）', async () => {
     const { status, json } = await post('/api/v1/admin/roles/permissions')
 
     expect(status).toBe(200)
@@ -1560,9 +1563,9 @@ describe('角色与权限目录端点（0.1.0）', () => {
       scope: string
     }[]
 
-    expect(permissions).toHaveLength(24)
+    expect(permissions).toHaveLength(28)
     expect(permissions[0].name).toBe('host.read')
-    expect(permissions.at(-1)!.name).toBe('team.write')
+    expect(permissions.at(-1)!.name).toBe('variable.write')
     // 作用域是判定依据：host.manage 与 host.read 前缀相同、作用域完全不同
     expect(permissions.find((item) => item.name === 'host.manage')!.scope).toBe('global')
     expect(permissions.find((item) => item.name === 'host.read')!.scope).toBe('host')
