@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
@@ -8,8 +8,15 @@ import { useHostMetricsStatus } from '@/composables/useHostMetricsStatus'
 import type { HostOverview } from '@/types/api'
 import { formatBytes, type ByteUnits } from '@/utils/container-status'
 import { formatDateTime } from '@/utils/datetime'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 import HostHero from '@/components/business/HostHero.vue'
 import HostPerformanceCards from '@/components/business/HostPerformanceCards.vue'
+import MobileResourceMenu from '@/components/common/MobileResourceMenu.vue'
+import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import MobileStateBlock from '@/components/common/MobileStateBlock.vue'
+import MobileHostOfflineNotice from '@/components/business/MobileHostOfflineNotice.vue'
+import { clockOf, resolveObservedAt } from '@/components/business/mobile-host-facts'
+import { hostTone, HOST_TONE_CHIP, HOST_TONE_LABEL_KEY } from '@/utils/host-status'
 import ResourceTile from '@/components/business/ResourceTile.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 
@@ -28,6 +35,7 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const host = useHostStore()
+const isMobile = useMobileLayout()
 
 const hostId = computed(() => String(route.params.hostId ?? ''))
 const currentHost = computed<HostOverview | null>(
@@ -466,9 +474,440 @@ const infoSections = computed<InfoSection[]>(() => {
 
   return sections
 })
+
+/* ==================================================================
+ * 手机端（0.20.0 移动端适配）
+ * ================================================================== */
+
+/**
+ * 手机端页头 `⋯` 里的动作（每一项都带文字——纯图标在手机上没法读）。
+ *
+ * ⚠️ 不放「编辑主机」：那属于主机管理页（`HostsView`），
+ * 这一页是「看这台机器」的，看的人未必有管理权限。
+ */
+const mobilePageActions = computed<MobileResourceAction[]>(() => [
+  { label: t('common.refresh'), icon: 'i-carbon-renew', run: onRefresh },
+  { label: t('host.actions.status'), icon: 'i-carbon-activity', run: openStatusView }
+])
+
+/** 跳到该主机的状态页（手机端与桌面端同一条路）。 */
+function openStatusView(): void {
+  void router.push({ name: 'host-status', params: { hostId: hostId.value } })
+}
+
+/** 连接方式（socket / tcp / agent）的 i18n key：显式登记，不在模板里拼。 */
+const CONNECTION_TYPE_KEY: Record<'socket' | 'tcp' | 'agent', string> = {
+  socket: 'mobile.hosts.connectionType.socket',
+  tcp: 'mobile.hosts.connectionType.tcp',
+  agent: 'mobile.hosts.connectionType.agent'
+}
+
+const mobileTypeLabel = computed(() => {
+  const target = currentHost.value
+  if (!target) return '—'
+
+  return t(CONNECTION_TYPE_KEY[target.type])
+})
+
+const mobileTone = computed(() => hostTone(currentHost.value?.status))
+const mobileStatusLabel = computed(() => t(HOST_TONE_LABEL_KEY[mobileTone.value]))
+
+/**
+ * 最后观测时刻。
+ *
+ * ⚠️ socket / tcp 主机**没有**通用的「最后一次连上是什么时候」字段（后端契约里
+ * 只有 Agent 模式专属的 `agentLastSeenAt`），拿不到就显示「状态未知」——
+ * **不编造**。
+ */
+const mobileObservedAt = computed(() => {
+  const target = currentHost.value
+  if (!target) return null
+
+  return resolveObservedAt(target, host.lastSyncedAt)
+})
+
+const mobileObservedClock = computed(() => {
+  const at = mobileObservedAt.value
+  if (!at) return ''
+
+  return clockOf(at)
+})
+
+/**
+ * 手机端的信息分组。
+ *
+ * 与桌面的 `infoSections` 的差别：**三张卡恒在**（哪怕没有内容）。
+ * 桌面上没有内容的卡直接不渲染，是因为桌面一屏放得下；
+ * 手机上是**筛选器**，选中的那一组没内容时用户要看到「无匹配」而不是空白，
+ * 所以没内容的组也必须能被选中。
+ */
+interface MobileSection {
+  key: string
+  title: string
+  description: string
+  groups: InfoGroup[]
+}
+
+const mobileSections = computed<MobileSection[]>(() => [
+  {
+    key: 'host',
+    title: t('host.info.title'),
+    description: t('host.info.hint'),
+    groups: [{ rows: hostRows.value }]
+  },
+  {
+    key: 'engine',
+    title: t('host.engine.title'),
+    description: t('host.engine.hint'),
+    groups: engineGroups.value
+  },
+  {
+    key: 'security',
+    title: t('host.security.title'),
+    description: t('host.security.hint'),
+    groups: [{ rows: securityRows.value }]
+  }
+])
+
+/** 选中的分组；`null` = 全部都看。 */
+const mobileSectionKey = ref<string | null>(null)
+
+/** 分组筛选 chips：标题来自三张卡自己的标题，不另造一套文案。 */
+const mobileSectionChips = computed(() =>
+  mobileSections.value.map((section) => ({ key: section.key, label: section.title }))
+)
+
+/** 当前选中的分组（`null` = 全部）。 */
+const mobileSelectedSection = computed(
+  () => mobileSections.value.find((section) => section.key === mobileSectionKey.value) ?? null
+)
+
+/** 手机端要渲染的分组：选了哪组就只渲染那组，否则三组都渲染。 */
+const mobileVisibleSections = computed(() =>
+  mobileSectionKey.value
+    ? mobileSelectedSection.value
+      ? [mobileSelectedSection.value]
+      : []
+    : mobileSections.value
+)
+
+/**
+ * 一行算不算「有数据」。
+ *
+ * ⚠️ 占位符「—」表示的是「守护进程没给这一项」（**未同步**），
+ * 不是「这台机器没有这项」。两者混算的话每组恒有几行，
+ * 「无匹配」这一态就永远出不来。
+ */
+function isFilledRow(row: InfoRow): boolean {
+  return row.value !== MISSING && row.value.trim() !== ''
+}
+
+/** 当前可见的**有效行数**：选了分组就只看那一组，否则三组都算。 */
+const mobileVisibleRows = computed(() => {
+  const sections = mobileSectionKey.value ? [mobileSelectedSection.value] : mobileSections.value
+
+  return sections.reduce(
+    (total, section) => {
+      if (!section) return total
+      return (
+        total +
+        section.groups.reduce((sum, group) => sum + group.rows.filter(isFilledRow).length, 0)
+      )
+    },
+    0
+  )
+})
+
+/** 这台主机一个状态字段都没同步下来（离线且没有概览数据）。 */
+const hasAnyHostData = computed(() => {
+  const target = currentHost.value
+  if (!target) return false
+
+  return !!(target.counts || target.version || target.daemon)
+})
+
+/**
+ * 手机端的反馈态（六态）。
+ *
+ * - `loading`：主机列表还在加载；
+ * - `error`：主机列表加载失败；
+ * - `forbidden`：这台主机不在当前账号可见的主机列表里；
+ * - `offline`：主机离线 —— **横幅形态**，页面内容照常展示（快照还要看）；
+ * - `empty`：主机可见，但一条状态数据都没同步下来；
+ * - `no-match`：选中的信息分组在这台主机上没有数据。
+ */
+const mobileState = computed<
+  'loading' | 'error' | 'forbidden' | 'offline' | 'empty' | 'no-match' | undefined
+>(() => {
+  if (host.loading && !currentHost.value) return 'loading'
+  if (host.error) return 'error'
+  if (!currentHost.value) return 'forbidden'
+  if (currentHost.value.status === 'offline') return 'offline'
+  if (mobileSectionKey.value && mobileVisibleRows.value === 0) return 'no-match'
+  if (!hasAnyHostData.value && mobileVisibleRows.value === 0) return 'empty'
+
+  return undefined
+})
+
+/**
+ * 反馈态是否**整页替换**内容。
+ *
+ * ⚠️ `offline` 是唯一的例外：离线时页面上仍是「上次同步时的样子」，
+ * 整页替换等于把用户要看的东西藏起来。
+ */
+const blockingState = computed(() => {
+  const state = mobileState.value
+  if (state === undefined || state === 'offline') return undefined
+
+  return state
+})
+
+/** 反馈态的下一步：每一种都有一条走得通的路。 */
+const stateAction = computed(() => {
+  if (blockingState.value === 'error') {
+    return {
+      label: t('common.retry'),
+      icon: 'i-carbon-renew',
+      run: () => {
+        void host.loadHosts()
+      }
+    }
+  }
+
+  if (blockingState.value === 'no-match') {
+    return {
+      label: t('mobile.common.clearFilters'),
+      icon: 'i-carbon-filter-remove',
+      run: () => {
+        mobileSectionKey.value = null
+      }
+    }
+  }
+
+  if (blockingState.value === 'forbidden') {
+    return {
+      label: t('mobile.common.backToOverview'),
+      icon: 'i-carbon-arrow-left',
+      run: () => {
+        void router.push('/overview')
+      }
+    }
+  }
+
+  return undefined
+})
+
+/**
+ * 切换主机时清掉分组筛选。
+ *
+ * 否则会拿着上一台主机的筛选去看下一台——选中的分组在新主机上多半没内容，
+ * 用户看到的是一片空白，还以为这台主机什么都不知道。
+ */
+watch(hostId, () => {
+  mobileSectionKey.value = null
+})
+
 </script>
 
 <template>
+
+  <template v-if="isMobile">
+    <header class="mb-3 flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="text-lg font-semibold text-content-strong app-truncate">
+          {{ t('nav.hostDashboard') }}
+        </h1>
+        <p class="mt-0.5 text-xs text-content-muted app-truncate">
+          {{ currentHost?.name ?? hostId }}
+        </p>
+      </div>
+      <MobileResourceMenu
+        :label="`${currentHost?.name ?? hostId} · ${t('common.actions')}`"
+        :actions="mobilePageActions"
+      />
+    </header>
+
+    <!--
+      离线横幅：**不整页替换**。
+      快照里的计数与信息仍然要看得到，只是必须标清「这是什么时候的」。
+    -->
+    <MobileHostOfflineNotice
+      v-if="mobileState === 'offline'"
+      class="mb-3"
+      :observed-at="mobileObservedClock"
+      @retry="onRefresh"
+    />
+
+    <!-- 其余反馈态（loading / error / forbidden / empty / no-match）：整页替换。 -->
+    <MobileStateBlock
+      v-if="blockingState"
+      :kind="blockingState"
+      :description="blockingState === 'error' ? (host.error ?? undefined) : undefined"
+      :action="stateAction"
+    />
+
+    <template v-else>
+      <!--
+        主机身份：名称 + 状态药丸 + 连接方式 + 端点。
+        窄屏上一行放不下「名称 + 药丸 + 类型 + 端点」，所以端点单独一行并折行。
+      -->
+      <section class="app-card px-4 py-3.5">
+        <div class="flex items-start justify-between gap-2">
+          <h2 class="min-w-0 flex-1 break-all text-base font-semibold text-content-strong">
+            {{ currentHost?.name ?? hostId }}
+          </h2>
+          <span class="app-chip shrink-0" :class="HOST_TONE_CHIP[mobileTone]">
+            {{ mobileStatusLabel }}
+          </span>
+        </div>
+
+        <dl class="mt-2.5 grid gap-1.5">
+          <div class="flex items-baseline gap-3">
+            <dt class="w-20 shrink-0 text-xs text-content-muted">{{ t('host.form.type') }}</dt>
+            <dd class="min-w-0 flex-1 text-[13px] text-content-body break-all">
+              {{ mobileTypeLabel }}
+            </dd>
+          </div>
+          <div v-if="currentHost?.endpoint" class="flex items-baseline gap-3">
+            <dt class="w-20 shrink-0 text-xs text-content-muted">{{ t('host.col.endpoint') }}</dt>
+            <dd class="min-w-0 flex-1 text-[13px] font-mono text-content-muted break-all">
+              {{ currentHost.endpoint }}
+            </dd>
+          </div>
+          <div class="flex items-baseline gap-3">
+            <dt class="w-20 shrink-0 text-xs text-content-muted">{{ t('mobile.hosts.observed') }}</dt>
+            <dd class="min-w-0 flex-1 text-[13px] text-content-body app-tabular">
+              {{ mobileObservedClock || t('mobile.common.state.unknown') }}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <!--
+        资源概览：四个计数磁贴，**双列**。
+        触控目标 ≥ 44px（`min-h-11`），点击直达对应资源页；
+        计数缺失时显示「—」而不是 0（0 会被读成「真的没有」）。
+      -->
+      <section class="app-card mt-3 px-4 py-3.5">
+        <h2 class="text-sm font-semibold text-content-strong">{{ t('mobile.resources') }}</h2>
+        <div class="mt-2.5 grid grid-cols-2 gap-2">
+          <button
+            v-for="r in resources"
+            :key="r.key"
+            type="button"
+            class="app-card app-card-interactive flex min-h-11 flex-col items-start gap-0.5 px-3 py-2.5 text-left"
+            :title="missingHint"
+            @click="goResource(r.key)"
+          >
+            <span class="flex w-full items-center gap-1.5">
+              <span class="text-sm text-content-faint" :class="r.icon" aria-hidden="true" />
+              <span class="min-w-0 flex-1 text-xs text-content-muted app-truncate">{{ r.label }}</span>
+            </span>
+            <span
+              class="text-xl font-semibold leading-none app-tabular"
+              :class="countOf(r.key) == null ? 'text-content-faint' : 'text-content-strong'"
+            >
+              {{ countOf(r.key) ?? MISSING }}
+            </span>
+          </button>
+        </div>
+
+        <!--
+          容器状态明细：运行 / 停止 / 健康 / 不健康。
+          四个数回答的是不同的问题（有没有挂掉的、服务还活着吗），
+          所以单独一行列出，不塞进磁贴里挤成一团。
+        -->
+        <ul v-if="containerBreakdown" class="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5">
+          <li
+            v-for="item in containerBreakdown"
+            :key="item.key"
+            class="flex items-center gap-1.5"
+          >
+            <span class="shrink-0 text-xs leading-none" :class="[item.icon, item.tone]" aria-hidden="true" />
+            <span class="text-xs font-semibold app-tabular text-content-body">{{ item.value }}</span>
+            <span class="min-w-0 truncate text-xs text-content-muted">{{ item.label }}</span>
+          </li>
+        </ul>
+
+        <!-- 镜像层占用的磁盘空间：只给大小，单位自带语义 -->
+        <p v-if="imagesDiskUsage" class="mt-3 flex items-center gap-1.5 text-xs text-content-muted">
+          <span class="i-carbon-data-base shrink-0 text-sm text-content-faint" aria-hidden="true" />
+          <span class="app-tabular">{{ imagesDiskUsage }}</span>
+        </p>
+      </section>
+
+      <!--
+        分组筛选：主机信息 / 引擎信息 / 仓库与安全。
+        手机上三张卡纵向堆起来很长，所以给一组可横滑的 chips 切换看哪一张；
+        选中的那组没内容时显示「无匹配」，而不是一片空白。
+      -->
+      <div class="app-card mt-3 px-1 py-1">
+        <div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          <button
+            v-for="chip in mobileSectionChips"
+            :key="chip.key"
+            type="button"
+            class="min-h-11 shrink-0 rounded-md border px-3 text-xs transition-colors"
+            :class="
+              mobileSectionKey === chip.key
+                ? 'border-transparent bg-brand-500/10 text-brand-600 dark:text-brand-400'
+                : 'border-line-subtle text-content-muted'
+            "
+            @click="mobileSectionKey = mobileSectionKey === chip.key ? null : chip.key"
+          >
+            {{ chip.label }}
+          </button>
+        </div>
+      </div>
+
+      <!--
+        信息卡：每组一张，标题用**该组自己的** i18n key
+        （主机信息 / 引擎信息 / 仓库与安全），不另造一个统称。
+        值允许折行而不是截断：存储驱动、插件列表这些值本来就长。
+      -->
+      <section v-for="section in mobileVisibleSections" :key="section.key" class="app-card mt-3 px-4 py-3.5">
+        <h2 class="text-sm font-semibold text-content-strong">{{ section.title }}</h2>
+        <p class="mt-0.5 text-xs text-content-muted">{{ section.description }}</p>
+
+        <div v-for="group in section.groups" :key="group.title ?? '_'" class="mt-3 first:mt-0">
+          <h3 v-if="group.title" class="mb-1 text-xs font-medium text-content-muted">
+            {{ group.title }}
+          </h3>
+          <dl class="grid gap-2">
+            <div
+              v-for="row in group.rows"
+              :key="row.label"
+              class="border-b border-dashed border-line-subtle pb-2 last:border-0 last:pb-0"
+            >
+              <dt class="text-xs text-content-muted">{{ row.label }}</dt>
+              <dd
+                class="mt-0.5 text-[13px] font-mono break-all"
+                :class="row.value === MISSING ? 'text-content-faint' : 'text-content-body'"
+              >
+                {{ row.value }}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <!-- 引擎自报的告警：单独成块，样式上区别于普通信息卡 -->
+      <div
+        v-if="engineWarnings.length > 0"
+        class="app-card mt-3 border-status-warn/40 bg-status-warn-soft/60 px-4 py-3"
+      >
+        <p class="flex items-center gap-2 text-sm font-semibold text-status-warn">
+          <span class="i-carbon-warning-alt" aria-hidden="true" />
+          {{ t('host.engine.warnings') }}
+        </p>
+        <ul class="mt-2 space-y-1 text-xs text-content-body">
+          <li v-for="(warning, i) in engineWarnings" :key="i" class="break-all">{{ warning }}</li>
+        </ul>
+      </div>
+    </template>
+  </template>
+
+  <template v-else>
   <div class="app-stack">
     <HostHero :host="currentHost" :host-id="hostId" @refresh="onRefresh" />
 
@@ -617,4 +1056,5 @@ const infoSections = computed<InfoSection[]>(() => {
       </ul>
     </div>
   </div>
+  </template>
 </template>

@@ -184,7 +184,10 @@
       "anyTarget": "全部类型",
       "outcome": "结果",
       "search": "目标 / 主机 / 说明",
-      "targetType": "目标类型"
+      "targetType": "目标类型",
+      "timeRange": "时间范围",
+      "from": "开始日期",
+      "to": "结束日期"
     },
     "loadFailed": "审计日志加载失败",
     "outcome": {
@@ -1304,7 +1307,9 @@
       "retryHint": "失败项仍留在列表的选区里，可直接再试一次。",
       "backToList": "返回列表",
       "refreshList": "刷新列表"
-    }
+    },
+    "activityHits": "命中 {count} 项",
+    "activityDetail": "查看详情"
   },
   "nav": {
     "alerts": "告警规则",
@@ -1460,7 +1465,10 @@
     "imageUpdate": {
       "available": "镜像「{image}」（{host}）有新版本",
       "failed": "镜像「{image}」（{host}）更新失败：{detail}"
-    }
+    },
+    "markRead": "标记已读",
+    "severityAll": "全部级别",
+    "sourceAll": "全部来源"
   },
   "alert": {
     "tab": {

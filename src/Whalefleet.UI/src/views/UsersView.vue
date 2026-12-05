@@ -10,6 +10,13 @@ import UserFormDialog from '@/components/business/UserFormDialog.vue'
 import ResetPasswordDialog from '@/components/business/ResetPasswordDialog.vue'
 import HostAccessDialog from '@/components/business/HostAccessDialog.vue'
 import UserSessionsDialog from '@/components/business/UserSessionsDialog.vue'
+import MobileResourceList from '@/components/common/MobileResourceList.vue'
+import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
+import MobileDangerConfirm from '@/components/common/MobileDangerConfirm.vue'
+import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import type { MobileStateAction, MobileStateKind } from '@/components/common/MobileStateBlock.vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useRouter } from 'vue-router'
 import { deleteUser, listUsers, setUserEnabled } from '@/api/user'
 import { ApiRequestError } from '@/api'
 import { useAuthStore } from '@/stores/auth'
@@ -34,12 +41,23 @@ import type { AdminUserSummary } from '@/types/api'
 const { t } = useI18n()
 const auth = useAuthStore()
 
+/**
+ * 手机布局。
+ *
+ * 手机端走**卡片列表**：桌面表格的操作列要横向滚动才看得见，
+ * 而行内纯图标按钮在手机上既不可发现也不够 44px。
+ */
+const isMobile = useMobileLayout()
+const router = useRouter()
+
 const users = ref<AdminUserSummary[]>([])
 const total = ref(0)
 const pageIndex = ref(0)
 const pageSize = ref(20)
 const loading = ref(false)
 const error = ref<string | null>(null)
+/** 失败时的错误码：用于区分「没权限」与「一般失败」两种手机反馈态。 */
+const errorCode = ref<number | null>(null)
 const busyIds = ref<Set<string>>(new Set())
 const createDialogVisible = ref(false)
 const resetDialogVisible = ref(false)
@@ -51,6 +69,10 @@ const accessDialogVisible = ref(false)
 /** 待查看会话的目标用户 */
 const sessionsTarget = ref<AdminUserSummary | null>(null)
 const sessionsDialogVisible = ref(false)
+/** 手机端删除确认：待删除的目标（`null` = 没有待确认的删除）。 */
+const removeTarget = ref<AdminUserSummary | null>(null)
+const removeVisible = ref(false)
+const removeBusy = ref(false)
 
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
 const isEmpty = computed(() => !loading.value && error.value === null && users.value.length === 0)
@@ -66,8 +88,10 @@ async function load(): Promise<void> {
     pageIndex.value = result.pageIndex
     pageSize.value = result.pageSize
     error.value = null
+    errorCode.value = null
   } catch (e) {
     error.value = e instanceof ApiRequestError ? e.message : String(e)
+    errorCode.value = e instanceof ApiRequestError ? e.code : null
   } finally {
     loading.value = false
   }
@@ -98,7 +122,24 @@ function markBusy(id: string, busy: boolean): void {
   busyIds.value = next
 }
 
+/**
+ * 删除一个用户。
+ *
+ * ⚠️ 桌面与手机走**两条不同的确认路径**：
+ * - 桌面：`ElMessageBox.confirm`（弹窗里能完整放三段提示）；
+ * - 手机：`MobileDangerConfirm`（全屏单栏 + 输入用户名才让提交）。
+ *
+ * 手机上不用 `ElMessageBox` 的原因是它只有一个小弹窗：
+ * 软键盘弹起后，「删的是谁」与「会发生什么」几乎读不到，
+ * 而删除用户会**撤销对方的全部会话**——这一步值得让用户多看一眼。
+ */
 async function onDelete(user: AdminUserSummary): Promise<void> {
+  if (isMobile.value) {
+    removeTarget.value = user
+    removeVisible.value = true
+    return
+  }
+
   try {
     await ElMessageBox.confirm(
       h('div', { class: 'flex flex-col gap-1' }, [
@@ -118,14 +159,30 @@ async function onDelete(user: AdminUserSummary): Promise<void> {
     return
   }
 
+  await performDelete(user)
+}
+
+/** 真正执行删除（两条确认路径共用）。 */
+async function performDelete(user: AdminUserSummary): Promise<void> {
   markBusy(user.id, true)
+  removeBusy.value = true
   try {
     await deleteUser(user.id)
     ElMessage({ type: 'success', message: t('user.delete.done', { name: user.username }) })
+    removeVisible.value = false
   } finally {
     await load()
     markBusy(user.id, false)
+    removeBusy.value = false
   }
+}
+
+/** 手机端危险确认通过。 */
+async function confirmRemove(): Promise<void> {
+  const target = removeTarget.value
+  if (!target) return
+
+  await performDelete(target)
 }
 
 function openReset(user: AdminUserSummary): void {
@@ -204,12 +261,128 @@ async function emitSaved(): Promise<void> {
   await load()
 }
 
+/**
+ * 手机端的反馈态。
+ *
+ * | 情况 | 状态 | 为什么这么分 |
+ * |------|------|-------------|
+ * | 加载中 | `loading` | 只出骨架，不出文案 |
+ * | 没权限（1500 / 1501） | `forbidden` | 说清是权限问题，而不是一句「加载失败」 |
+ * | 其它失败 | `error` | 显示服务端给的原因 |
+ * | 一个用户都没有 | `empty` | 给「新建用户」的出口 |
+ *
+ * ⚠️ 用户列表**没有服务端搜索**，因此不会出现「筛选无结果」：
+ * 手机端也不做前端过滤（只能筛到当前页，命中数会变成假数字）。
+ */
+const mobileState = computed<MobileStateKind | null>(() => {
+  if (loading.value) return 'loading'
+  if (error.value !== null) {
+    if (errorCode.value === 1500 || errorCode.value === 1501) return 'forbidden'
+    return 'error'
+  }
+  if (users.value.length === 0) return 'empty'
+  return null
+})
+
+/**
+ * 反馈态的下一步。
+ *
+ * - **空清单** → 「新建用户」（不是「清除筛选」——后者会把用户引到一条走不通的路上）；
+ * - **没权限** → 「返回总览」（权限不足时待在这一页没有出路）；
+ * - 失败由 `MobileResourceList` 自己给「重试」。
+ */
+const mobileStateAction = computed<MobileStateAction | undefined>(() => {
+  if (mobileState.value === 'empty') {
+    return {
+      label: t('user.action.create'),
+      icon: 'i-carbon-add',
+      run: () => {
+        createDialogVisible.value = true
+      }
+    }
+  }
+  if (mobileState.value === 'forbidden') {
+    return {
+      label: t('mobile.common.backToOverview'),
+      icon: 'i-carbon-arrow-left',
+      run: () => {
+        void router.push('/overview')
+      }
+    }
+  }
+  return undefined
+})
+
+/**
+ * 页面级动作（进页头的 `⋯`）。
+ *
+ * 手机上页头只留这一个入口：搜索框会把页头塞满，
+ * 而真正要读的东西（命中数）反而被挤掉。
+ */
+const mobilePageActions = computed<MobileResourceAction[]>(() => [
+  {
+    label: t('user.action.create'),
+    icon: 'i-carbon-add',
+    run: () => {
+      createDialogVisible.value = true
+    }
+  },
+  { label: t('common.refresh'), icon: 'i-carbon-renew', run: load }
+])
+
+/**
+ * 行级动作（进卡片右侧**唯一**的 `⋯`）。
+ *
+ * 每一项都**带文字**：手机上的纯图标要靠猜，
+ * 而「停用」与「删除」的差别正是最不该靠猜的地方。
+ */
+function mobileRowActions(user: AdminUserSummary): MobileResourceAction[] {
+  return [
+    {
+      label: t('user.action.roles'),
+      icon: 'i-carbon-user-role',
+      run: () => openAccess(user)
+    },
+    {
+      label: t('user.action.sessions'),
+      icon: 'i-carbon-screen',
+      run: () => openSessions(user)
+    },
+    {
+      label: user.isDisabled ? t('user.action.enable') : t('user.action.disable'),
+      icon: user.isDisabled ? 'i-carbon-toggle-on' : 'i-carbon-toggle-off',
+      // 自己那一行不能停用：停用等于把自己踢下线
+      disabled: isSelf(user) && !user.isDisabled,
+      run: () => toggleEnabled(user)
+    },
+    {
+      label: t('user.action.resetPassword'),
+      icon: 'i-carbon-password',
+      run: () => openReset(user)
+    },
+    {
+      label: t('common.delete'),
+      icon: 'i-carbon-trash-can',
+      danger: true,
+      // 自己那一行删不掉：后端有同样的护栏，界面上直接挡住比报错好
+      disabled: isSelf(user),
+      run: () => onDelete(user)
+    }
+  ]
+}
+
 watch(() => auth.user?.username, load, { immediate: true })
 </script>
 
 <template>
   <div>
+    <!--
+      ⚠️ 桌面页头在手机分支**不挂载**：手机形态的标题与页头 `⋯`
+      由 `MobileResourceList` 自己渲染（标题 + 命中数 + `⋯`），
+      两个标题同时出现会让用户以为页面上有两份东西。
+    -->
     <PageHeader
+      v-if="!isMobile"
       icon="i-carbon-user-multiple"
       :title="t('nav.users')"
       :subtitle="t('page.users.subtitle')"
@@ -223,7 +396,77 @@ watch(() => auth.user?.username, load, { immediate: true })
       </template>
     </PageHeader>
 
-    <SectionCard density="flush">
+    <!--
+      手机形态：**卡片列表**。
+      ⚠️ 与桌面表格**互斥挂载**（`v-if` / `v-else`）——
+      桌面表格的操作列在手机上要横向滚动才看得见。
+    -->
+    <MobileResourceList
+      v-if="isMobile"
+      :title="t('nav.users')"
+      :total-label="t('user.total', { total })"
+      :actions="mobilePageActions"
+      :loading="loading"
+      :error="error"
+      :state="mobileState ?? undefined"
+      :state-action="mobileStateAction"
+      :empty="isEmpty ? t('user.empty') : undefined"
+      :page-index="pageIndex"
+      :page-count="pageCount"
+      @change-page="goToPage"
+      @retry="load"
+    >
+      <MobileResourceCard
+        v-for="row in users"
+        :key="row.id"
+        :title="row.username"
+        :actions="mobileRowActions(row)"
+        passive
+      >
+        <!--
+          标题行右侧：账号状态 + 「当前账号」。
+          ⚠️ 状态放**标题行**而不是摘要行——摘要行是「事实位」，
+          状态是「这条记录现在怎么样」，两者混在一起会把摘要读成三样。
+        -->
+        <template #badge>
+          <el-tag v-if="isSelf(row)" size="small" type="info">
+            {{ t('user.badge.self') }}
+          </el-tag>
+          <el-tag v-if="row.isDisabled" size="small" type="danger">
+            {{ t('user.status.disabled') }}
+          </el-tag>
+          <el-tag v-else-if="row.mustChangePassword" size="small" type="warning">
+            {{ t('user.status.mustChange') }}
+          </el-tag>
+          <el-tag v-else size="small" type="success">
+            {{ t('user.status.enabled') }}
+          </el-tag>
+        </template>
+
+        <!--
+          摘要：**角色**（多个角色都列出来）与**创建时间**。
+          ⚠️ 只显示第一个角色会让「他为什么能点那个」在界面上找不到依据。
+        -->
+        <el-tag
+          v-for="role in row.roles"
+          :key="role"
+          size="small"
+          type="info"
+          :title="role"
+        >
+          {{ roleLabel(role) }}
+        </el-tag>
+        <!-- 空数组是**正常状态**（新建用户到被分配角色之间），不是缺数据 -->
+        <span v-if="row.roles.length === 0" class="text-xs text-content-muted">
+          {{ t('user.role.none') }}
+        </span>
+        <span class="text-xs text-content-muted">
+          {{ t('user.col.created') }} · {{ formatDateTime(row.creationTime) }}
+        </span>
+      </MobileResourceCard>
+    </MobileResourceList>
+
+    <SectionCard v-else density="flush">
       <template #actions>
         <span class="text-xs text-content-muted">{{ loading && total === 0 ? t('common.loading') : t('user.total', { total }) }}</span>
       </template>
@@ -379,5 +622,23 @@ watch(() => auth.user?.username, load, { immediate: true })
     <ResetPasswordDialog v-model="resetDialogVisible" :user="resetTarget" @updated="load" />
     <HostAccessDialog v-model="accessDialogVisible" :user="accessTarget" @saved="emitSaved" />
     <UserSessionsDialog v-model="sessionsDialogVisible" :user="sessionsTarget" @changed="load" />
+
+    <!--
+      手机端的删除确认：输入**用户名**才让提交。
+      ⚠️ 主机名这一栏写「全局作用域」：删用户不是某台机器上的操作，
+      它影响这个账号在**所有**主机上的访问。
+    -->
+    <MobileDangerConfirm
+      v-model="removeVisible"
+      mode="name"
+      :host="t('permission.scope.global')"
+      :action="t('common.delete')"
+      :object-name="removeTarget?.username ?? ''"
+      :submitting="removeBusy"
+      @confirm="confirmRemove"
+    >
+      <p class="text-xs text-status-warn">{{ t('user.confirm.delete.sessions') }}</p>
+      <p class="text-xs text-content-muted">{{ t('user.confirm.delete.soft') }}</p>
+    </MobileDangerConfirm>
   </div>
 </template>

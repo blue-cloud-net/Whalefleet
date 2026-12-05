@@ -14,6 +14,8 @@ import {
 } from '@/api/role'
 import { ApiRequestError } from '@/api'
 import { roleText } from '@/utils/roles'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
 import type { AdminHostSummary, AdminUserSummary, RoleSummary } from '@/types/api'
 
 /**
@@ -57,6 +59,17 @@ const errorMessage = ref<string | null>(null)
 
 /** 全局分配（对所有主机生效，只贡献全局权限）。 */
 const globalRoleIds = ref<string[]>([])
+
+/**
+ * 手机布局（0.20.0 移动端适配，任务 S14）。
+ *
+ * ⚠️ 这里不用 `useMobileFormDialog`：授权对话框没有草稿保护需求
+ * （它提交的是**差量**，不是一份待保存的表单）。
+ */
+const mobile = useMobileLayout()
+
+/** 对话框打开时收起底部导航条（否则它会压住对话框底部）。 */
+useHideMobileBottomBar(() => mobile.value && visible.value)
 
 /** 主机名 → 该主机上持有的角色主键。值缺失 / 空数组表示「在这台机器上没有角色」。 */
 const hostRoleIds = ref<Record<string, string[]>>({})
@@ -219,6 +232,8 @@ function roleLabel(roleId: string): string {
     v-model="visible"
     :title="t('roleAssign.title')"
     width="min(760px, 94vw)"
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
     :close-on-click-modal="!submitting"
     :close-on-press-escape="!submitting"
   >
@@ -277,7 +292,40 @@ function roleLabel(roleId: string): string {
           </div>
           <p class="mb-2 text-xs text-content-muted">{{ t('roleAssign.hostHint') }}</p>
 
-          <table class="w-full text-sm">
+          <!--
+            手机端：主机与它的角色**上下排**（单栏）。
+            ⚠️ 桌面那张表是两列（主机 / 角色），
+            在 390px 宽的屏幕上主机列会把角色下拉挤到只剩几个字符。
+          -->
+          <div v-if="mobile" class="grid gap-3">
+            <div
+              v-for="host in hosts"
+              :key="host.name"
+              class="rounded-md border border-line-subtle p-3"
+            >
+              <div class="mb-2 min-w-0">
+                <div class="font-medium text-content-strong">{{ host.name }}</div>
+                <div class="font-mono text-xs text-content-faint">{{ host.endpoint }}</div>
+              </div>
+              <el-select
+                v-model="hostRoleIds[host.name]"
+                multiple
+                clearable
+                class="w-full"
+                :disabled="submitting"
+                :placeholder="t('roleAssign.none')"
+              >
+                <el-option
+                  v-for="role in roles"
+                  :key="role.id"
+                  :label="roleOptionLabel(role)"
+                  :value="role.id"
+                />
+              </el-select>
+            </div>
+          </div>
+
+          <table v-else class="w-full text-sm">
             <thead>
               <tr class="border-b border-line-subtle text-left text-xs text-content-muted">
                 <th class="py-2 pr-3 font-medium">{{ t('roleAssign.col.host') }}</th>
@@ -327,8 +375,11 @@ function roleLabel(roleId: string): string {
 
     <ContainerRoleAssignments v-if="user" :user-id="user.id" />
     <template #footer>
-      <el-button :disabled="submitting" @click="visible = false">{{ t('common.cancel') }}</el-button>
+      <el-button :class="mobile ? 'flex-1' : ''" :disabled="submitting" @click="visible = false">
+        {{ t('common.cancel') }}
+      </el-button>
       <el-button
+        :class="mobile ? 'flex-1' : ''"
         type="primary"
         :loading="submitting"
         :disabled="loading || !dirty"

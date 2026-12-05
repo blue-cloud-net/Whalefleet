@@ -3,6 +3,8 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listUserSessions, revokeAllUserSessions, revokeUserSession } from '@/api/user'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
 import { formatDateTime } from '@/utils/datetime'
 import IconActionButton from '@/components/common/IconActionButton.vue'
 import type { AdminUserSummary, UserSessionSummary } from '@/types/api'
@@ -33,6 +35,17 @@ const sessions = ref<UserSessionSummary[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const busy = ref(false)
+
+/**
+ * 手机布局（0.20.0 移动端适配，任务 S14）。
+ *
+ * ⚠️ 这里不用 `useMobileFormDialog`：会话列表**没有草稿**
+ * （它是一次性读 + 一次撤销），用不上草稿保护那套。
+ */
+const mobile = useMobileLayout()
+
+/** 对话框打开时收起底部导航条（否则它会压住对话框底部）。 */
+useHideMobileBottomBar(() => mobile.value && props.modelValue)
 
 async function load(): Promise<void> {
   if (!props.user) return
@@ -118,11 +131,26 @@ watch(
     :model-value="modelValue"
     :title="t('user.session.title')"
     width="min(920px, 92vw)"
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="flex items-center justify-between gap-3 flex-wrap mb-3">
       <span class="text-sm text-content-body">{{ user?.username }}</span>
-      <el-button size="small" :loading="busy" @click="revokeAll">
+      <!--
+        ⚠️ 手机端用原生 `button`（44px）：Element Plus 的 small 按钮只有 24px 高，
+        够不到手机上的触控门槛。
+      -->
+      <button
+        v-if="mobile"
+        type="button"
+        class="mobile-session-action is-neutral"
+        :disabled="busy"
+        @click="revokeAll"
+      >
+        {{ t('user.session.revokeAll') }}
+      </button>
+      <el-button v-else size="small" :loading="busy" @click="revokeAll">
         {{ t('user.session.revokeAll') }}
       </el-button>
     </div>
@@ -130,6 +158,36 @@ watch(
     <div v-if="error" class="py-6 flex flex-col items-center gap-3">
       <p class="text-sm text-content-muted">{{ error }}</p>
       <el-button size="small" @click="load">{{ t('common.retry') }}</el-button>
+    </div>
+
+    <!--
+      手机端：会话用**单栏清单**（不是表格）。
+      ⚠️ 桌面那张表有六列，在 390px 宽的屏幕上只能横向滚动，
+      而「强制登出」恰好在最后一列——最需要被看到的操作最难被找到。
+    -->
+    <div v-if="mobile" v-loading="loading" class="grid gap-2">
+      <p v-if="!loading && sessions.length === 0" class="text-sm text-content-muted">
+        {{ t('user.session.empty') }}
+      </p>
+      <div v-for="row in sessions" :key="row.sessionId" class="mobile-session-row">
+        <div class="min-w-0">
+          <div class="text-sm text-content-body">{{ formatDateTime(row.createdAt) }}</div>
+          <div class="text-xs text-content-muted">
+            {{ row.createdIp ?? '—' }} · {{ row.userAgent ?? '—' }}
+          </div>
+          <div class="text-xs text-content-faint">
+            {{ t('user.session.col.fingerprint') }}: {{ row.deviceFingerprint?.slice(0, 12) ?? '—' }}
+          </div>
+        </div>
+        <button
+          type="button"
+          class="mobile-session-action"
+          :disabled="busy"
+          @click="revoke(row)"
+        >
+          {{ t('user.session.revoke') }}
+        </button>
+      </div>
     </div>
 
     <el-table v-else v-loading="loading" :data="sessions" size="small" empty-text="">
@@ -199,3 +257,45 @@ watch(
     </template>
   </el-dialog>
 </template>
+
+<style scoped>
+/*
+  手机端会话清单的行。
+  ⚠️ 触控目标 ≥ 44px：桌面表格里那个 28px 的图标按钮
+  在手机上既不可发现也不够高。
+*/
+.mobile-session-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  min-width: 0;
+  padding: .5rem .625rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+.mobile-session-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 .75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card-hover);
+  color: rgb(var(--status-down));
+  font: inherit;
+  font-size: .875rem;
+  white-space: nowrap;
+}
+.mobile-session-action:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+/* 「全部登出」不是危险动作：框体保持中性色 */
+.mobile-session-action.is-neutral {
+  color: rgb(var(--text-body));
+}
+</style>

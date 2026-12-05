@@ -184,7 +184,10 @@
       "anyTarget": "Any type",
       "outcome": "Result",
       "search": "Target / host / detail",
-      "targetType": "Target type"
+      "targetType": "Target type",
+      "timeRange": "Time range",
+      "from": "Start date",
+      "to": "End date"
     },
     "loadFailed": "Failed to load audit logs",
     "outcome": {
@@ -1304,7 +1307,9 @@
       "retryHint": "Failed items are still selected in the list — you can retry them right away.",
       "backToList": "Back to list",
       "refreshList": "Refresh list"
-    }
+    },
+    "activityHits": "{count} results",
+    "activityDetail": "View details"
   },
   "nav": {
     "alerts": "Alert rules",
@@ -1460,7 +1465,10 @@
     "imageUpdate": {
       "available": "Image \"{image}\" on {host} has a new version",
       "failed": "Image update for \"{image}\" on {host} failed: {detail}"
-    }
+    },
+    "markRead": "Mark as read",
+    "severityAll": "All levels",
+    "sourceAll": "All sources"
   },
   "alert": {
     "tab": {
