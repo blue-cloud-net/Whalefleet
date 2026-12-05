@@ -807,7 +807,7 @@ function applyMobileContainerFilter(_: string, value: string) {
               <h2 class="text-sm font-semibold text-content-strong">
                 {{ t('compose.section.compose') }}
               </h2>
-              <CopyableText v-if="detail.composeContent" :value="detail.composeContent" />
+              <CopyableText v-if="detail.composeContent" :value="detail.composeContent" hit="comfortable" />
             </div>
             <pre v-if="detail.composeContent" class="compose-yaml-body">{{ detail.composeContent }}</pre>
             <EmptyState
@@ -1059,7 +1059,7 @@ function applyMobileContainerFilter(_: string, value: string) {
         <SectionCard :title="t('compose.section.compose')">
           <template #actions>
             <!-- 复制按钮：原文只能看不能复制时，用户要手工框选一大段文本 -->
-            <CopyableText v-if="detail.composeContent" :value="detail.composeContent" />
+            <CopyableText v-if="detail.composeContent" :value="detail.composeContent" hit="comfortable" />
           </template>
 
           <template v-if="detail.composeContent">

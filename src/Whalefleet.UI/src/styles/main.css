@@ -747,6 +747,51 @@ html.dark {
      搜索框改成「吃掉剩余空间」。写在这里而不是每个列表页里改宽度类，
      是为了让「窄屏下搜索框撑满」这条约定只有一个地方。 */
   .app-list-toolbar__filters > .el-input { flex: 1 1 0%; min-width: 0; }
+  /*
+    ── 通用控件的触控目标（≥ 44×44）──
+    Element Plus 有三个控件在手机上默认尺寸偏小：
+    - `.el-radio-button__inner`：24px 高，宽度随文字长短变化（36–46px）；
+    - `.el-radio`：单选行的高度由里面的圆点决定（32px）；
+    - `.el-switch`：**根节点没有固定宽度**，宽度由内部轨道 `.el-switch__core`
+      的 `min-width` 决定（默认 40px、小尺寸 30px）⇒ 命中区宽度不够。
+
+    抬到 44×44 的同时**不改变可见尺寸**：
+    - 单选按钮只补最小宽高，文字与内边距不变；
+    - 开关只把**根节点**撑到 44 并让 30/40px 的轨道居中，旋钮几何完全不变。
+
+    ⚠️ 为什么改**布局盒**而不是用伪元素外扩命中区：
+    外扩出来的部分不属于布局位 ⇒ 会盖到邻居身上（与 §3.9.7 记录的复制按钮
+    是同一类 bug），而且「命中区 = 布局盒」这条审计口径会失效。
+  */
+  .el-radio-button__inner {
+    display: inline-flex;
+    min-height: 44px;
+    min-width: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+  .el-radio {
+    min-height: 44px;
+    align-items: center;
+  }
+  .el-switch {
+    height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+  /*
+    对话框里的表单控件：`.mobile-form-dialog` 那一组只覆盖**手机全屏表单壳**，
+    而主机表单 / Agent 表单这类对话框在手机上仍是普通对话框
+    ⇒ 它们的输入框与按钮只有 32px 高。
+    这里按「凡是手机上的对话框都算」兜底（通用控件，改一次即可）。
+  */
+  .el-dialog .el-button {
+    min-height: 44px;
+  }
+  .el-dialog .el-input__wrapper,
+  .el-dialog .el-select__wrapper {
+    min-height: 44px;
+  }
 }
 /* 平板间距只给**精细指针**：粗指针设备在 ≤1023px 走的是手机布局
    （上面那块已经把 --spacing-page 压回 space-4），这里不能再抬回 space-5。 */
