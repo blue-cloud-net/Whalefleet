@@ -692,6 +692,8 @@
       "unknown": "Unknown"
     },
     "terminal": {
+      "openKeyboard": "Open keyboard",
+      "hideKeyboard": "Hide keyboard",
       "advanced": "Run a command",
       "close": "Close",
       "closed": "Session closed — the process inside the container ended with it.",
@@ -1137,6 +1139,34 @@
     },
     "total": "{total} total",
     "usedBy": "{count} containers"
+  },
+  "mobile": {
+    "navigation": "Main navigation",
+    "overview": "Overview",
+    "resources": "Resources",
+    "activity": "Activity",
+    "manage": "Manage",
+    "logs": "Logs",
+    "terminal": "Terminal",
+    "files": "Files",
+    "containerDetail": "Container details",
+    "discardDraftTitle": "Discard changes?",
+    "discardDraftMessage": "Your changes to this resource have not been saved.",
+    "discardDraft": "Discard changes",
+    "continueEditing": "Keep editing",
+    "logsReconnecting": "Reconnecting",
+    "logOptions": "Log options",
+    "recentLogs": "Recent container logs",
+    "noRecentLogs": "No recently viewed container logs",
+    "chooseContainer": "Choose a container in Resources",
+    "chooseHost": "Select a host",
+    "currentHost": "Current host",
+    "switchHost": "Switch host",
+    "switchCurrentHost": "Switch current host {host}",
+    "searchHosts": "Search hosts",
+    "noHosts": "No matching hosts",
+    "retry": "Retry",
+    "activityUnread": "Activity, {count} unread notifications"
   },
   "nav": {
     "alerts": "Alert rules",

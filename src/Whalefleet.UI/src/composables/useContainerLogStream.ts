@@ -32,7 +32,7 @@ import type { ContainerLogLine, ContainerLogPayload, RealtimeError } from '@/typ
  */
 
 /** 日志流的连接状态。 */
-export type LogStreamStatus = 'idle' | 'loading' | 'live' | 'error'
+export type LogStreamStatus = 'idle' | 'loading' | 'reconnecting' | 'live' | 'error'
 
 /**
  * 一次行集合变更的描述。
@@ -90,6 +90,8 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
   let lastStreamSeq = 0
   /** 是否已经发过首屏。 */
   let started = false
+  let disposed = false
+  let loadVersion = 0
 
   const isMock = (): boolean => import.meta.env.DEV && shouldUseMock()
 
@@ -149,7 +151,7 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
    *
    * @param payload 错误载荷。
    */
-  function onStreamError(payload: RealtimeError): void {
+  function onStreamError(payload: Pick<RealtimeError, 'message'>): void {
     error.value = payload?.message || '实时通道出错'
     status.value = 'error'
   }
@@ -176,18 +178,38 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
     const hub = createHubConnection(hostHubPath(host, 'container-log'))
     connection.value = hub
 
-    hub.on('OnLog', onLog)
-    hub.on('OnStreamError', onStreamError)
+    function isCurrentHub() {
+      return !disposed && connection.value === hub &&
+        options.hostId() === host && options.containerId() === container
+    }
+
+    hub.on('OnLog', (payload: ContainerLogPayload) => { if (isCurrentHub()) onLog(payload) })
+    hub.on('OnStreamError', (payload: RealtimeError) => { if (isCurrentHub()) onStreamError(payload) })
+    hub.onreconnecting(() => {
+      if (isCurrentHub()) status.value = 'reconnecting'
+    })
+    hub.onclose((failure) => {
+      if (!isCurrentHub()) return
+      started = false
+      status.value = 'error'
+      error.value = failure?.message ?? null
+    })
 
     // 重连后订阅关系会丢（服务端看到的是一条新连接），必须重新订阅。
-    hub.onreconnected(() => {
-      void subscribe(hub, container)
+    hub.onreconnected(async () => {
+      try {
+        if (isCurrentHub()) await subscribe(hub, container)
+      } catch (failure) {
+        if (isCurrentHub()) onStreamError({ message: String(failure) })
+      }
     })
 
     try {
       await hub.start()
-      await subscribe(hub, container)
+      if (isCurrentHub()) await subscribe(hub, container)
     } catch (e) {
+      if (!isCurrentHub()) return
+      started = false
       error.value = e instanceof Error ? e.message : String(e)
       status.value = 'error'
     }
@@ -202,22 +224,29 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
   async function subscribe(hub: HubConnection, container: string): Promise<void> {
     const result = await hub.invoke('SubscribeLogs', container, lines.value.length + 1, null)
 
+    if (disposed || connection.value !== hub) return
+
     if (result && result.success === false) {
       error.value = result.message || '订阅失败'
       status.value = 'error'
       return
     }
 
+    error.value = null
     status.value = 'live'
   }
 
   /**
    * 加载首屏历史并建立实时流。
    */
-  async function load(): Promise<void> {
+  async function load(): Promise<{ loaded: boolean; code?: number }> {
     const host = options.hostId()
     const container = options.containerId()
-    if (!host || !container) return
+    if (!host || !container || disposed) return { loaded: false }
+
+    const version = ++loadVersion
+    const isCurrent = () => !disposed && version === loadVersion &&
+      host === options.hostId() && container === options.containerId()
 
     status.value = 'loading'
     error.value = null
@@ -232,21 +261,27 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
         includeStderr: true
       })
 
+      if (!isCurrent()) return { loaded: false }
+
       lines.value = renumber(result.lines.map((item) => ({ ...item })))
       hasMore.value = result.truncated
       applyMutation('reset', lines.value.length)
     } catch (e) {
+      if (!isCurrent()) return { loaded: false }
+
       error.value = e instanceof ApiRequestError ? e.message : String(e)
       status.value = 'error'
       lines.value = []
       applyMutation('reset', 0)
-      return
+      return { loaded: false, code: e instanceof ApiRequestError ? e.code : undefined }
     }
 
     if (!started) {
       started = true
       await startStream()
     }
+
+    return { loaded: isCurrent() }
   }
 
   /**
@@ -325,6 +360,7 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
    * 停止实时流。
    */
   async function stop(): Promise<void> {
+    started = false
     stopMock?.()
     stopMock = null
 
@@ -339,7 +375,26 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
     }
   }
 
+  async function retry(): Promise<void> {
+    if (disposed || status.value === 'loading') return
+    if (!lines.value.length) {
+      await stop()
+      await load()
+      return
+    }
+
+    status.value = 'loading'
+    await stop()
+    if (disposed) return
+
+    started = true
+    error.value = null
+    lastStreamSeq = 0
+    await startStream()
+  }
+
   onUnmounted(() => {
+    disposed = true
     void stop()
   })
 
@@ -354,6 +409,7 @@ export function useContainerLogStream(options: UseContainerLogStreamOptions) {
     paused,
     pendingCount,
     load,
+    retry,
     loadOlder,
     pause,
     resume,

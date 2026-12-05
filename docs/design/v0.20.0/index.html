@@ -3,115 +3,122 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>0.20.0 移动端设计图 · 目录</title>
+    <title>Whalefleet 0.20 · 移动端设计图 v3</title>
     <link rel="stylesheet" href="assets/tokens.css" />
     <link rel="stylesheet" href="assets/proto.css" />
-    <link rel="stylesheet" href="assets/icons.css" />
     <style>
       .toc {
-        max-width: 980px;
+        max-width: 1080px;
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-        gap: 12px;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+        gap: 14px;
       }
-      .toc a {
-        display: block;
-        padding: 14px 16px;
-        border-radius: var(--radius-lg);
-        background: #fff;
+      .toc-card {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 16px;
         border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        background: var(--surface-card);
+      }
+      .toc-card h2 {
+        margin: 0;
+        font-size: 16px;
+      }
+      .toc-card h2 a {
         color: inherit;
         text-decoration: none;
       }
-      .toc b {
-        display: block;
-        font-size: 15px;
+      .toc-card p {
+        margin: 6px 0 12px;
+        color: rgb(var(--text-muted));
       }
-      .toc span {
-        display: block;
-        margin-top: 4px;
-        font-size: 12px;
-        line-height: 1.6;
-        color: #475569;
-      }
-      .toc .tag {
-        display: inline-block;
-        margin-top: 8px;
-        padding: 1px 8px;
-        border-radius: 999px;
-        font-size: 11px;
-        font-weight: 600;
-        background: rgb(var(--brand-500) / 0.12);
-        color: rgb(var(--brand-600));
-      }
-      .toc .tag.wip {
-        background: rgb(var(--status-warn) / 0.14);
-        color: rgb(var(--status-warn));
+      .png-link {
+        margin-top: auto;
+        color: #1e477b;
       }
     </style>
   </head>
   <body>
-    <div class="stage">
+    <main class="stage">
       <header class="stage-head">
-        <h1>0.20.0 移动端 Web · 设计图目录</h1>
-        <p>
-          范围：设计稿「一、导航与资源浏览」（A2–A7），共 9 组 55 张界面。每组一个页面，页面内并排多个
-          390 × 844 的手机壳层（01 组另含一张 844 × 390 的横屏示例）；截图在 <code>shots/</code>。
-          令牌取自产品 <code>main.css</code>，图标取自产品依赖的 Carbon 图标集。出图规范见 <code>SPEC.md</code>。
-          <br />
-          <b>v2 方案（2026-12-04 文档改版后重出）</b>：底栏四入口取代顶栏与导航抽屉；列表页头只剩「筛选 + 页面 ⋯」；
-          卡片右侧只有一个行级 ⋯；批量选择从页面菜单进入；容器详情为共用页头 + 四标签。
-          审核节奏：按页面成组给，组内逐张点评，全部通过后才进入实施。
-        </p>
+        <h1>Whalefleet 0.20 · 移动端设计图 v3</h1>
+        <p>11 组，81 个画面。选择原型查看界面与图注，或打开整组 PNG。</p>
       </header>
-
-      <nav class="toc">
-        <a href="01-shell.html">
-          <b>01 · 手机壳层与底栏（10 张）</b>
-          <span>A2：概览、资源入口、无有效主机→主机选择、动态三标签（通知 / 审计 / 日志 + 空态）、管理入口、横屏、暗色</span>
-          <span class="tag">已出图</span>
-        </a>
-        <a href="02-containers.html">
-          <b>02 · 容器列表与筛选（9 张）</b>
-          <span>A4 / A5：常态、筛选面板、已应用摘要、页面 ⋯ 菜单、卡片 ⋯ 菜单、批量选择、Compose 分组、「全部」模式、暗色</span>
-          <span class="tag">已出图</span>
-        </a>
-        <a href="03-container-detail.html">
-          <b>03 · 容器详情四标签（9 张）</b>
-          <span>A3：概览 / 日志 / 终端 / 文件、页头 ⋯ 菜单、站内返回、深链返回、切换主机落点、暗色</span>
-          <span class="tag">已出图</span>
-        </a>
-        <a href="04-hosts.html">
-          <b>04 · 主机与总览（5 张）</b>
-          <span>A6-1：概览（普通用户 / 管理员）、主机管理页、离线有 / 无快照、暗色</span>
-          <span class="tag">已出图</span>
-        </a>
-        <a href="05-images.html">
-          <b>05 · 镜像（4 张）</b>
-          <span>A6-2：卡片摘要、页面 / 卡片 ⋯ 菜单、批量选择与部分成功、暗色</span>
-          <span class="tag">已出图</span>
-        </a>
-        <a href="06-volumes.html">
-          <b>06 · 卷（4 张）</b>
-          <span>A6-3：卡片摘要（用量未知写「—」）、全屏详情、文件浏览、暗色</span>
-          <span class="tag">已出图</span>
-        </a>
-        <a href="07-networks.html">
-          <b>07 · 网络（3 张）</b>
-          <span>A6-4：卡片摘要（无批量入口）、全屏详情与连接 / 断开、暗色</span>
-          <span class="tag">已出图</span>
-        </a>
-        <a href="08-compose.html">
-          <b>08 · Compose（4 张）</b>
-          <span>A6-5：项目卡片、项目详情、服务容器卡片与 ⋯ 菜单、暗色</span>
-          <span class="tag">已出图</span>
-        </a>
-        <a href="09-feedback.html">
-          <b>09 · 统一浏览反馈（7 张）</b>
-          <span>A7：加载、空清单、筛选无结果、权限不足、请求失败、离线有 / 无快照</span>
-          <span class="tag">已出图</span>
-        </a>
-      </nav>
-    </div>
+      <section class="toc" aria-label="图册目录">
+        <article class="toc-card">
+          <h2><a href="01-shell.html">01 · 手机壳层与底栏</a></h2>
+          <p>授权主机选择、动态三标签、管理入口和横屏底栏</p>
+          <a class="png-link" href="shots/01-shell.png">查看 PNG · 10 个画面</a>
+        </article>
+        <article class="toc-card">
+          <h2><a href="02-containers.html">02 · 容器列表与筛选</a></h2>
+          <p>常态、筛选、分组、全部模式、320px 长名称和横屏批量选择</p>
+          <a class="png-link" href="shots/02-containers.png"
+            >查看 PNG · 11 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="03-container-detail.html">03 · 容器详情四标签</a></h2>
+          <p>概览折叠区、日志、终端、文件和返回落点</p>
+          <a class="png-link" href="shots/03-container-detail.png"
+            >查看 PNG · 9 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="04-hosts.html">04 · 主机与总览</a></h2>
+          <p>授权视图、主机管理菜单和离线状态</p>
+          <a class="png-link" href="shots/04-hosts.png">查看 PNG · 6 个画面</a>
+        </article>
+        <article class="toc-card">
+          <h2><a href="05-images.html">05 · 镜像</a></h2>
+          <p>版本、大小、更新状态、页面菜单与行菜单</p>
+          <a class="png-link" href="shots/05-images.png">查看 PNG · 5 个画面</a>
+        </article>
+        <article class="toc-card">
+          <h2><a href="06-volumes.html">06 · 卷</a></h2>
+          <p>未知用量、卷详情和当前目录操作</p>
+          <a class="png-link" href="shots/06-volumes.png"
+            >查看 PNG · 4 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="07-networks.html">07 · 网络</a></h2>
+          <p>内置网络保护和自定义网络操作</p>
+          <a class="png-link" href="shots/07-networks.png"
+            >查看 PNG · 4 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="08-compose.html">08 · Compose</a></h2>
+          <p>项目状态、项目与服务菜单</p>
+          <a class="png-link" href="shots/08-compose.png"
+            >查看 PNG · 4 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="09-feedback.html">09 · 浏览反馈</a></h2>
+          <p>加载、空清单、无结果、权限不足、请求失败与离线</p>
+          <a class="png-link" href="shots/09-feedback.png"
+            >查看 PNG · 8 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="10-operations.html">10 · 资源编辑与批量反馈</a></h2>
+          <p>全屏表单、键盘下校验、Compose 任务、二次确认和部分成功</p>
+          <a class="png-link" href="shots/10-operations.png"
+            >查看 PNG · 10 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="11-troubleshooting.html">11 · 实时排障</a></h2>
+          <p>日志暂停与恢复、终端键盘与断线、文件传输</p>
+          <a class="png-link" href="shots/11-troubleshooting.png"
+            >查看 PNG · 10 个画面</a
+          >
+        </article>
+      </section>
+    </main>
   </body>
 </html>

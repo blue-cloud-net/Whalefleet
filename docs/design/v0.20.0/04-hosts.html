@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>0.20.0 移动端 · 04 主机与总览</title>
+    <title>0.20.0 移动端 · 04 主机与总览 · v3</title>
     <link rel="stylesheet" href="assets/tokens.css" />
     <link rel="stylesheet" href="assets/proto.css" />
     <link rel="stylesheet" href="assets/icons.css" />
@@ -11,25 +11,18 @@
   <body>
     <div class="stage">
       <header class="stage-head">
+        <a class="gallery-back" href="index.html">‹ 设计图目录</a>
         <h1>04 · 主机与总览</h1>
-        <p>
-          对应设计稿 <code>A6-1 · OverviewView / HostCard / HostGroupSection / HostsView</code>。约束：概览是<b>一级入口页</b>
-          （<code>.pagehead.plain</code> 只有标题，没有返回、没有 ⋯、没有顶栏与导航抽屉），底栏选中「概览」；
-          主机卡片摘要 = 名称、连接状态、连接方式、所属分组、有快照时的观测时间，点卡片进入<b>该主机的资源入口</b>；
-          普通用户只见主机 A、B，管理员见 A、B、C 并有「主机管理」入口；主机管理页是<b>管理子页</b>，底栏隐藏、页头保留返回，
-          批量标签在页面 <code>⋯</code> 菜单里；离线只用 0.19.0 的真实快照与时间戳，无快照时显示「状态未知」而不是 0 或空白。
-        </p>
+        <p>A6 · 主机信息按访问权限展示，管理操作集中在页面和行菜单。</p>
       </header>
 
       <section class="shots">
-        <!-- ============ 1 · 概览（普通用户） ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>1 · 概览（普通用户）</b>
             <span>
               一级入口页只有标题。主机按分组列出，卡片给名称、连接状态、连接方式、所属分组与观测时间；点卡片进入<b>该主机的资源入口</b>。
               普通用户只看得到授权主机 A、B。底栏「动态」上的红点只代表通知未读。
-              <em>待确认：概览是否还需要主机级计数（在线 / 离线）；本轮按 v2 只画主机卡片。</em>
             </span>
           </figcaption>
           <div class="phone">
@@ -79,9 +72,7 @@
                   </article>
                 </div>
 
-                <div class="note">
-                  进入概览时现有路由守卫照常清空主机作用域；点主机进入该主机的资源入口。不可见主机不出现在概览，也不出现在主机切换面板。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
@@ -96,7 +87,6 @@
           </div>
         </figure>
 
-        <!-- ============ 2 · 概览（管理员） ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>2 · 概览（管理员）</b>
@@ -175,9 +165,7 @@
                   </article>
                 </div>
 
-                <div class="note">
-                  「主机管理」进入管理子页（底栏隐藏、页头保留返回）；无对应权限的账号不显示这个入口。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
@@ -192,16 +180,8 @@
           </div>
         </figure>
 
-        <!-- ============ 3 · 主机管理页 ============ -->
         <figure class="shot">
-          <figcaption class="shot-cap">
-            <b>3 · 主机管理页</b>
-            <span>
-              管理子页：<b>底栏隐藏</b>，页头保留返回与当前任务。卡片主体进主机详情，右侧只有一个行级 <code>⋯</code>，
-              管理入口（编辑 / 状态 / 标签）都在这个带文字的行菜单里；<b>批量标签在页面 <code>⋯</code> 菜单里</b>，页面不常驻批量按钮。
-              <em>待确认：批量标签是直接进现有批量对话框，还是先进入选择模式再打标签。</em>
-            </span>
-          </figcaption>
+          <figcaption class="shot-cap"><b>3 · 主机管理 · 页面菜单</b><span>菜单作用于当前页面。</span></figcaption>
           <div class="phone">
             <div class="statusbar">
               <span>9:41</span>
@@ -220,7 +200,100 @@
               <div class="page tight">
                 <div class="listhead">
                   <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
-                  <div class="summary">全部 · 命中 <b>3</b> 台</div>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>3</b> 台</span></div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">prod-nas-01</span>
+                          <span class="badge ok">在线</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">连接</span><span class="v">本地 Docker socket</span></div>
+                          <div class="row"><span class="k">分组</span><span class="v">生产</span></div>
+                          <div class="row"><span class="k">观测</span><span class="v">14:36</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore"><span class="ico i-carbon-overflow-menu-horizontal"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">prod-nas-02</span>
+                          <span class="badge ok">在线</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">连接</span><span class="v">TCP 10.0.0.21:2376</span></div>
+                          <div class="row"><span class="k">分组</span><span class="v">生产</span></div>
+                          <div class="row"><span class="k">观测</span><span class="v">14:35</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore"><span class="ico i-carbon-overflow-menu-horizontal"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card" style="position: relative">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">test-docker-01</span>
+                          <span class="badge down">离线</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">连接</span><span class="v">Agent 接入</span></div>
+                          <div class="row"><span class="k">分组</span><span class="v">测试</span></div>
+                          <div class="row"><span class="k">观测</span><span class="v">最后观测 14:32</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore"><span class="ico i-carbon-overflow-menu-horizontal"></span></button>
+                    </div>
+
+                  </article>
+                </div>
+
+                <span class="spacer"></span>
+
+
+              </div>
+              <div class="menu-anchor top-right">
+                <div class="menu" style="min-width: 150px">
+                  <div class="menu-item"><span class="ico i-carbon-add"></span>添加主机</div>
+                  <div class="menu-item"><span class="ico i-carbon-renew"></span>刷新</div>
+                  <div class="menu-item"><span class="ico i-carbon-tag-group"></span>批量标签</div>
+                </div>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap"><b>4 · 主机管理 · 行菜单</b><span>菜单作用于当前卡片。</span></figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>管理</button>
+                <div class="ph-main">
+                  <div class="ph-title">主机</div>
+                  <div class="ph-sub">3 台主机 · 1 台离线</div>
+                </div>
+                <button class="ph-more"><span class="ico i-carbon-overflow-menu-horizontal"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>3</b> 台</span></div>
                 </div>
 
                 <div class="card-list">
@@ -287,31 +360,20 @@
 
                 <span class="spacer"></span>
 
-                <div class="note">
-                  两个菜单在同一张图里同时画出以便对照，真实界面一次只展开一个，展开时自然盖住下方的卡片。行菜单按主机状态给动作；
-                  连接检查与角色限制沿用现有能力。3 台主机单页即可；超过一页时沿用列表页的「‹ 第 N 页 ›」。
-                </div>
+
               </div>
-              <div class="menu-anchor top-right">
-                <div class="menu" style="min-width: 150px">
-                  <div class="menu-item"><span class="ico i-carbon-add"></span>添加主机</div>
-                  <div class="menu-item"><span class="ico i-carbon-renew"></span>刷新</div>
-                  <div class="menu-item"><span class="ico i-carbon-tag-group"></span>批量标签</div>
-                </div>
-              </div>
+
             </div>
             <div class="homebar"></div>
           </div>
         </figure>
 
-        <!-- ============ 4 · 离线两态（有快照 / 无快照） ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
-            <b>4 · 离线两态：有快照与无快照</b>
+            <b>5 · 离线两态：有快照与无快照</b>
             <span>
               同一台主机在两种离线情形下的呈现，同屏上下对照。有快照：最后已知状态 + <b>实际观测时间</b> + 「刷新」；
               无快照：显示「状态未知」，<b>不写 0、不留空白</b>，仍给重试入口。
-              <em>待确认：无快照时的文案用「状态未知」还是「尚未连接过」。</em>
             </span>
           </figcaption>
           <div class="phone">
@@ -375,9 +437,7 @@
                   <button class="btn sm"><span class="ico i-carbon-renew"></span>重试</button>
                 </div>
 
-                <div class="note">
-                  两种情形同屏画出以便对照，真实界面只会出现其中一种。重试成功后恢复正常列表与刷新后的观测时间。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
@@ -392,11 +452,10 @@
           </div>
         </figure>
 
-        <!-- ============ 5 · 暗色校验（= 第 1 张同构） ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
-            <b>5 · 暗色校验（= 第 1 张同构）</b>
-            <span>整段 markup 复制，只把 <code>class="phone"</code> 改成 <code>class="phone dark"</code>。</span>
+            <b>6 · 暗色校验（= 第 1 张同构）</b>
+            <span>检查亮暗主题下的状态、文字和控件边界。</span>
           </figcaption>
           <div class="phone dark">
             <div class="statusbar">
@@ -445,9 +504,7 @@
                   </article>
                 </div>
 
-                <div class="note">
-                  进入概览时现有路由守卫照常清空主机作用域；点主机进入该主机的资源入口。不可见主机不出现在概览，也不出现在主机切换面板。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">

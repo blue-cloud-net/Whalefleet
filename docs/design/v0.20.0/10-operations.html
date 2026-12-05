@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>10 · 资源编辑与批量反馈 · v3</title>
+    <link rel="stylesheet" href="assets/tokens.css" />
+    <link rel="stylesheet" href="assets/proto.css" />
+    <link rel="stylesheet" href="assets/icons.css" />
+  </head>
+  <body>
+    <main class="stage">
+      <header class="stage-head">
+        <a class="gallery-back" href="index.html">‹ 设计图目录</a>
+        <h1>10 · 资源编辑与批量反馈</h1>
+        <p>
+          B2–B7 · 容器和 Compose
+          编辑、危险确认与部分成功。确认策略与批量结果采用 0.19 示例数据。
+        </p>
+      </header>
+      <section class="shots">
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>1 · 创建容器</b>
+            <span
+              >单栏输入名称、镜像和端口映射。操作目标和底部提交始终有明确位置。</span
+            >
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >返回
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">创建容器</div>
+                  <div class="ph-sub">prod-nas-01</div>
+                </div>
+              </header>
+              <div class="page">
+                <div class="form-flow">
+                  <section class="card form-section">
+                    <h2>基本信息</h2>
+                    <label class="form-field"
+                      ><span>容器名称</span><input value="web-api" /></label
+                    ><label class="form-field"
+                      ><span>镜像</span
+                      ><input value="ghcr.io/acme/web-api:1.8.2"
+                    /></label>
+                  </section>
+                  <section class="card form-section">
+                    <h2>端口映射</h2>
+                    <label class="form-field"
+                      ><span>宿主端口</span><input value="8080" /></label
+                    ><label class="form-field"
+                      ><span>容器端口</span><input value="8080" /></label
+                    ><button type="button" class="btn">
+                      <span class="ico i-carbon-add" aria-hidden="true"></span
+                      >添加端口
+                    </button>
+                  </section>
+                  <section class="card form-section">
+                    <h2>启动设置</h2>
+                    <label><input type="checkbox" checked /> 创建后启动</label>
+                  </section>
+                </div>
+              </div>
+              <footer class="form-actions">
+                <button type="button" class="btn">取消</button
+                ><button type="button" class="btn primary">创建</button>
+              </footer>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>2 · 编辑容器</b>
+            <span>页头包含主机和容器名。环境变量与挂载纵向编辑。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >返回
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">编辑容器</div>
+                  <div class="ph-sub">prod-nas-01 · web-api</div>
+                </div>
+              </header>
+              <div class="page">
+                <div class="form-flow">
+                  <section class="card form-section">
+                    <h2>容器配置</h2>
+                    <label class="form-field"
+                      ><span>重启策略</span
+                      ><input value="unless-stopped" /></label
+                    ><label class="form-field"
+                      ><span>环境变量名称</span><input value="APP_ENV" /></label
+                    ><label class="form-field"
+                      ><span>值</span><input value="production"
+                    /></label>
+                  </section>
+                  <section class="card form-section">
+                    <h2>挂载</h2>
+                    <label class="form-field"
+                      ><span>容器路径</span><input value="/app/data" /></label
+                    ><label class="form-field"
+                      ><span>卷</span><input value="web-data"
+                    /></label>
+                  </section>
+                </div>
+              </div>
+              <footer class="form-actions">
+                <button type="button" class="btn">取消</button
+                ><button type="button" class="btn primary">保存</button>
+              </footer>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>3 · 键盘下修正字段</b>
+            <span
+              >输入视区保持可滚动，字段下显示错误，提交区位于模拟软键盘上方。</span
+            >
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >返回
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">创建容器</div>
+                  <div class="ph-sub">prod-nas-01</div>
+                </div>
+              </header>
+              <div class="page">
+                <div class="form-flow">
+                  <div class="banner warn">
+                    <span
+                      class="ico i-carbon-warning"
+                      aria-hidden="true"
+                    ></span>
+                    <div class="banner-body"><b>请修正 1 处错误</b></div>
+                  </div>
+                  <section class="card form-section">
+                    <h2>端口映射</h2>
+                    <label class="form-field"
+                      ><span>宿主端口</span
+                      ><input value="70000" aria-invalid="true" /><span
+                        class="field-error"
+                        >请输入 1–65535 之间的端口号。</span
+                      ></label
+                    ><label class="form-field"
+                      ><span>容器端口</span><input value="8080"
+                    /></label>
+                  </section>
+                </div>
+              </div>
+              <footer class="form-actions">
+                <button type="button" class="btn">取消</button
+                ><button type="button" class="btn primary">创建</button>
+              </footer>
+              <div class="demo-keyboard" aria-hidden="true">
+                <div class="key-row">
+                  <kbd>q</kbd><kbd>w</kbd><kbd>e</kbd><kbd>r</kbd><kbd>t</kbd
+                  ><kbd>y</kbd><kbd>u</kbd><kbd>i</kbd><kbd>o</kbd><kbd>p</kbd>
+                </div>
+                <div class="key-row">
+                  <kbd>a</kbd><kbd>s</kbd><kbd>d</kbd><kbd>f</kbd><kbd>g</kbd
+                  ><kbd>h</kbd><kbd>j</kbd><kbd>k</kbd><kbd>l</kbd>
+                </div>
+                <div class="key-row">
+                  <kbd>⇧</kbd><kbd>z</kbd><kbd>x</kbd><kbd>c</kbd><kbd>v</kbd
+                  ><kbd>b</kbd><kbd>n</kbd><kbd>m</kbd><kbd>⌫</kbd>
+                </div>
+                <div class="key-row">
+                  <kbd>123</kbd><kbd class="space-key">空格</kbd><kbd>↵</kbd>
+                </div>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>4 · 放弃草稿</b>
+            <span
+              >关闭含改动的表单时，返回编辑和放弃修改是两个明确的动作。</span
+            >
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >返回
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">编辑容器</div>
+                  <div class="ph-sub">prod-nas-01 · web-api</div>
+                </div>
+              </header>
+              <div class="page">
+                <div class="form-flow">
+                  <section class="card form-section">
+                    <h2>容器配置</h2>
+                    <label class="form-field"
+                      ><span>重启策略</span
+                      ><input value="unless-stopped" /></label
+                    ><label class="form-field"
+                      ><span>环境变量名称</span><input value="APP_ENV" /></label
+                    ><label class="form-field"
+                      ><span>值</span><input value="production"
+                    /></label>
+                  </section>
+                  <section class="card form-section">
+                    <h2>挂载</h2>
+                    <label class="form-field"
+                      ><span>容器路径</span><input value="/app/data" /></label
+                    ><label class="form-field"
+                      ><span>卷</span><input value="web-data"
+                    /></label>
+                  </section>
+                </div>
+              </div>
+              <footer class="form-actions">
+                <button type="button" class="btn">取消</button
+                ><button type="button" class="btn primary">保存</button>
+              </footer>
+              <div class="scrim"></div>
+              <section class="sheet" aria-label="放弃修改">
+                <div class="dialog-body">
+                  <h2 class="dialog-title">放弃修改？</h2>
+                  <p>对 web-api 的修改尚未保存。</p>
+                </div>
+                <footer class="form-actions">
+                  <button type="button" class="btn">继续编辑</button
+                  ><button type="button" class="btn danger">放弃修改</button>
+                </footer>
+              </section>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>5 · 编辑 Compose YAML</b>
+            <span>项目身份、YAML 编辑器和更新选项都在全屏面板内。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >返回
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">更新 Compose</div>
+                  <div class="ph-sub">prod-nas-01 · web-stack</div>
+                </div>
+              </header>
+              <div class="page">
+                <div class="form-flow">
+                  <section class="card form-section">
+                    <h2>项目配置</h2>
+                    <label class="form-field"
+                      ><span>项目名称</span><input value="web-stack" /></label
+                    ><label class="form-field"
+                      ><span>Compose YAML</span
+                      ><textarea spellcheck="false">
+services:
+                web:
+                  image: ghcr.io/acme/web-api:1.8.2
+                  ports:
+                    - "8080:8080"
+                db:
+                  image: postgres:16</textarea></label
+                    ><label><input type="checkbox" checked /> 拉取镜像</label
+                    ><label><input type="checkbox" /> 移除孤儿容器</label>
+                  </section>
+                </div>
+              </div>
+              <footer class="form-actions">
+                <button type="button" class="btn">取消</button
+                ><button type="button" class="btn primary">更新</button>
+              </footer>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>6 · Compose 任务失败</b>
+            <span>说明失败步骤与原因，回到同一份 YAML 继续编辑。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >返回
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">更新结果</div>
+                  <div class="ph-sub">prod-nas-01 · web-stack</div>
+                </div>
+              </header>
+              <div class="page">
+                <div class="banner warn">
+                  <span class="ico i-carbon-warning" aria-hidden="true"></span>
+                  <div class="banner-body">
+                    <b>更新失败</b><br />服务 web 的镜像暂时拉取失败。
+                  </div>
+                </div>
+                <section class="card result-list">
+                  <div class="result-entry">
+                    <b>校验配置</b>
+                    <p>已通过</p>
+                  </div>
+                  <div class="result-entry">
+                    <b>拉取 web 镜像</b>
+                    <p>镜像仓库连接超时</p>
+                  </div>
+                </section>
+              </div>
+              <footer class="form-actions">
+                <button type="button" class="btn">关闭</button
+                ><button type="button" class="btn primary">返回编辑</button>
+              </footer>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>7 · 资源名称确认</b>
+            <span>确认范围是指定主机上的 web-api。名称未匹配时提交禁用。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >返回
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">删除容器</div>
+                  <div class="ph-sub">prod-nas-01 · web-api</div>
+                </div>
+              </header>
+              <div class="page">
+                <section class="card dialog-body">
+                  <h2 class="dialog-title">删除这个容器及其可写层</h2>
+                  <p>输入 <b>web-api</b> 以确认。</p>
+                  <label class="form-field"
+                    ><span>确认输入</span
+                    ><input
+                      class="confirm-field"
+                      value="web"
+                      aria-invalid="true"
+                    />
+                    <span class="field-error">输入与容器名称不一致。</span>
+                  </label>
+                </section>
+              </div>
+              <footer class="form-actions">
+                <button type="button" class="btn">取消</button
+                ><button type="button" class="btn danger" disabled>
+                  确认删除
+                </button>
+              </footer>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>8 · 固定短语确认</b>
+            <span>确认范围是当前主机的未使用镜像。输入匹配后允许清理。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >返回
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">清理未使用镜像</div>
+                  <div class="ph-sub">prod-nas-01</div>
+                </div>
+              </header>
+              <div class="page">
+                <section class="card dialog-body">
+                  <h2 class="dialog-title">清理本主机上未使用的镜像</h2>
+                  <p>输入 <b>确认清理</b> 以确认。</p>
+                  <label class="form-field"
+                    ><span>确认输入</span
+                    ><input class="confirm-field" value="确认清理" />
+                    <span class="field-note">确认内容匹配。</span>
+                  </label>
+                </section>
+              </div>
+              <footer class="form-actions">
+                <button type="button" class="btn">取消</button
+                ><button type="button" class="btn danger">确认清理</button>
+              </footer>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>9 · 批量部分成功</b>
+            <span>结果逐项列出对象与原因，可回列表或刷新核对。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >返回
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">批量停止结果</div>
+                  <div class="ph-sub">prod-nas-01 · 2 个容器</div>
+                </div>
+              </header>
+              <div class="page">
+                <section class="card result-list">
+                  <div class="result-summary">
+                    <h2>部分成功</h2>
+                    <span class="badge ok">1 项成功</span
+                    ><span class="badge down">1 项失败</span>
+                  </div>
+                  <div class="result-entry">
+                    <b>postgres</b>
+                    <p>已停止</p>
+                  </div>
+                  <div class="result-entry">
+                    <b>web-worker</b>
+                    <p>停止请求超时。刷新列表可确认当前状态。</p>
+                  </div>
+                </section>
+              </div>
+              <footer class="form-actions">
+                <button type="button" class="btn">返回列表</button
+                ><button type="button" class="btn primary">
+                  <span class="ico i-carbon-renew" aria-hidden="true"></span
+                  >刷新列表
+                </button>
+              </footer>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>10 · 暗色 · 字段错误</b>
+            <span>检查暗色输入、错误状态和模拟键盘区分度。</span>
+          </figcaption>
+          <div class="phone dark">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >返回
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">创建容器</div>
+                  <div class="ph-sub">prod-nas-01</div>
+                </div>
+              </header>
+              <div class="page">
+                <div class="form-flow">
+                  <div class="banner warn">
+                    <span
+                      class="ico i-carbon-warning"
+                      aria-hidden="true"
+                    ></span>
+                    <div class="banner-body"><b>请修正 1 处错误</b></div>
+                  </div>
+                  <section class="card form-section">
+                    <h2>端口映射</h2>
+                    <label class="form-field"
+                      ><span>宿主端口</span
+                      ><input value="70000" aria-invalid="true" /><span
+                        class="field-error"
+                        >请输入 1–65535 之间的端口号。</span
+                      ></label
+                    ><label class="form-field"
+                      ><span>容器端口</span><input value="8080"
+                    /></label>
+                  </section>
+                </div>
+              </div>
+              <footer class="form-actions">
+                <button type="button" class="btn">取消</button
+                ><button type="button" class="btn primary">创建</button>
+              </footer>
+              <div class="demo-keyboard" aria-hidden="true">
+                <div class="key-row">
+                  <kbd>q</kbd><kbd>w</kbd><kbd>e</kbd><kbd>r</kbd><kbd>t</kbd
+                  ><kbd>y</kbd><kbd>u</kbd><kbd>i</kbd><kbd>o</kbd><kbd>p</kbd>
+                </div>
+                <div class="key-row">
+                  <kbd>a</kbd><kbd>s</kbd><kbd>d</kbd><kbd>f</kbd><kbd>g</kbd
+                  ><kbd>h</kbd><kbd>j</kbd><kbd>k</kbd><kbd>l</kbd>
+                </div>
+                <div class="key-row">
+                  <kbd>⇧</kbd><kbd>z</kbd><kbd>x</kbd><kbd>c</kbd><kbd>v</kbd
+                  ><kbd>b</kbd><kbd>n</kbd><kbd>m</kbd><kbd>⌫</kbd>
+                </div>
+                <div class="key-row">
+                  <kbd>123</kbd><kbd class="space-key">空格</kbd><kbd>↵</kbd>
+                </div>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+      </section>
+    </main>
+  </body>
+</html>

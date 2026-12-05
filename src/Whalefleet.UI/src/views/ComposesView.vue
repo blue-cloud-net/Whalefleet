@@ -3,6 +3,11 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import MobileResourceList from '@/components/common/MobileResourceList.vue'
+import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
+import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -13,7 +18,7 @@ import StatusBadge from '@/components/common/StatusBadge.vue'
 import ComposeApplyDialog from '@/components/business/ComposeApplyDialog.vue'
 import { useListSearch } from '@/composables/useListSearch'
 import { useComposeTask } from '@/composables/useComposeTask'
-import { deployComposeProject, listComposeProjects, removeComposeProject, stopComposeProject, updateComposeProject } from '@/api/compose'
+import { deployComposeProject, inspectComposeProject, listComposeProjects, removeComposeProject, stopComposeProject, updateComposeProject } from '@/api/compose'
 import { ApiRequestError } from '@/api'
 import { formatDateTime } from '@/utils/datetime'
 import { composeStatusKey, composeTone } from '@/utils/compose-display'
@@ -56,12 +61,19 @@ const busyNames = ref<Set<string>>(new Set())
 
 /** 部署 / 更新对话框。 */
 const applyVisible = ref(false)
+const applySubmitting = ref(false)
+const applyError = ref<string | null>(null)
+watch(applyVisible, (open) => {
+  if (open) applyError.value = null
+})
 /** 对话框模式：部署还是更新。 */
 const applyMode = ref<'deploy' | 'update'>('deploy')
 /** 对话框当前操作的 Compose 项目（更新时）。 */
 const applyTarget = ref<ComposeProjectSummary | null>(null)
+const applyContent = ref<string | null>(null)
+const loadingApply = ref(false)
 
-const { task, busy: taskBusy, percent, step, run } = useComposeTask()
+const { task, busy: taskBusy, error: taskError, percent, step, run } = useComposeTask()
 
 /** URL 上的 hostId。**以它为准**而不是 store.currentId：深链进入时 store 可能还没被守卫写入。 */
 const hostId = computed(() => String(route.params.hostId ?? ''))
@@ -160,16 +172,34 @@ async function onStatusFilterChange(next: ComposeProjectStatus | 'all'): Promise
 
 /** 打开部署对话框。 */
 function openDeploy(): void {
+  if (loadingApply.value) return
   applyMode.value = 'deploy'
   applyTarget.value = null
+  applyContent.value = null
   applyVisible.value = true
 }
 
 /** 打开更新对话框。 */
-function openUpdate(compose: ComposeProjectSummary): void {
-  applyMode.value = 'update'
-  applyTarget.value = compose
-  applyVisible.value = true
+async function openUpdate(compose: ComposeProjectSummary): Promise<void> {
+  if (!compose.managed || loadingApply.value) return
+
+  const targetHost = hostId.value
+  loadingApply.value = true
+  try {
+    const inspect = await inspectComposeProject(targetHost, compose.name)
+    if (hostId.value !== targetHost) return
+
+    applyMode.value = 'update'
+    applyTarget.value = inspect.summary
+    applyContent.value = inspect.composeContent
+    applyVisible.value = true
+  } catch (err) {
+    if (hostId.value === targetHost) {
+      ElMessage.error(err instanceof ApiRequestError ? err.message : t('compose.loadFailed'))
+    }
+  } finally {
+    loadingApply.value = false
+  }
 }
 
 /**
@@ -183,23 +213,27 @@ async function onApply(payload: {
   pullAlways: boolean
   pruneOrphans: boolean
 }): Promise<void> {
+  if (applySubmitting.value || taskBusy.value) return
+  applySubmitting.value = true
+  applyError.value = null
+  const targetHost = hostId.value
   const isUpdate = applyMode.value === 'update'
   const target = applyTarget.value?.name ?? payload.name
 
   busyNames.value = new Set([...busyNames.value, target])
 
   const snapshot = await run(
-    hostId.value,
+    targetHost,
     (taskId) =>
       isUpdate
-        ? updateComposeProject(hostId.value, {
+        ? updateComposeProject(targetHost, {
             name: payload.name,
             composeContent: payload.composeContent,
             taskId,
             pullAlways: payload.pullAlways,
             pruneOrphans: payload.pruneOrphans
           })
-        : deployComposeProject(hostId.value, {
+        : deployComposeProject(targetHost, {
             name: payload.name,
             composeContent: payload.composeContent,
             taskId,
@@ -211,15 +245,14 @@ async function onApply(payload: {
 
   busyNames.value.delete(target)
 
-  if (!snapshot) {
-    ElMessage.error(t('compose.task.failed'))
+  applySubmitting.value = false
+  if (hostId.value !== targetHost) return
+  if (snapshot?.status !== 'succeeded') {
+    applyError.value = snapshot?.errorMessage || taskError.value || t('compose.task.failed')
     return
   }
 
-  if (snapshot.status === 'failed') {
-    ElMessage.error(snapshot.errorMessage || t('compose.task.failed'))
-    return
-  }
+  applyVisible.value = false
 
   ElMessage.success(t('compose.task.succeeded'))
 }
@@ -302,11 +335,34 @@ watch(
   },
   { immediate: true }
 )
+const mobile = useMobileLayout()
+useHideMobileBottomBar(() => mobile.value && (applyVisible.value))
+
+const mobilePageActions = computed<MobileResourceAction[]>(() => [
+  { label: t('compose.action.deploy'), run: openDeploy },
+  { label: t('common.refresh'), run: load }
+])
+
+function mobileRowActions(row: ComposeProjectSummary): MobileResourceAction[] {
+  return [
+  { label: t('compose.action.update'), disabled: !row.managed || loadingApply.value || busyNames.value.has(row.name), run: () => openUpdate(row) },
+  { label: t('compose.action.stop'), disabled: busyNames.value.has(row.name) || row.runningCount === 0, run: () => stopComposeProjectByName(row) },
+  { label: t('common.delete'), danger: true, disabled: busyNames.value.has(row.name), run: () => removeComposeProjectByName(row) }
+  ]
+}
+
+function applyMobileFilters(keyword: string, choice: string) {
+  search.value = keyword
+  statusFilter.value = (statusOptions.value.find(({ value }) => value === choice)?.value ?? 'all') as ComposeProjectStatus | 'all'
+  searchNow()
+}
+
 </script>
 
 <template>
   <div>
     <PageHeader
+      v-if="!mobile"
       icon="i-carbon-layers"
       :title="t('nav.composes')"
       :title-tip="t('page.composes.subtitle')"
@@ -336,7 +392,39 @@ watch(
       </el-alert>
     </div>
 
-    <SectionCard density="flush">
+    <MobileResourceList
+      v-if="mobile"
+      :title="t('nav.composes')"
+      :total-label="t('compose.total', { total })"
+      :actions="mobilePageActions"
+      :loading="loading"
+      :error="error"
+      :empty="isEmpty ? t('compose.emptyHint') : undefined"
+      :search="search"
+      :search-placeholder="t('compose.search.placeholder')"
+      :filter-label="t('compose.column.status')"
+      :filter-value="statusFilter"
+      :filter-choices="statusOptions"
+      :page-index="pageIndex"
+      :page-count="pageCount"
+      @apply="applyMobileFilters"
+      @change-page="goToPage"
+      @retry="load"
+    >
+      <MobileResourceCard
+        v-for="row in composeProjects"
+        :key="row.name"
+        :title="row.name"
+        :actions="mobileRowActions(row)"
+        @activate="openDetail(row)"
+      >
+        <StatusBadge :tone="composeTone(row.status)">{{ t(composeStatusKey(row.status)) }}</StatusBadge>
+        <span>{{ t('compose.column.services') }} {{ row.serviceCount }}</span>
+        <span>{{ t('compose.column.containers') }} {{ row.runningCount }} / {{ row.containerCount }}</span>
+      </MobileResourceCard>
+    </MobileResourceList>
+
+    <SectionCard v-else density="flush">
       <template #actions>
         <ListToolbar>
           <template #filters>
@@ -488,7 +576,7 @@ watch(
                   icon="i-carbon-edit"
                   :label="t('compose.action.update')"
                   placement="bottom"
-                  :disabled="!row.managed || busyNames.has(row.name)"
+                  :disabled="!row.managed || loadingApply || busyNames.has(row.name)"
                   :hint="row.managed ? undefined : t('compose.managed.hint')"
                   appearance="outlined"
                   @click="openUpdate(row)"
@@ -518,7 +606,7 @@ watch(
     </SectionCard>
 
     <ListPagination
-      v-if="!isEmpty && !error"
+      v-if="!mobile && !isEmpty && !error"
       :total="total"
       :loading="loading"
       :page-index="pageIndex"
@@ -530,8 +618,12 @@ watch(
 
     <ComposeApplyDialog
       v-model:visible="applyVisible"
+      :host-id="hostId"
+      :submitting="applySubmitting"
+      :error-message="applyError"
       :mode="applyMode"
       :compose="applyTarget"
+      :compose-content="applyContent"
       @submit="onApply"
     />
   </div>

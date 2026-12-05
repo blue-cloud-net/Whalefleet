@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { inspectContainer, recreateContainer, type CreateContainerPayload } from '@/api/container'
@@ -39,6 +40,7 @@ const emit = defineEmits<{
 
 const loading = ref(false)
 const submitting = ref(false)
+const { mobile, dirty, style, close, beforeClose } = useMobileFormDialog(visible, submitting)
 /** 表单初值（详情投影转成的配置）；`null` = 还没加载好。 */
 const initial = ref<CreateContainerPayload | null>(null)
 /** 表单是否可提交。 */
@@ -100,12 +102,17 @@ async function submit(payload: CreateContainerPayload): Promise<void> {
 
 <template>
   <el-dialog
-    :model-value="visible"
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
+    :style="style"
+    :before-close="beforeClose"
+    v-model="visible"
     :title="t('container.edit.title')"
     width="min(720px, 94vw)"
     top="6vh"
     append-to-body
   >
+    <p v-if="mobile" class="mb-3 break-all text-sm text-content-muted">{{ hostId }}</p>
     <div class="mb-3 rounded-md border border-status-warn/40 bg-status-warn/10 px-3 py-2">
       <p class="text-sm font-medium text-status-warn">
         {{ t('container.recreate.warning') }}
@@ -126,13 +133,15 @@ async function submit(payload: CreateContainerPayload): Promise<void> {
         :host-id="hostId"
         :initial="initial"
         :show-name="false"
+        @input="dirty = true"
+        @change="dirty = true"
         @submit="submit"
         @validity-change="formValid = $event"
       />
     </div>
 
     <template #footer>
-      <el-button @click="visible = false">
+      <el-button @click="close">
         {{ t('common.cancel') }}
       </el-button>
       <el-button

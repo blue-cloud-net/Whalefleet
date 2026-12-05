@@ -3,6 +3,10 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { ErrorCode } from '@/types/api'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useAuthStore } from '@/stores/auth'
+import { updateRecentContainerLogs } from '@/utils/mobile-navigation'
 import { useContainerIdentity } from '@/composables/useContainerIdentity'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
@@ -30,6 +34,8 @@ import { downloadContainerLogs } from '@/api/container'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
+const mobile = useMobileLayout()
 
 const hostId = computed(() => String(route.params.hostId ?? ''))
 const containerId = computed(() => String(route.params.id ?? ''))
@@ -73,6 +79,8 @@ const statusText = computed(() => {
   switch (status.value) {
     case 'loading':
       return t('container.logs.status.loading')
+    case 'reconnecting':
+      return t('mobile.logsReconnecting')
     case 'live':
       return t('container.logs.status.live')
     case 'error':
@@ -90,6 +98,7 @@ const statusClass = computed(() => {
     case 'error':
       return 'bg-danger'
     case 'loading':
+    case 'reconnecting':
       return 'bg-warning'
     default:
       return 'bg-content-muted'
@@ -97,7 +106,21 @@ const statusClass = computed(() => {
 })
 
 async function load(): Promise<void> {
-  await stream.load()
+  const userId = auth.user?.id
+  const host = hostId.value
+  const id = containerId.value
+  const result = await stream.load()
+  if (!userId || userId !== auth.user?.id || route.name !== 'host-container-logs' ||
+    host !== hostId.value || id !== containerId.value) return
+
+  const entry = { hostId: host, id, name: identity.value?.name ?? id }
+  if (result.loaded) {
+    updateRecentContainerLogs(userId, entry)
+  } else if (result.code === ErrorCode.DockerResourceNotFound ||
+    result.code === ErrorCode.ResourceForbidden || result.code === ErrorCode.HostForbidden ||
+    result.code === ErrorCode.OperationForbidden) {
+    updateRecentContainerLogs(userId, entry, true)
+  }
 }
 
 /** 下载完整日志。 */
@@ -130,7 +153,7 @@ function backToList(): void {
   void router.push({ name: 'host-containers', params: { hostId: hostId.value } })
 }
 
-watch(containerId, () => {
+watch([hostId, containerId], () => {
   void load()
 })
 
@@ -140,6 +163,7 @@ onMounted(load)
 <template>
   <div>
     <PageHeader
+      v-if="!mobile"
       :resource-name="identity?.name"
       :resource-image="identity?.image"
       icon="i-carbon-cube"
@@ -160,12 +184,29 @@ onMounted(load)
 
     <SectionCard density="flush">
       <template #actions>
-        <div class="flex flex-wrap items-center gap-4">
-          <!-- 状态点：一眼看出实时通道是否连着。 -->
-          <span class="flex items-center gap-1.5 text-xs text-content-muted">
-            <span class="inline-block h-2 w-2 rounded-full" :class="statusClass" />
-            {{ statusText }}
-          </span>
+        <div :class="mobile ? 'grid w-full gap-2' : 'flex flex-wrap items-center gap-4'">
+          <div v-if="mobile" class="flex flex-wrap items-center gap-2">
+            <el-button
+              class="!min-h-11"
+              :type="stream.paused.value ? 'primary' : 'default'"
+              @click="stream.paused.value ? stream.resume() : stream.pause()"
+            >
+              {{ stream.paused.value ? t('container.logs.resume') : t('container.logs.pause') }}
+            </el-button>
+            <el-button class="!min-h-11" :loading="downloading" @click="download">
+              {{ t('container.logs.download') }}
+            </el-button>
+            <span class="ml-auto text-xs text-content-muted" role="status">{{ statusText }}</span>
+          </div>
+          <component :is="mobile ? 'details' : 'div'" :class="mobile ? 'w-full' : 'contents'">
+            <summary v-if="mobile" class="min-h-11 cursor-pointer leading-[44px]">
+              {{ t('mobile.logOptions') }}
+            </summary>
+            <div class="flex flex-wrap items-center gap-2">
+              <span v-if="!mobile" class="flex items-center gap-1.5 text-xs text-content-muted">
+                <span class="inline-block h-2 w-2 rounded-full" :class="statusClass" />
+                {{ statusText }}
+              </span>
 
           <label class="flex items-center gap-1.5 text-xs whitespace-nowrap text-content-muted">
             <span>{{ t('container.logs.tail') }}</span>
@@ -213,22 +254,25 @@ onMounted(load)
           </el-checkbox>
 
           <el-button
+            v-if="!mobile"
             size="small"
             :type="stream.paused.value ? 'primary' : 'default'"
             @click="stream.paused.value ? stream.resume() : stream.pause()"
           >
             {{ stream.paused.value ? t('container.logs.resume') : t('container.logs.pause') }}
           </el-button>
+            </div>
+          </component>
         </div>
       </template>
 
-      <div v-if="error" class="p-6 flex flex-col items-center gap-3">
-        <p class="text-sm text-content-muted">{{ error }}</p>
-        <el-button @click="load">{{ t('common.retry') }}</el-button>
+      <div v-if="error || status === 'error'" class="p-6 flex flex-col items-center gap-3">
+        <p class="text-sm text-content-muted">{{ error || statusText }}</p>
+        <el-button class="!min-h-11" @click="stream.retry()">{{ t('common.retry') }}</el-button>
       </div>
 
       <LogViewport
-        v-else-if="hasLines"
+        v-if="hasLines"
         :lines="lines"
         :keyword="keyword"
         :matching-only="matchingOnly"
@@ -245,7 +289,7 @@ onMounted(load)
       />
 
       <EmptyState
-        v-else
+        v-else-if="!error && status !== 'error' && status !== 'loading'"
         class="p-6"
         icon="i-carbon-document"
         :title="t('container.logs.empty')"

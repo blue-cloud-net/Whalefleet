@@ -692,6 +692,8 @@
       "unknown": "未知"
     },
     "terminal": {
+      "openKeyboard": "打开键盘",
+      "hideKeyboard": "收起键盘",
       "advanced": "自定义命令",
       "close": "关闭",
       "closed": "会话已断开，容器里的进程也随之结束。",
@@ -1137,6 +1139,34 @@
     },
     "total": "共 {total} 个",
     "usedBy": "{count} 个容器"
+  },
+  "mobile": {
+    "navigation": "主导航",
+    "overview": "概览",
+    "resources": "资源",
+    "activity": "动态",
+    "manage": "管理",
+    "logs": "日志",
+    "terminal": "终端",
+    "files": "文件",
+    "containerDetail": "容器详情",
+    "discardDraftTitle": "放弃修改？",
+    "discardDraftMessage": "对当前目标的修改尚未保存。",
+    "discardDraft": "放弃修改",
+    "continueEditing": "继续编辑",
+    "logsReconnecting": "正在重连",
+    "logOptions": "日志设置",
+    "recentLogs": "最近容器日志",
+    "noRecentLogs": "暂无最近访问的容器日志",
+    "chooseContainer": "去资源选择容器",
+    "chooseHost": "选择主机",
+    "currentHost": "当前主机",
+    "switchHost": "切换主机",
+    "switchCurrentHost": "切换当前主机 {host}",
+    "searchHosts": "搜索主机",
+    "noHosts": "没有匹配的主机",
+    "retry": "重试",
+    "activityUnread": "动态，{count} 条未读通知"
   },
   "nav": {
     "alerts": "告警规则",

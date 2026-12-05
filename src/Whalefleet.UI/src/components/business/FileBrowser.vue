@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -38,6 +39,10 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const mobile = useMobileLayout()
+let targetVersion = 0
+let listingVersion = 0
+let uploadPath: string | undefined
 
 const listing = ref<FileListResult | null>(null)
 const path = ref<string | undefined>(undefined)
@@ -49,6 +54,7 @@ const pathInput = ref('')
 const downloading = ref<string | null>(null)
 
 const uploading = ref(false)
+const uploadError = ref<string | null>(null)
 const uploadPercent = ref<number | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 
@@ -79,28 +85,39 @@ const entries = computed(() => listing.value?.entries ?? [])
 watch(
   () => [props.hostId, props.kind, props.target],
   () => {
+    targetVersion++
     path.value = undefined
+    listing.value = null
+    uploading.value = false
+    uploadError.value = null
+    uploadPercent.value = null
+    downloading.value = null
+    uploadPath = undefined
     void load()
   }
 )
 
 onMounted(() => void load())
+onUnmounted(() => { targetVersion++; listingVersion++ })
 
 /** 载入当前目录。 */
 async function load(): Promise<void> {
+  const request = ++listingVersion
   loading.value = true
   error.value = null
 
   try {
-    listing.value =
+    const result =
       props.kind === 'container'
         ? await listContainerFiles(props.hostId, props.target, path.value)
         : await listVolumeFiles(props.hostId, props.target, path.value)
+    if (request === listingVersion) listing.value = result
   } catch (cause) {
+    if (request !== listingVersion) return
     error.value = cause instanceof Error ? cause.message : t('fileBrowser.loadFailed')
     listing.value = null
   } finally {
-    loading.value = false
+    if (request === listingVersion) loading.value = false
   }
 }
 
@@ -144,6 +161,7 @@ async function download(entry: FileEntry): Promise<void> {
     return
   }
 
+  const version = targetVersion
   downloading.value = entry.path
 
   try {
@@ -152,14 +170,18 @@ async function download(entry: FileEntry): Promise<void> {
         ? await downloadContainerFile(props.hostId, props.target, entry.path)
         : await downloadVolumeFile(props.hostId, props.target, entry.path)
 
-    saveBlob(blob, entry.name)
+    if (version === targetVersion) saveBlob(blob, entry.name)
+  } catch {
+    // The API interceptor reports download failures.
   } finally {
-    downloading.value = null
+    if (version === targetVersion && downloading.value === entry.path) downloading.value = null
   }
 }
 
 /** 打开系统文件选择框。 */
 function pickFile(): void {
+  if (uploading.value || props.allowWrite === false) return
+  uploadPath = currentPath.value
   fileInput.value?.click()
 }
 
@@ -171,31 +193,39 @@ async function onFileSelected(event: Event): Promise<void> {
   // 清空 value：否则选中同一个文件第二次不会触发 change
   input.value = ''
 
-  if (!file) {
-    return
-  }
+  const destination = uploadPath
+  uploadPath = undefined
+  if (!file || destination === undefined || uploading.value || props.allowWrite === false) return
 
+  const version = targetVersion
   uploading.value = true
+  uploadError.value = null
   uploadPercent.value = 0
+
+  function onProgress(percent: number | null): void {
+    if (version === targetVersion) uploadPercent.value = percent
+  }
 
   try {
     if (props.kind === 'container') {
-      await writeContainerFile(props.hostId, props.target, currentPath.value, file, onProgress)
+      await writeContainerFile(props.hostId, props.target, destination, file, onProgress)
     } else {
-      await writeVolumeFile(props.hostId, props.target, currentPath.value, file, onProgress)
+      await writeVolumeFile(props.hostId, props.target, destination, file, onProgress)
     }
 
+    if (version !== targetVersion) return
     ElMessage.success(t('fileBrowser.uploadSucceeded', { name: file.name }))
-    await load()
+    if (currentPath.value === destination) await load()
+  } catch (failure) {
+    if (version === targetVersion) {
+      uploadError.value = failure instanceof Error ? failure.message : String(failure)
+    }
   } finally {
-    uploading.value = false
-    uploadPercent.value = null
+    if (version === targetVersion) {
+      uploading.value = false
+      uploadPercent.value = null
+    }
   }
-}
-
-/** 上传进度回调。 */
-function onProgress(percent: number | null): void {
-  uploadPercent.value = percent
 }
 
 /** 条目类型文案（显式映射，不在模板里拼 i18n key）。 */
@@ -242,7 +272,34 @@ function formatBytes(bytes: number): string {
 <template>
   <div class="flex flex-col gap-3">
     <!-- 工具条：面包屑在左（路径永远是最重要的上下文），操作在右。 -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div v-if="mobile" class="grid gap-2">
+      <div class="flex min-w-0 items-center gap-2">
+        <button
+          type="button"
+          class="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-line-subtle"
+          :aria-label="t('fileBrowser.up')"
+          :disabled="!parentPath"
+          @click="parentPath && enter(parentPath)"
+        >
+          <span class="i-carbon-arrow-up" aria-hidden="true" />
+        </button>
+        <div class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-sm" tabindex="0">
+          {{ currentPath }}
+        </div>
+        <el-button class="!h-11" :disabled="allowWrite === false" :loading="uploading" @click="pickFile">
+          {{ t('fileBrowser.upload') }}
+        </el-button>
+      </div>
+      <p v-if="allowWrite === false" class="text-xs text-content-muted">{{ t('fileBrowser.writeDisabled') }}</p>
+      <p v-if="uploading" role="status" class="text-sm">
+        {{ uploadPercent == null ? t('fileBrowser.uploadDialog.hint') :
+          t('fileBrowser.uploadDialog.progress', { progress: uploadPercent }) }}
+      </p>
+      <el-button class="!min-h-11 self-start justify-self-start" :loading="loading" @click="load">
+        {{ t('fileBrowser.refresh') }}
+      </el-button>
+    </div>
+    <div v-else class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex min-w-0 flex-wrap items-center gap-1 text-sm">
         <el-button
           text
@@ -305,13 +362,19 @@ function formatBytes(bytes: number): string {
           {{ t('fileBrowser.upload') }}
         </el-button>
 
-        <input
-          ref="fileInput"
-          type="file"
-          class="hidden"
-          @change="onFileSelected"
-        />
       </div>
+    </div>
+
+    <!--
+      隐藏的文件选择框：放在分支之外，桌面与手机两端共用同一个。
+      （0.19 之前它只挂在桌面分支里，手机端点「上传」没有任何反应。）
+    -->
+    <input ref="fileInput" type="file" class="hidden" @change="onFileSelected" />
+
+    <!-- 上传失败单独提示：它不阻断目录浏览，与「目录加载失败」不是一回事。 -->
+    <div v-if="uploadError" role="alert" class="rounded border border-danger/40 bg-danger/5 p-3 text-sm">
+      {{ uploadError }}
+      <el-button class="!min-h-11" @click="pickFile">{{ t('common.retry') }}</el-button>
     </div>
 
     <!--
@@ -343,6 +406,26 @@ function formatBytes(bytes: number): string {
 
     <div v-if="error" class="rounded border border-danger/40 bg-danger/5 p-3 text-sm">
       {{ error }}
+    </div>
+
+    <div v-else-if="mobile" v-loading="loading" class="app-card">
+      <ul v-if="entries.length" class="m-0 list-none p-0">
+        <li v-for="entry in entries" :key="entry.path" class="border-b border-line-subtle last:border-b-0">
+          <button
+            type="button"
+            class="min-h-11 w-full flex items-center gap-2 px-3 text-left"
+            :disabled="downloading === entry.path"
+            :title="entry.path"
+            @click="activate(entry)"
+          >
+            <span :class="entry.kind === 'directory' ? 'i-carbon-folder' : 'i-carbon-document'" aria-hidden="true" />
+            <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
+            <span v-if="entry.kind === 'directory'" class="i-carbon-chevron-right shrink-0" aria-hidden="true" />
+            <span v-else class="shrink-0 text-xs text-content-muted">{{ sizeLabel(entry) }}</span>
+          </button>
+        </li>
+      </ul>
+      <EmptyState v-else-if="!loading" compact icon="i-carbon-folder" :description="t('fileBrowser.empty')" />
     </div>
 
     <el-table

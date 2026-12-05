@@ -5,6 +5,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ReverseProxyDialog from '@/components/business/ReverseProxyDialog.vue'
 import { tcpPorts } from '@/utils/reverse-proxy'
+import MobileResourceList from '@/components/common/MobileResourceList.vue'
+import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
+import MobileResourceMenu, { type MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import ContainerStatusBadge from '@/components/business/ContainerStatusBadge.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -85,8 +90,13 @@ const error = ref<string | null>(null)
 
 /** 应用对话框。 */
 const applyVisible = ref(false)
+const applySubmitting = ref(false)
+const applyError = ref<string | null>(null)
+watch(applyVisible, (open) => {
+  if (open) applyError.value = null
+})
 
-const { task, busy: taskBusy, percent, step, run } = useComposeTask()
+const { task, busy: taskBusy, error: taskError, percent, step, run } = useComposeTask()
 
 /** URL 上的 hostId。 */
 const hostId = computed(() => String(route.params.hostId ?? ''))
@@ -257,10 +267,14 @@ async function onApply(payload: {
   pullAlways: boolean
   pruneOrphans: boolean
 }): Promise<void> {
+  if (applySubmitting.value || taskBusy.value) return
+  applySubmitting.value = true
+  applyError.value = null
+  const targetHost = hostId.value
   const snapshot = await run(
-    hostId.value,
+    targetHost,
     (taskId) =>
-      updateComposeProject(hostId.value, {
+      updateComposeProject(targetHost, {
         name: payload.name,
         composeContent: payload.composeContent,
         taskId,
@@ -270,15 +284,14 @@ async function onApply(payload: {
     load
   )
 
-  if (!snapshot) {
-    ElMessage.error(t('compose.task.failed'))
+  applySubmitting.value = false
+  if (hostId.value !== targetHost) return
+  if (snapshot?.status !== 'succeeded') {
+    applyError.value = snapshot?.errorMessage || taskError.value || t('compose.task.failed')
     return
   }
 
-  if (snapshot.status === 'failed') {
-    ElMessage.error(snapshot.errorMessage || t('compose.task.failed'))
-    return
-  }
+  applyVisible.value = false
 
   ElMessage.success(t('compose.task.succeeded'))
 }
@@ -566,11 +579,44 @@ onBeforeUnmount(() => {
   stopPolling()
   stopHealthPolling()
 })
+const mobile = useMobileLayout()
+const mobilePageActions = computed<MobileResourceAction[]>(() => [
+  ...(managed.value ? [{ label: t('compose.action.update'), disabled: taskBusy.value, run: () => { applyVisible.value = true } }] : []),
+  { label: t('compose.action.stop'), disabled: taskBusy.value, run: stopComposeProjectByName },
+  { label: t('compose.action.remove'), danger: true, disabled: taskBusy.value, run: removeComposeProjectByName },
+  { label: t('common.refresh'), run: refresh }
+])
+const mobileStateOptions = computed(() => [
+  { value: 'all', label: t('container.filter.all') },
+  { value: 'running', label: t('container.filter.running') },
+  { value: 'stopped', label: t('container.filter.stopped') }
+])
+
+function mobileContainerActions(row: ContainerSummary): MobileResourceAction[] {
+  return rowActions(row).map((action) => ({
+    label: action.label,
+    disabled: action.disabled,
+    danger: action.tone === 'danger',
+    run: () => action.run(row)
+  }))
+}
+
+function applyMobileContainerFilter(_: string, value: string) {
+  void onStateFilterChange(value === 'running' || value === 'stopped' ? value : 'all')
+}
 </script>
 
 <template>
   <div>
+    <div v-if="mobile" class="flex min-w-0 items-center gap-2">
+      <div class="min-w-0 flex-1">
+        <h1 class="break-all text-xl font-semibold">{{ composeName }}</h1>
+        <StatusBadge :tone="composeTone(composeStatus)">{{ t(composeStatusKey(composeStatus)) }}</StatusBadge>
+      </div>
+      <MobileResourceMenu :label="t('common.actions')" :actions="mobilePageActions" />
+    </div>
     <PageHeader
+      v-else
       icon="i-carbon-layers"
       :title="t('compose.detail.pageTitle')"
       :resource-name="composeName"
@@ -702,7 +748,33 @@ onBeforeUnmount(() => {
           按 compose 项目过滤。
           ⚠️ 不提供「删除容器」：compose 会把被删的容器重建出来。
         -->
-        <SectionCard :title="t('compose.section.containers')" density="flush">
+        <MobileResourceList
+          v-if="mobile"
+          subsection
+          :title="t('compose.section.containers')"
+          :total-label="t('compose.total', { total: containerTotal })"
+          :actions="[]"
+          :filter-value="stateFilter"
+          :filter-choices="mobileStateOptions"
+          :filter-label="t('container.col.status')"
+          :empty="containers.length === 0 ? t(hasContainerFilter ? 'container.empty.filtered' : 'compose.containers.empty') : undefined"
+          :page-index="containerPageIndex"
+          :page-count="containerPageCount"
+          @apply="applyMobileContainerFilter"
+          @change-page="goToPage"
+        >
+          <MobileResourceCard
+            v-for="row in containers"
+            :key="row.id"
+            :title="row.name"
+            :actions="mobileContainerActions(row)"
+            @activate="openInspect(row)"
+          >
+            <ContainerStatusBadge :status="row.state" :health="healthMap[row.id]?.healthStatus ?? null" />
+            <span class="min-w-0 break-all">{{ row.image }}</span>
+          </MobileResourceCard>
+        </MobileResourceList>
+        <SectionCard v-else :title="t('compose.section.containers')" density="flush">
           <template #actions>
             <ListToolbar>
               <template #filters>
@@ -841,6 +913,9 @@ onBeforeUnmount(() => {
 
     <ComposeApplyDialog
       v-model:visible="applyVisible"
+      :host-id="hostId"
+      :submitting="applySubmitting"
+      :error-message="applyError"
       mode="update"
       :compose="detail?.summary ?? null"
       :compose-content="detail?.composeContent ?? null"

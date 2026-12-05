@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, nextTick, ref } from 'vue'
+import { computed, onBeforeUnmount, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiRequestError } from '@/api'
 import { createTerminalToken } from '@/api/container'
@@ -28,7 +28,7 @@ import type { Terminal } from '@xterm/xterm'
  * 因此断线后显式显示「已断开」，由用户决定要不要重开。
  */
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   /** 主机标识（主机名） */
   hostId: string
   /** 容器 ID */
@@ -37,7 +37,9 @@ const props = defineProps<{
   disabled?: boolean
   /** 禁用原因（i18n key）；`disabled` 为真时显示 */
   disabledReason?: string | null
-}>()
+  active?: boolean
+  touch?: boolean
+}>(), { active: true, touch: false })
 
 const { t } = useI18n()
 
@@ -57,6 +59,19 @@ const started = ref(false)
 const terminalHost = ref<HTMLElement | null>(null)
 
 const encoder = new TextEncoder()
+const hasFocus = ref(false)
+const viewportHeight = ref<number>()
+
+const TOUCH_KEYS = [
+  { label: 'Esc', value: '\u001b' },
+  { label: 'Tab', value: '\t' },
+  { label: '←', direction: 'D' },
+  { label: '↑', direction: 'A' },
+  { label: '↓', direction: 'B' },
+  { label: '→', direction: 'C' },
+  { label: 'Ctrl+C', value: '\u0003' },
+  { label: 'Ctrl+D', value: '\u0004' }
+] as const
 
 let terminal: Terminal | null = null
 let fitAddon: FitAddon | null = null
@@ -65,13 +80,14 @@ let mockTerminal: MockTerminal | null = null
 let resizeObserver: ResizeObserver | null = null
 let themeObserver: MutationObserver | null = null
 
-/** 是否已建立过连接（决定「已断开」与「连接失败」两种文案）。 */
-const everConnected = ref(false)
+// 关闭或卸载后，尚未结束的动态导入和令牌请求不能再建立连接。
+let attempt = 0
+let lastSizeFrame: string | null = null
 
 const busy = computed(() => status.value === 'connecting' || status.value === 'connected')
 
 const openLabelKey = computed(() =>
-  everConnected.value ? 'container.terminal.reconnect' : 'container.terminal.open'
+  status.value === 'closed' ? 'container.terminal.reconnect' : 'container.terminal.open'
 )
 
 const statusLabelKey = computed(() => `container.terminal.status.${status.value}`)
@@ -119,13 +135,13 @@ function currentTheme(): Record<string, string> {
   const dark = typeof document !== 'undefined'
     && document.documentElement.classList.contains('dark')
 
-  return dark ? DARK_THEME : LIGHT_THEME
+  return props.touch || dark ? DARK_THEME : LIGHT_THEME
 }
 
 /**
  * 懒加载 xterm 并挂到宿主元素上。
  */
-async function ensureTerminal(): Promise<void> {
+async function ensureTerminal(current: number): Promise<void> {
   if (terminal) return
 
   started.value = true
@@ -137,13 +153,13 @@ async function ensureTerminal(): Promise<void> {
     import('@xterm/addon-web-links')
   ])
 
-  // 样式随 chunk 一起懒加载：静态 import 会让这 6 KB 进主 CSS。
   await import('@xterm/xterm/css/xterm.css')
 
-  if (!terminalHost.value) return
+  if (current !== attempt || !terminalHost.value) return
 
   const term = new Terminal({
     cursorBlink: true,
+    disableStdin: !props.active,
     fontSize: 13,
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
     scrollback: 5000,
@@ -154,57 +170,61 @@ async function ensureTerminal(): Promise<void> {
   term.loadAddon(fit)
   term.loadAddon(new WebLinksAddon())
   term.open(terminalHost.value)
-  fit.fit()
-
-  // 输入：连着真实连接就走二进制帧，mock 下交给假终端。
-  term.onData((data) => {
-    if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(encoder.encode(data))
-
-      return
-    }
-
-    mockTerminal?.write(data)
-  })
+  term.onData(sendInput)
 
   terminal = term
   fitAddon = fit
+  fitVisibleTerminal()
 
-  observeResize()
+  resizeObserver = new ResizeObserver(fitVisibleTerminal)
+  resizeObserver.observe(terminalHost.value)
   observeTheme()
 }
 
-/**
- * 把当前尺寸告知对端。
- *
- * 尺寸不对的症状很具体：`top` / `vim` 这类全屏程序画出来的框是错位的，
- * 而普通命令的输出看不出问题——所以它不是可选的优化。
- */
-function syncSize(): void {
-  if (!terminal) return
-
-  const frame = buildResizeFrame(terminal.cols, terminal.rows)
-
-  if (frame === null) return
+function sendInput(data: string): void {
+  if (!props.active || status.value !== 'connected') return
 
   if (socket?.readyState === WebSocket.OPEN) {
-    socket.send(frame)
+    socket.send(encoder.encode(data))
+  } else {
+    mockTerminal?.write(data)
+  }
+}
 
+function sendTouchKey(key: typeof TOUCH_KEYS[number]): void {
+  if ('value' in key) {
+    sendInput(key.value)
     return
   }
 
-  mockTerminal?.resize(terminal.cols, terminal.rows)
+  const introducer = terminal?.modes.applicationCursorKeysMode ? 'O' : '['
+  sendInput(`\u001b${introducer}${key.direction}`)
 }
 
-/** 监听宿主尺寸变化（窗口缩放、侧边栏折叠都会触发）。 */
-function observeResize(): void {
-  if (!terminalHost.value || resizeObserver) return
+function toggleKeyboard(): void {
+  if (hasFocus.value) {
+    terminal?.blur()
+  } else if (props.active && status.value === 'connected') {
+    // 直接在点击事件内聚焦，让移动浏览器允许拉起软键盘。
+    terminal?.focus()
+  }
+}
 
-  resizeObserver = new ResizeObserver(() => {
-    fitAddon?.fit()
-    syncSize()
-  })
-  resizeObserver.observe(terminalHost.value)
+/** 只在宿主可见并处于活动标签时调整尺寸。 */
+function fitVisibleTerminal(): void {
+  if (!props.active || !terminal || !terminalHost.value?.clientWidth || !terminalHost.value.clientHeight) return
+
+  fitAddon?.fit()
+  const frame = buildResizeFrame(terminal.cols, terminal.rows)
+  if (frame === null || frame === lastSizeFrame) return
+
+  if (socket?.readyState === WebSocket.OPEN) {
+    socket.send(frame)
+    lastSizeFrame = frame
+  } else if (mockTerminal) {
+    mockTerminal.resize(terminal.cols, terminal.rows)
+    lastSizeFrame = frame
+  }
 }
 
 /** 监听主题切换并重新着色。 */
@@ -221,29 +241,30 @@ function observeTheme(): void {
 
 /** 打开（或重开）终端。 */
 async function open(): Promise<void> {
-  if (busy.value || props.disabled) return
+  if (busy.value || props.disabled || !props.active) return
 
+  const current = ++attempt
   status.value = 'connecting'
   message.value = ''
 
   try {
-    await ensureTerminal()
+    await ensureTerminal(current)
+    if (current !== attempt) return
 
-    // ⚠️ DEV 门控必须写在**调用点**：写进 shouldUseMock 内部时 Vite 无法静态消除，
-    // mock 代码会进生产产物（见 mocks/switch.ts 的说明）。
+    // DEV 门控需在调用点，避免 mock 代码进入生产产物。
     if (import.meta.env.DEV && shouldUseMock()) {
-      startMock()
-
+      await startMock(current)
       return
     }
 
     const token = await createTerminalToken(props.hostId, {
       containerId: props.containerId,
       shell: shell.value,
-      command: command.value.trim().length > 0 ? command.value.trim() : undefined,
+      command: command.value.trim() || undefined,
       columns: terminal?.cols,
       rows: terminal?.rows
     })
+    if (current !== attempt) return
 
     connect(buildTerminalSocketUrl({
       hostId: props.hostId,
@@ -252,83 +273,114 @@ async function open(): Promise<void> {
       rows: terminal?.rows
     }))
   } catch (error) {
+    if (current !== attempt) return
+
     status.value = 'closed'
-    everConnected.value = false
     message.value = error instanceof ApiRequestError
       ? error.message
       : t('container.terminal.connectFailed')
   }
 }
 
-/**
- * 建立真实 WebSocket。
- *
- * @param url 完整地址（含令牌与初始尺寸）。
- */
+function onConnected(): void {
+  status.value = 'connected'
+  lastSizeFrame = null
+  if (props.active && !props.touch) terminal?.focus()
+  fitVisibleTerminal()
+}
+
 function connect(url: string): void {
   const ws = new WebSocket(url)
   ws.binaryType = 'arraybuffer'
   socket = ws
 
   ws.onopen = () => {
-    status.value = 'connected'
-    everConnected.value = true
-    terminal?.focus()
-    syncSize()
+    if (socket === ws) onConnected()
   }
 
-  // 终端输出一律是二进制帧；中途不会出现文本帧（控制帧是**上行**方向）。
+  // 终端输出是二进制，控制帧只在上行方向发送。
   ws.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-    terminal?.write(new Uint8Array(event.data))
+    if (socket === ws) terminal?.write(new Uint8Array(event.data))
   }
 
   ws.onclose = () => {
-    // 主动关闭时 socket 已被置空，这里不应再改状态。
     if (socket !== ws) return
 
     const wasConnected = status.value === 'connected'
     socket = null
     status.value = 'closed'
     message.value = t(terminalCloseKey(wasConnected))
+    terminal?.blur()
   }
 }
 
-/** 启动 mock 假终端（仅 `?mock=on` 且 DEV）。 */
-function startMock(): void {
-  void import('@/realtime/mock-terminal').then(({ createMockTerminal }) => {
-    const fake = createMockTerminal()
-    mockTerminal = fake
+async function startMock(current: number): Promise<void> {
+  const { createMockTerminal } = await import('@/realtime/mock-terminal')
+  if (current !== attempt) return
 
-    fake.start(
-      (chunk) => terminal?.write(chunk),
-      () => {
-        if (mockTerminal !== fake) return
+  const fake = createMockTerminal()
+  mockTerminal = fake
+  fake.start(
+    (chunk) => {
+      if (mockTerminal === fake) terminal?.write(chunk)
+    },
+    () => {
+      if (mockTerminal !== fake) return
 
-        mockTerminal = null
-        status.value = 'closed'
-        message.value = t('container.terminal.closed')
-      }
-    )
+      mockTerminal = null
+      status.value = 'closed'
+      message.value = t('container.terminal.closed')
+      terminal?.blur()
+    }
+  )
 
-    status.value = 'connected'
-    everConnected.value = true
-    terminal?.focus()
-    syncSize()
-  })
+  onConnected()
 }
 
-/** 主动断开（不显示「已断开」的提示：用户自己点的）。 */
 function close(): void {
+  attempt++
   const ws = socket
   socket = null
-  ws?.close()
+  if (ws) {
+    ws.onopen = ws.onmessage = ws.onclose = null
+    ws.close()
+  }
 
-  mockTerminal?.dispose()
+  const fake = mockTerminal
   mockTerminal = null
+  fake?.dispose()
 
+  terminal?.blur()
+  hasFocus.value = false
   status.value = 'idle'
   message.value = ''
 }
+
+watch(() => props.active, async (active) => {
+  if (terminal) terminal.options.disableStdin = !active
+  if (!active) {
+    terminal?.blur()
+    hasFocus.value = false
+    return
+  }
+
+  await nextTick()
+  fitVisibleTerminal()
+})
+
+watch(() => props.touch, () => {
+  if (terminal) terminal.options.theme = currentTheme()
+})
+
+watch(() => props.active && props.touch, (enabled, _, onCleanup) => {
+  const viewport = typeof window === 'undefined' ? undefined : window.visualViewport
+  if (!enabled || !viewport) return
+
+  const setHeight = () => { viewportHeight.value = viewport.height }
+  setHeight()
+  viewport.addEventListener('resize', setHeight)
+  onCleanup(() => viewport.removeEventListener('resize', setHeight))
+}, { immediate: true })
 
 onBeforeUnmount(() => {
   close()
@@ -343,14 +395,24 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
+  <div
+    class="flex flex-col gap-3"
+    :class="{ 'terminal-touch': props.touch }"
+    :style="props.touch && viewportHeight ? { '--terminal-viewport-height': `${viewportHeight}px` } : undefined"
+  >
     <!--
       控制条：shell 选择 + 打开/关闭。
       ⚠️ el-select 上的 w-* 必须带 `!`（AGENTS 陷阱 47）：Element Plus 把宽度写死成
       `var(--el-select-width)`，而 EP 样式表排在 uno.css 之后，同特异度下 EP 赢。
     -->
     <div class="flex flex-wrap items-center gap-2">
-      <el-select v-model="shell" class="!w-40" :disabled="busy">
+      <el-select
+        v-if="!props.touch || !busy"
+        v-model="shell"
+        class="!w-40"
+        :disabled="busy"
+        :aria-label="t('container.terminal.title')"
+      >
         <el-option v-for="item in SHELLS" :key="item" :label="item" :value="item" />
       </el-select>
 
@@ -367,7 +429,16 @@ onBeforeUnmount(() => {
         {{ t('container.terminal.close') }}
       </el-button>
 
-      <span class="text-xs text-text-secondary">{{ t(statusLabelKey) }}</span>
+      <span class="text-xs text-content-muted" role="status">{{ t(statusLabelKey) }}</span>
+      <code v-if="props.touch && busy" class="text-xs text-content-muted">{{ shell }}</code>
+
+      <el-button
+        v-if="props.touch && status === 'connected'"
+        @pointerdown.prevent
+        @click="toggleKeyboard"
+      >
+        {{ t(hasFocus ? 'container.terminal.hideKeyboard' : 'container.terminal.openKeyboard') }}
+      </el-button>
 
       <el-button
         v-if="!busy"
@@ -386,7 +457,7 @@ onBeforeUnmount(() => {
       :title="props.disabledReason ? t(props.disabledReason) : t('container.terminal.notRunning')"
     />
 
-    <el-alert type="warning" :closable="false" :title="t('container.terminal.warning')" />
+    <el-alert v-if="!props.touch || !started" type="warning" :closable="false" :title="t('container.terminal.warning')" />
 
     <!-- 自定义命令：折叠项。允许执行一条命令等价于「在 shell 里敲一遍」，默认不展示以免被误当成输入框。 -->
     <div v-if="showAdvanced && !busy" class="flex flex-col gap-2">
@@ -404,10 +475,22 @@ onBeforeUnmount(() => {
       v-show="started"
       ref="terminalHost"
       class="terminal-host"
-      :class="{ 'terminal-host--hidden': !started }"
+      @focusin="hasFocus = true"
+      @focusout="hasFocus = false"
     />
 
-    <div v-if="message" class="text-xs text-text-secondary">{{ message }}</div>
+    <div v-if="props.touch && status === 'connected'" class="terminal-touch-keys">
+      <button
+        v-for="key in TOUCH_KEYS"
+        :key="key.label"
+        type="button"
+        @pointerdown.prevent
+        @click="sendTouchKey(key)"
+      >
+        {{ key.label }}
+      </button>
+    </div>
+    <div v-if="message" class="text-sm text-content-body" role="status">{{ message }}</div>
   </div>
 </template>
 
@@ -429,7 +512,41 @@ onBeforeUnmount(() => {
   background: var(--app-terminal-bg, #1b1f27);
 }
 
-.terminal-host--hidden {
-  display: none;
+.terminal-touch .terminal-host {
+  height: clamp(6rem, calc(var(--terminal-viewport-height, 100dvh) - 22rem), 56rem);
+}
+
+.terminal-touch :deep(.el-button) {
+  min-height: 44px;
+  margin-inline-start: 0;
+}
+
+.terminal-touch-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+@media (width < 352px) {
+  .terminal-touch .terminal-host {
+    height: clamp(6rem, calc(var(--terminal-viewport-height, 100dvh) - 24rem), 56rem);
+  }
+}
+
+@media (orientation: landscape) {
+  .terminal-touch .terminal-host {
+    height: clamp(6rem, calc(var(--terminal-viewport-height, 100dvh) - 16rem), 56rem);
+  }
+}
+
+.terminal-touch-keys button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: rgb(var(--text-body));
+  font-family: monospace;
 }
 </style>

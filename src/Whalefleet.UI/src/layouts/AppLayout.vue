@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { siteName } from '@/composables/useSiteName'
-import { computed, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, provide, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { resourceBreadcrumbKey, type ResourceBreadcrumb } from '@/composables/useResourceBreadcrumb'
@@ -9,6 +9,12 @@ import { useShortcuts } from '@/composables/useShortcuts'
 import { requestCreateContainer, requestPullImage } from '@/composables/useActionBus'
 import { useHostMetricsStore } from '@/stores/host-metrics'
 import { shouldUseMock } from '@/mocks/switch'
+import MobileNavigation from '@/layouts/MobileNavigation.vue'
+import { mobileBottomBarHiders } from '@/composables/useHideMobileBottomBar'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useAuthStore } from '@/stores/auth'
+import { useHostStore } from '@/stores/host'
+import { mobileResourceParent, rememberMobileHost } from '@/utils/mobile-navigation'
 import AppBreadcrumb from '@/layouts/AppBreadcrumb.vue'
 import AppSidebar from '@/layouts/AppSidebar.vue'
 import AppStatusBar from '@/layouts/AppStatusBar.vue'
@@ -39,6 +45,23 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const { sidebarCollapsed, toggleSidebar } = useTheme()
+
+const isMobile = useMobileLayout()
+const bottomBarHiders = reactive(new Set<symbol>())
+provide(mobileBottomBarHiders, bottomBarHiders)
+const auth = useAuthStore()
+const hosts = useHostStore()
+watch(
+  [() => auth.user?.id, () => route.params.hostId, () => [...hosts.hosts, ...hosts.navigationHosts], isMobile],
+  ([userId, hostId, authorized, mobile], previous) => {
+    if (previous?.[0] && previous[0] !== userId) rememberMobileHost()
+    if (mobile && typeof hostId === 'string' && authorized.some((host) => host.id === hostId)) {
+      rememberMobileHost(userId, hostId)
+    }
+  },
+  { immediate: true }
+)
+
 
 /** 移动端抽屉开关（顶栏的菜单按钮打开，由侧边栏组件消费） */
 const drawerOpen = ref(false)
@@ -156,6 +179,10 @@ const mockEnabled = import.meta.env.DEV && shouldUseMock()
  * 忘了的后果是多出一段空行，而反过来则是表格被挤到换行。
  */
 const contentWidth = computed(() => (route.meta.narrow === true ? 'max-w-6xl' : ''))
+const pageKey = computed(() => mobileResourceParent(route.name) === 'host-containers'
+  ? JSON.stringify([route.params.hostId, route.params.id])
+  : route.path)
+
 
 // 路由切换时关闭移动端抽屉
 watch(
@@ -173,8 +200,9 @@ function goOverview() {
 <template>
   <div
     class="min-h-screen flex flex-col bg-surface-page"
-    :class="{ 'statusbar-hidden': scopedHostId === '' }"
+    :class="{ 'statusbar-hidden': scopedHostId === '', 'mobile-shell': isMobile }"
   >
+    <MobileNavigation v-if="isMobile" placement="header" />
     <!--
       ===== 顶栏 56px（`--header-h`）：毛玻璃 + 细下边线，滚动时内容从下方穿过 =====
 
@@ -205,6 +233,7 @@ function goOverview() {
       品牌名完整显示。宽屏再切回三列（`sm:grid-cols-[1fr_auto_1fr]`）。
     -->
     <header
+      v-show="!isMobile"
       class="h-[var(--header-h)] shrink-0 sticky top-0 z-20 grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4 bg-surface-card/80 backdrop-blur-md backdrop-saturate-150 border-b border-line-subtle"
     >
       <!-- 左列：品牌区 + 面包屑 -->
@@ -357,7 +386,7 @@ function goOverview() {
     </header>
 
     <div class="flex flex-1 min-h-0">
-      <AppSidebar v-model:drawer-open="drawerOpen" :collapsed="sidebarCollapsed" />
+      <AppSidebar v-if="!isMobile" v-model:drawer-open="drawerOpen" :collapsed="sidebarCollapsed" />
 
       <!-- ===== 内容区 ===== -->
       <!--
@@ -365,7 +394,7 @@ function goOverview() {
         内容区必须让出这 28px，否则最后一行表格永远压在状态栏底下看不见。
         窄屏没有状态栏（`hidden lg:flex`），因此也不需要这段留白。
       -->
-      <main class="flex-1 min-w-0 overflow-y-auto lg:pb-[var(--statusbar-h)]">
+      <main class="app-scroll-area flex-1 min-w-0 overflow-y-auto lg:pb-[var(--statusbar-h)]">
         <div class="app-page" :class="contentWidth">
           <RouterView v-slot="{ Component }">
             <Transition name="app-view" mode="out-in">
@@ -376,7 +405,7 @@ function goOverview() {
                 正好把「筛选后首屏 < 200 ms」的预算吃掉一大半。
                 需要按 query 响应的页面自己 watch route.query（容器列表页就这么做）。
               -->
-              <component :is="Component" :key="route.path" />
+              <component :is="Component" :key="pageKey" />
             </Transition>
           </RouterView>
         </div>
@@ -398,11 +427,19 @@ function goOverview() {
       内容区 `flex-1 min-h-0` 会自动让出这 28px，**内容区自己滚、底栏不滚**——
       底栏要是跟着内容一起滚走，它就只是一条普通页脚，不再是「状态栏」。
     -->
-    <AppStatusBar />
+    <MobileNavigation v-if="isMobile && !bottomBarHiders.size" placement="footer" />
+    <AppStatusBar v-if="!isMobile" />
   </div>
 </template>
 
 <style scoped>
+.mobile-shell {
+  min-height: 0;
+  height: 100dvh;
+  padding-block-start: env(safe-area-inset-top);
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
 /* 键帽：与 CommandPalette / ShortcutHelpDialog 里的一致，三处各写一遍样式不划算，
    但共用一个 SFC 会让「一个样式」变成一个必须 import 的组件——这里取后者更轻。 */
 .app-kbd {

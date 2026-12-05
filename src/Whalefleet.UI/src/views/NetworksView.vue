@@ -3,6 +3,11 @@ import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import MobileResourceList from '@/components/common/MobileResourceList.vue'
+import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
+import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -422,11 +427,45 @@ watch(
   },
   { immediate: true }
 )
+const mobile = useMobileLayout()
+useHideMobileBottomBar(() => mobile.value && (detailVisible.value || createVisible.value))
+
+const mobilePageActions = computed<MobileResourceAction[]>(() => [
+  { label: t('network.action.create'), run: openCreate },
+  { label: t('common.refresh'), run: load }
+])
+
+function mobileRowActions(row: NetworkSummary): MobileResourceAction[] {
+  return [
+  { label: t('network.action.detail'), run: () => openDetail(row) },
+  ...(isNetworkRemovable(row) ? [{
+    label: t('network.action.remove'), danger: true, disabled: busyNames.value.has(row.name), run: () => removeOne(row)
+  }] : [])
+  ]
+}
+
+const mobileSortChoices = computed(() => [
+  { value: '', label: '—' },
+  ...[['name', 'network.col.name'], ['driver', 'network.col.driver']].flatMap(([field, label]) => [
+    { value: field + ':asc', label: t(label ?? '') + ' ↑' },
+    { value: field + ':desc', label: t(label ?? '') + ' ↓' }
+  ])
+])
+
+function applyMobileFilters(keyword: string, choice: string) {
+  search.value = keyword
+  const [field, direction] = choice.split(':')
+  sortBy.value = choice ? field : undefined
+  sortDir.value = choice ? direction === 'asc' ? 'asc' : 'desc' : undefined
+  searchNow()
+}
+
 </script>
 
 <template>
   <div>
     <PageHeader
+      v-if="!mobile"
       icon="i-carbon-network-3"
       :title="t('nav.networks')"
       :title-tip="t('page.networks.subtitle')"
@@ -437,7 +476,37 @@ watch(
       </template>
     </PageHeader>
 
-    <SectionCard density="flush">
+    <MobileResourceList
+      v-if="mobile"
+      :title="t('nav.networks')"
+      :total-label="t('network.total', { total })"
+      :actions="mobilePageActions"
+      :loading="loading"
+      :error="error"
+      :empty="isEmpty ? t('network.emptyHint') : undefined"
+      :search="search"
+      :search-placeholder="t('network.search.placeholder')"
+      :filter-value="sortBy && sortDir ? sortBy + ':' + sortDir : ''"
+      :filter-choices="mobileSortChoices"
+      :page-index="pageIndex"
+      :page-count="pageCount"
+      @apply="applyMobileFilters"
+      @change-page="goToPage"
+      @retry="load"
+    >
+      <MobileResourceCard
+        v-for="row in networks"
+        :key="row.id"
+        :title="row.name"
+        :actions="mobileRowActions(row)"
+        @activate="openDetail(row)"
+      >
+        <span>{{ row.driver }} · {{ row.scope }}</span>
+        <span v-if="isBuiltInNetwork(row)">{{ t('network.tag.builtIn') }}</span>
+      </MobileResourceCard>
+    </MobileResourceList>
+
+    <SectionCard v-else density="flush">
       <template #actions>
         <ListToolbar>
           <template #filters>
@@ -605,7 +674,7 @@ watch(
     </SectionCard>
 
     <!-- 创建对话框 -->
-    <el-dialog v-model="createVisible" :title="t('network.form.title')" width="480px">
+    <el-dialog v-model="createVisible" :title="t('network.form.title')" width="480px" :fullscreen="mobile">
       <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="96px">
         <el-form-item :label="t('network.form.name')" prop="name">
           <el-input v-model="createForm.name" :placeholder="t('network.form.namePlaceholder')" />
@@ -633,7 +702,7 @@ watch(
     </el-dialog>
 
     <!-- 详情抽屉：容器接入情况只在这里能看到 -->
-    <el-drawer v-model="detailVisible" :title="detail?.name ?? t('network.detail.title')" size="520px">
+    <el-drawer v-model="detailVisible" :title="detail?.name ?? t('network.detail.title')" :size="mobile ? '100%' : '520px'">
       <div v-loading="detailBusy">
         <template v-if="detail">
           <el-descriptions :column="1" border>
@@ -684,7 +753,7 @@ watch(
             <div class="mb-3 flex flex-wrap items-center gap-2">
               <el-select
                 v-model="attachTarget"
-                class="!w-64"
+                class="w-full sm:!w-64"
                 size="small"
                 filterable
                 :placeholder="t('network.connect.placeholder')"
@@ -718,6 +787,18 @@ watch(
             <p v-if="detail.containers.length === 0" class="text-xs text-content-muted">
               {{ t('network.detail.noContainers') }}
             </p>
+            <div v-else-if="mobile" class="grid gap-2">
+              <MobileResourceCard
+                v-for="row in detail.containers"
+                :key="row.id"
+                :title="row.name"
+                :actions="[{ label: t('network.disconnect.action'), danger: true, disabled: detachingContainerId === row.id, run: () => detachContainer(row.id, row.name) }]"
+                passive
+              >
+                <span>{{ row.ipv4Address ?? '—' }}</span>
+                <span v-if="row.macAddress">{{ row.macAddress }}</span>
+              </MobileResourceCard>
+            </div>
             <el-table v-else :data="detail.containers" size="small">
               <el-table-column :label="t('network.detail.containerName')" min-width="160">
                 <template #default="{ row }">

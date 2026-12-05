@@ -23,17 +23,19 @@ if (-not (Test-Path $edge)) {
 }
 
 # 页面登记表：宽度按「一行 3 个 390px 壳层 + 间距 + 画布内边距」算；高度给够，由裁剪收尾。
-# 01 组含横屏示例（844 宽），因此画布加宽到 1800：竖屏 4 张一行、横屏 2 张一行。
+# 01、02、11 组含横屏示例（844 宽），因此画布加宽到 1800。
 $registry = @(
   @{ page = '01-shell'; width = 1800; height = 4600 }
-  @{ page = '02-containers'; width = 1290; height = 4000 }
+  @{ page = '02-containers'; width = 1800; height = 4300 }
   @{ page = '03-container-detail'; width = 1290; height = 4000 }
   @{ page = '04-hosts'; width = 1290; height = 2600 }
   @{ page = '05-images'; width = 1290; height = 2600 }
   @{ page = '06-volumes'; width = 1290; height = 2600 }
-  @{ page = '07-networks'; width = 1290; height = 1500 }
+  @{ page = '07-networks'; width = 1290; height = 2800 }
   @{ page = '08-compose'; width = 1290; height = 2600 }
-  @{ page = '09-feedback'; width = 1290; height = 3400 }
+  @{ page = '09-feedback'; width = 1290; height = 4300 }
+  @{ page = '10-operations'; width = 1290; height = 4300 }
+  @{ page = '11-troubleshooting'; width = 1800; height = 4300 }
 )
 
 if (-not $Pages -or $Pages.Count -eq 0) {

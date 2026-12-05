@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>0.20.0 移动端 · 06 卷</title>
+    <title>0.20.0 移动端 · 06 卷 · v3</title>
     <link rel="stylesheet" href="assets/tokens.css" />
     <link rel="stylesheet" href="assets/proto.css" />
     <link rel="stylesheet" href="assets/icons.css" />
@@ -11,25 +11,18 @@
   <body>
     <div class="stage">
       <header class="stage-head">
+        <a class="gallery-back" href="index.html">‹ 设计图目录</a>
         <h1>06 · 卷</h1>
-        <p>
-          对应设计稿 <code>A6-3 · VolumesView.vue / VolumeFilesView.vue</code>。约束：列表页头<b>只有一个筛选入口 + 一行摘要</b>，
-          页面动作全部在页头 <code>⋯</code> 里；卡片 = 主体（进详情）+ <b>一个</b>行级 <code>⋯</code>，没有常驻行内动作；
-          卡片摘要固定为<b>名称、驱动、已知使用量</b>——<b>用量未知写「—」，不写 0</b>（0 是确切答案，null 才是「不知道」）；
-          卷详情把桌面详情抽屉的同一份内容在手机<b>全屏</b>呈现并<b>隐藏底栏</b>；文件浏览沿用既有卷文件路由，
-          <b>长路径只在路径区横向滚动</b>，返回回卷列表；资源列表保留底栏（选中「资源」）。触控目标 ≥ 44 × 44 CSS px。
-        </p>
+        <p>A6 · 卷用量未知时显示占位，文件操作始终针对当前目录。</p>
       </header>
 
       <section class="shots">
-        <!-- ============ 1 · 卷列表 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>1 · 卷列表</b>
             <span>
               页头只有返回、标题「卷 · prod-nas-01」与一个 ⋯；列表头只有「筛选」入口和一行摘要。卡片主体进详情，
               右侧只有<b>一个</b>行级 ⋯；摘要固定为驱动与已知使用量，<b>守护进程不报时写「—」不写 0</b>。
-              <em>待确认：卡片是否要带「被引用」徽章（SPEC §6-1 未列）。</em>
             </span>
           </figcaption>
           <div class="phone">
@@ -49,7 +42,7 @@
               <div class="page tight">
                 <div class="listhead">
                   <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
-                  <div class="summary">全部 · 命中 <b>9</b> 项</div>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>9</b> 项</span></div>
                 </div>
 
                 <div class="card-list">
@@ -121,10 +114,7 @@
                   <button class="pager-btn disabled"><span class="ico i-carbon-chevron-right"></span></button>
                 </div>
 
-                <div class="note">
-                  用量来自 <span class="mono">GET /system/df?type=volume</span>；守护进程不报时是 null，界面写「—」而不是 0 B。
-                  9 个卷不足一页，分页只写「第 N 页」。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
@@ -139,14 +129,12 @@
           </div>
         </figure>
 
-        <!-- ============ 2 · 卷详情（全屏） ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>2 · 卷详情（全屏）</b>
             <span>
               桌面详情抽屉的同一份内容在手机全屏呈现（<code>.fullpanel</code> = 页头 + 内容 + 底部操作区），
               <b>底栏隐藏</b>：驱动、挂载点、范围、用量、创建时间、标签与被哪些容器引用。
-              <em>待确认：① 抽屉没有「引用容器」与「用量」，是否复用列表的 refCount / size；② 删除放底部操作区还是页头 ⋯。</em>
             </span>
           </figcaption>
           <div class="phone">
@@ -211,14 +199,12 @@
           </div>
         </figure>
 
-        <!-- ============ 3 · 卷文件浏览 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>3 · 卷文件浏览</b>
             <span>
               沿用现有 <code>VolumeFilesView</code> 路由：<b>长路径只在路径区横向滚动</b>（右侧渐隐提示还能往右滑），
               条目纵向排列、目录在前文件在后；上级目录走后端父路径，点目录进入、点文件下载。返回回卷列表，<b>底栏隐藏</b>。
-              <em>待确认：首次加载较慢是否要在页面上提示。</em>
             </span>
           </figcaption>
           <div class="phone">
@@ -239,10 +225,11 @@
               <div class="pathbar">
                 <button class="pb-up" aria-label="上一级目录"><span class="ico i-carbon-arrow-up"></span></button>
                 <div class="pb-path">/var/lib/docker/volumes/pgdata/_data/pgdata/base</div>
+                <button type="button" class="btn"><span class="ico i-carbon-upload" aria-hidden="true"></span>上传</button>
               </div>
               <div class="page">
                 <div class="listhead">
-                  <button class="entry-btn"><span class="ico i-carbon-upload"></span>上传</button>
+
                   <div class="summary"><b>5</b> 项 · 目录在前、文件在后</div>
                 </div>
 
@@ -279,16 +266,13 @@
                   </div>
                 </div>
 
-                <div class="note">
-                  路径区单独横向滚动：长路径不会把列表撑宽，也不会把页面带出横向溢出；上级目录走 <code>parentPath</code>。
-                </div>
+
               </div>
             </div>
             <div class="homebar"></div>
           </div>
         </figure>
 
-        <!-- ============ 4 · 暗色校验 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>4 · 暗色校验（与第 1 张同构）</b>
@@ -314,7 +298,7 @@
               <div class="page tight">
                 <div class="listhead">
                   <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
-                  <div class="summary">全部 · 命中 <b>9</b> 项</div>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>9</b> 项</span></div>
                 </div>
 
                 <div class="card-list">
@@ -386,10 +370,7 @@
                   <button class="pager-btn disabled"><span class="ico i-carbon-chevron-right"></span></button>
                 </div>
 
-                <div class="note">
-                  用量来自 <span class="mono">GET /system/df?type=volume</span>；守护进程不报时是 null，界面写「—」而不是 0 B。
-                  9 个卷不足一页，分页只写「第 N 页」。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">

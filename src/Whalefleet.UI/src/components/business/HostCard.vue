@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { listAdminHosts } from '@/api/host'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 import { useAuthStore } from '@/stores/auth'
 import { useHostStore } from '@/stores/host'
 import type { AdminHostSummary, HostOverview, HostCounts } from '@/types/api'
@@ -18,6 +19,7 @@ const props = defineProps<{
 }>()
 
 const router = useRouter()
+const isMobile = useMobileLayout()
 const { t } = useI18n()
 const auth = useAuthStore()
 const hostStore = useHostStore()
@@ -89,7 +91,7 @@ const typeIcon = computed(() =>
 
 /** 进入该主机的概览页，切换为主机作用域（整行点击时触发） */
 function enter() {
-  router.push({ name: 'host-dashboard', params: { hostId: props.host.id } })
+  router.push({ name: isMobile.value ? 'host-resources' : 'host-dashboard', params: { hostId: props.host.id } })
 }
 
 /** 跳转状态图页；总览卡片的「详情 / 状态图」按钮与该页面复用同一组件 */

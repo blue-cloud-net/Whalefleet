@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 import { useContainerIdentity } from '@/composables/useContainerIdentity'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
@@ -29,7 +30,8 @@ const auth = useAuthStore()
 const hostId = computed(() => String(route.params.hostId ?? ''))
 const containerId = computed(() => String(route.params.id ?? ''))
 const identity = useContainerIdentity(hostId, containerId)
-const allowWrite = ref(auth.hasPermission('container.write'))
+const mobile = useMobileLayout()
+const allowWrite = computed(() => identity.value?.effectivePermissions?.includes('container.write') ?? auth.hasPermission('container.write'))
 
 /** 回容器列表。 */
 function backToList(): void {
@@ -46,8 +48,9 @@ function backToInspect(): void {
 </script>
 
 <template>
-  <div class="app-page">
+  <div :class="{ 'app-page': !mobile }">
     <PageHeader
+      v-if="!mobile"
       :resource-name="identity?.name"
       :resource-image="identity?.image"
       icon="i-carbon-folder"

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>0.20.0 移动端 · 01 手机壳层与底栏</title>
+    <title>0.20.0 移动端 · 01 手机壳层与底栏 · v3</title>
     <link rel="stylesheet" href="assets/tokens.css" />
     <link rel="stylesheet" href="assets/proto.css" />
     <link rel="stylesheet" href="assets/icons.css" />
@@ -11,17 +11,12 @@
   <body>
     <div class="stage">
       <header class="stage-head">
+        <a class="gallery-back" href="index.html">‹ 设计图目录</a>
         <h1>01 · 手机壳层与底栏</h1>
-        <p>
-          对应设计稿 <code>A2 · 搭建手机底栏、资源与动态入口</code>。约束：视口 &lt; 640 CSS px，<b>或</b>主指针为粗指针且视口
-          &lt; 1024 CSS px 时启用手机布局（覆盖手机横屏）；一级导航是<b>底栏四个带文字入口</b>（概览 · 资源 · 动态 · 管理），
-          顶栏三件套、导航抽屉、主机 pill 与常驻批量按钮全部取消；底栏未读标记<b>只对应通知</b>；
-          资源详情、管理子页与全屏表单隐藏底栏。触控目标 ≥ 44 × 44 CSS px。
-        </p>
+        <p>A2 · 从授权主机进入资源，底栏在一级入口和资源列表中提供定位。</p>
       </header>
 
       <section class="shots">
-        <!-- ============ 1 · 概览 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>1 · 概览</b>
@@ -75,9 +70,7 @@
                   </article>
                 </div>
 
-                <div class="note">
-                  进入概览时现有路由守卫照常清空主机作用域；点主机进入该主机的资源入口。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
@@ -92,7 +85,6 @@
           </div>
         </figure>
 
-        <!-- ============ 2 · 资源入口 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>2 · 资源入口</b>
@@ -152,9 +144,7 @@
                   </button>
                 </div>
 
-                <div class="note">
-                  资源入口切换主机 → 进入新主机的资源入口；资源列表里切换主机 → 进入同类列表。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
@@ -169,15 +159,8 @@
           </div>
         </figure>
 
-        <!-- ============ 3 · 无有效当前主机 → 主机选择 ============ -->
         <figure class="shot">
-          <figcaption class="shot-cap">
-            <b>3 · 资源入口 · 无有效当前主机</b>
-            <span>
-              本次登录没有「最近使用且仍获授权」的主机可恢复时，先显示主机选择；列表复用 <code>HostSelector</code> 的授权列表。
-              <em>待确认：主机选择用整页列表还是底部面板（这里画的是整页）。</em>
-            </span>
-          </figcaption>
+          <figcaption class="shot-cap"><b>3 · 选择授权主机</b><span>无可恢复主机时进入整页选择。可按主机名搜索，返回资源前复核授权。</span></figcaption>
           <div class="phone">
             <div class="statusbar">
               <span>9:41</span>
@@ -186,7 +169,7 @@
             </div>
             <div class="screen">
               <header class="pagehead plain">
-                <div class="ph-main"><div class="ph-title">资源</div></div>
+                <div class="ph-main"><div class="ph-title">选择主机</div></div>
               </header>
               <div class="page">
                 <div class="banner idle">
@@ -196,6 +179,7 @@
                   </div>
                 </div>
 
+                <label class="picker-search"><span class="ico i-carbon-search" aria-hidden="true"></span><input type="search" placeholder="搜索主机" aria-label="搜索主机" /></label>
                 <div class="section-title">可访问的主机</div>
                 <div class="card-list">
                   <article class="card hostcard">
@@ -226,9 +210,7 @@
                   </article>
                 </div>
 
-                <div class="note">
-                  只列<b>仍获授权</b>的主机；权限变更后已失效的最近主机不会出现在这里。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
@@ -243,7 +225,6 @@
           </div>
         </figure>
 
-        <!-- ============ 4 · 动态 · 通知 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>4 · 动态 · 通知（默认标签）</b>
@@ -311,7 +292,6 @@
           </div>
         </figure>
 
-        <!-- ============ 5 · 动态 · 审计 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>5 · 动态 · 审计</b>
@@ -376,7 +356,6 @@
           </div>
         </figure>
 
-        <!-- ============ 6 · 动态 · 日志 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>6 · 动态 · 日志</b>
@@ -432,9 +411,7 @@
                     <span class="ico i-carbon-chevron-right r-caret"></span>
                   </div>
                 </div>
-                <div class="note">
-                  记录只保存在当前浏览会话：刷新后仍可用，注销或账号变更时清空；资源已删除或权限变更时显示现有失败反馈，返回动态时移除失效入口。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
@@ -449,7 +426,6 @@
           </div>
         </figure>
 
-        <!-- ============ 7 · 动态 · 日志空态 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>7 · 动态 · 日志空态</b>
@@ -490,7 +466,6 @@
           </div>
         </figure>
 
-        <!-- ============ 8 · 管理入口 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>8 · 管理入口</b>
@@ -553,7 +528,7 @@
                     <span class="ico i-carbon-chevron-right er-caret"></span>
                   </button>
                 </div>
-                <div class="note">无对应权限的条目按现有守卫与后端契约处理，不在这里硬编码隐藏规则。</div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
@@ -568,16 +543,8 @@
           </div>
         </figure>
 
-        <!-- ============ 9 · 横屏（粗指针 < 1024 CSS px） ============ -->
         <figure class="shot wide">
-          <figcaption class="shot-cap">
-            <b>9 · 横屏示例（844 × 390，粗指针）</b>
-            <span>
-              主指针为粗指针且视口 &lt; 1024 CSS px 时<b>仍然命中手机布局</b>：底栏保留、卡片保留，不用桌面表格。
-              横屏下安全区在左右，因此不画状态栏与 Home 指示条。
-              <em>待确认：横屏是否需要把底栏收成图标-only 以换回内容高度。</em>
-            </span>
-          </figcaption>
+          <figcaption class="shot-cap"><b>9 · 横屏概览 · 844 × 390</b><span>底栏图标与文字并排，保留左右安全区。</span></figcaption>
           <div class="phone land">
             <div class="screen">
               <header class="pagehead plain">
@@ -625,11 +592,10 @@
           </div>
         </figure>
 
-        <!-- ============ 10 · 暗色校验（= 第 1 张同构） ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>10 · 暗色校验（= 第 1 张同构）</b>
-            <span>整段 markup 复制，只把 <code>class="phone"</code> 改成 <code>class="phone dark"</code>。</span>
+            <span>检查亮暗主题下的状态、文字和控件边界。</span>
           </figcaption>
           <div class="phone dark">
             <div class="statusbar">
@@ -676,9 +642,7 @@
                   </article>
                 </div>
 
-                <div class="note">
-                  进入概览时现有路由守卫照常清空主机作用域；点主机进入该主机的资源入口。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>0.20.0 移动端 · 03 容器详情四标签</title>
+    <title>0.20.0 移动端 · 03 容器详情四标签 · v3</title>
     <link rel="stylesheet" href="assets/tokens.css" />
     <link rel="stylesheet" href="assets/proto.css" />
     <link rel="stylesheet" href="assets/icons.css" />
@@ -11,18 +11,12 @@
   <body>
     <div class="stage">
       <header class="stage-head">
+        <a class="gallery-back" href="index.html">‹ 设计图目录</a>
         <h1>03 · 容器详情四标签</h1>
-        <p>
-          对应设计稿 <code>A3 · 接入容器详情标签、深链与返回</code>。约束：容器详情 = <b>共用页头 + 概览 / 日志 / 终端 / 文件四标签</b>，
-          切标签只替换下方内容区；详情页<b>隐藏底栏</b>，动作全部收进页头 <code>⋯</code> 带文字菜单；
-          四个标签分别对应原有 <code>/inspect</code>、<code>/logs</code>、<code>/terminal</code>、<code>/files</code> 路由；
-          页头返回恢复来源列表的查询、页码与锚点，直接打开深链或从动态进入时回到当前主机的容器列表；
-          详情切主机落到新主机的容器列表，旧容器 ID 不出现在新页面。触控目标 ≥ 44 × 44 CSS px。
-        </p>
+        <p>A3 · 容器详情共享目标与四个标签，返回时恢复来源结果。</p>
       </header>
 
       <section class="shots">
-        <!-- ============ 1 · 概览标签 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>1 · 概览标签</b>
@@ -81,18 +75,6 @@
                       <dd class="mono">unless-stopped</dd>
                     </div>
                     <div>
-                      <dt>网络</dt>
-                      <dd>app-net</dd>
-                    </div>
-                    <div>
-                      <dt>环境变量</dt>
-                      <dd>12 项</dd>
-                    </div>
-                    <div>
-                      <dt>挂载</dt>
-                      <dd class="mono">/app/data → /data</dd>
-                    </div>
-                    <div>
                       <dt>标签</dt>
                       <dd>prod</dd>
                     </div>
@@ -106,26 +88,22 @@
                     </div>
                   </dl>
                 </div>
-
-                <div class="note">
-                  概览只放状态、镜像、端口与主要配置；环境变量 / 挂载 / 网络的完整明细留在各自能力里，
-                  手机不做桌面那种「五项平铺 + 原始 JSON」的密集罗列。镜像可更新时在镜像行给提示。
+                <div class="configuration">
+                  <details class="card"><summary>环境变量 <span>12 项</span></summary><dl class="facts"><div><dt>APP_ENV</dt><dd>production</dd></div></dl></details>
+                  <details class="card"><summary>挂载 <span>1 项</span></summary><dl class="facts"><div><dt>目标</dt><dd>/app/data</dd></div></dl></details>
+                  <details class="card"><summary>网络 <span>1 个</span></summary><dl class="facts"><div><dt>名称</dt><dd>app-net</dd></div></dl></details>
+                  <details class="card"><summary>原始 JSON</summary><pre>{ "Name": "/web-api" }</pre></details>
                 </div>
+
+
               </div>
             </div>
             <div class="homebar"></div>
           </div>
         </figure>
 
-        <!-- ============ 2 · 日志标签 ============ -->
         <figure class="shot">
-          <figcaption class="shot-cap">
-            <b>2 · 日志标签</b>
-            <span>
-              页头与标签不变，只换内容区：工具条依次是<strong>暂停 / 恢复</strong>、<strong>关键字</strong>、<strong>跟随</strong>、<strong>折行</strong>、<strong>下载</strong>（图标从左到右）。
-              日志区自己局部滚动；上滑即停止跟随，底部显式给「回到底部」。关键字命中行高亮。
-            </span>
-          </figcaption>
+          <figcaption class="shot-cap"><b>2 · 日志标签</b><span>暂停是带文字的首要操作。关键字、跟随、折行和下载仍在同一工具条。</span></figcaption>
           <div class="phone">
             <div class="statusbar">
               <span>9:41</span>
@@ -150,7 +128,7 @@
                 <button class="tab">文件</button>
               </nav>
               <div class="logbar">
-                <button class="icon-btn" aria-label="暂停日志"><span class="ico i-carbon-pause"></span></button>
+                <button class="btn log-toggle"><span class="ico i-carbon-pause"></span>暂停</button>
                 <button class="icon-btn" aria-label="关键字"><span class="ico i-carbon-search"></span></button>
                 <button class="icon-btn" aria-label="跟随最新行"><span class="ico i-carbon-arrow-down"></span></button>
                 <button class="icon-btn" aria-label="折行"><span class="ico i-carbon-text-wrap"></span></button>
@@ -195,14 +173,12 @@
           </div>
         </figure>
 
-        <!-- ============ 3 · 终端标签 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>3 · 终端标签</b>
             <span>
               终端是详情壳里的独立路由内容：顶部一行给<strong>主机 / 容器 / 连接状态</strong>，中间是会话区，
               底部是触屏常用键（Esc、Tab、方向键、Ctrl+C、Ctrl+D）。键盘由用户显式拉起。
-              <em>待确认：常用键是否需要按容器状态或当前输入模式增减。</em>
             </span>
           </figcaption>
           <div class="phone">
@@ -255,7 +231,8 @@ Filesystem      Size  Used Avail Use% Mounted on
 <span class="prompt">root@3f9a1c2b7e41:/app#</span> tail -n 1 logs/app.log
 14:36:04  INFO  GET /api/v1/health 200 2ms
 <span class="prompt">root@3f9a1c2b7e41:/app#</span> <span class="cursor"></span></div>
-                <div class="term-keys" style="gap: 8px">
+                <div class="terminal-tools"><button type="button" class="btn"><span class="ico i-carbon-keyboard" aria-hidden="true"></span>打开键盘</button></div>
+                <div class="term-keys">
                   <span class="key">Esc</span>
                   <span class="key">Tab</span>
                   <span class="key">←</span>
@@ -271,16 +248,8 @@ Filesystem      Size  Used Avail Use% Mounted on
           </div>
         </figure>
 
-        <!-- ============ 4 · 文件标签 ============ -->
         <figure class="shot">
-          <figcaption class="shot-cap">
-            <b>4 · 文件标签</b>
-            <span>
-              路径区<strong>只在自身横向滚动</strong>（右侧渐隐提示还能往右滑），上级目录用固定入口，不占路径区宽度；
-              列表纵向排布，目录行给进入箭头，文件行给大小。目录被截断时显式说明，不静默少显示。
-              <em>待确认：上传入口放在列表底部，还是与下载一起收进页头菜单。</em>
-            </span>
-          </figcaption>
+          <figcaption class="shot-cap"><b>4 · 文件标签</b><span>上一级与上传在当前目录工具区。长路径可局部横滑，目录和文件纵向浏览。</span></figcaption>
           <div class="phone">
             <div class="statusbar">
               <span>9:41</span>
@@ -307,6 +276,7 @@ Filesystem      Size  Used Avail Use% Mounted on
               <div class="pathbar">
                 <button class="pb-up" aria-label="上一级目录"><span class="ico i-carbon-arrow-up"></span></button>
                 <div class="pb-path">/app/data/uploads/2026/12/04/reports/2026-q4</div>
+                <button type="button" class="btn"><span class="ico i-carbon-upload" aria-hidden="true"></span>上传</button>
               </div>
               <div class="page flush">
                 <div class="card" style="border-radius: 0; border-width: 0 0 1px">
@@ -343,26 +313,19 @@ Filesystem      Size  Used Avail Use% Mounted on
                     <span class="f-size">2 KB</span>
                   </div>
                 </div>
-                <div style="padding: 12px 12px 16px; display: flex; flex-direction: column; gap: 10px">
-                  <div class="note">
-                    目录项超过 200 条时截断并在此说明；点文件行下载，点目录行进入。上传只在有写入权限时出现。
-                  </div>
-                  <button class="btn block"><span class="ico i-carbon-upload"></span>上传到当前目录</button>
-                </div>
+
               </div>
             </div>
             <div class="homebar"></div>
           </div>
         </figure>
 
-        <!-- ============ 5 · 页头 ⋯ 菜单 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>5 · 页头 ⋯ 菜单</b>
             <span>
               详情页<strong>没有常驻动作按钮行</strong>：启动 / 停止、重启、编辑、切换主机、删除都在这个带文字的菜单里，
               每项 ≥ 44px；删除用分隔线隔开并标危险色。按容器状态给动作——运行中时「启动」置灰。
-              <em>待确认：切换主机是否就放在这个菜单里（v2 取消了页头主机 pill，详情页没有别处可放）。</em>
             </span>
           </figcaption>
           <div class="phone">
@@ -414,18 +377,6 @@ Filesystem      Size  Used Avail Use% Mounted on
                       <dd class="mono">unless-stopped</dd>
                     </div>
                     <div>
-                      <dt>网络</dt>
-                      <dd>app-net</dd>
-                    </div>
-                    <div>
-                      <dt>环境变量</dt>
-                      <dd>12 项</dd>
-                    </div>
-                    <div>
-                      <dt>挂载</dt>
-                      <dd class="mono">/app/data → /data</dd>
-                    </div>
-                    <div>
                       <dt>标签</dt>
                       <dd>prod</dd>
                     </div>
@@ -439,11 +390,14 @@ Filesystem      Size  Used Avail Use% Mounted on
                     </div>
                   </dl>
                 </div>
-
-                <div class="note">
-                  概览只放状态、镜像、端口与主要配置；环境变量 / 挂载 / 网络的完整明细留在各自能力里，
-                  手机不做桌面那种「五项平铺 + 原始 JSON」的密集罗列。镜像可更新时在镜像行给提示。
+                <div class="configuration">
+                  <details class="card"><summary>环境变量 <span>12 项</span></summary><dl class="facts"><div><dt>APP_ENV</dt><dd>production</dd></div></dl></details>
+                  <details class="card"><summary>挂载 <span>1 项</span></summary><dl class="facts"><div><dt>目标</dt><dd>/app/data</dd></div></dl></details>
+                  <details class="card"><summary>网络 <span>1 个</span></summary><dl class="facts"><div><dt>名称</dt><dd>app-net</dd></div></dl></details>
+                  <details class="card"><summary>原始 JSON</summary><pre>{ "Name": "/web-api" }</pre></details>
                 </div>
+
+
               </div>
               <div class="scrim"></div>
               <div class="menu-anchor top-right">
@@ -462,15 +416,8 @@ Filesystem      Size  Used Avail Use% Mounted on
           </div>
         </figure>
 
-        <!-- ============ 6 · 返回 · 站内来源 ============ -->
         <figure class="shot">
-          <figcaption class="shot-cap">
-            <b>6 · 返回 · 站内来源</b>
-            <span>
-              从列表进详情再返回：来源列表的<strong>查询、页码与锚点原样恢复</strong>，落点原因写在顶部横幅里，
-              不靠「用户自己发现页码变了」。底栏回到「资源」，列表页头仍只有一个筛选入口 + 一个 ⋯。
-            </span>
-          </figcaption>
+          <figcaption class="shot-cap"><b>6 · 返回来源列表</b><span>恢复第 2 页、筛选及滚动锚点。列表自然落在 metrics-exporter 附近。</span></figcaption>
           <div class="phone">
             <div class="statusbar">
               <span>9:41</span>
@@ -488,15 +435,10 @@ Filesystem      Size  Used Avail Use% Mounted on
                 </button>
               </header>
               <div class="page tight">
-                <div class="banner idle">
-                  <span class="ico i-carbon-information"></span>
-                  <div class="banner-body">
-                    已回到第 2 页，筛选与排序保持；滚动位置恢复到 <b>metrics-exporter</b>。
-                  </div>
-                </div>
+
                 <div class="listhead">
                   <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
-                  <div class="summary">全部 · 命中 <b>24</b> 项</div>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>24</b> 项</span></div>
                 </div>
                 <div class="card-list">
                   <article class="card rcard">
@@ -565,9 +507,7 @@ Filesystem      Size  Used Avail Use% Mounted on
                   <span>第 2 页</span>
                   <button class="pager-btn disabled"><span class="ico i-carbon-chevron-right"></span></button>
                 </div>
-                <div class="note">
-                  来源记录 = 进入详情时的列表 URL + 页码 + 首个可见资源 ID；详情内切标签、刷新都不丢。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
@@ -582,15 +522,8 @@ Filesystem      Size  Used Avail Use% Mounted on
           </div>
         </figure>
 
-        <!-- ============ 7 · 返回 · 深链 / 从动态进入 ============ -->
         <figure class="shot">
-          <figcaption class="shot-cap">
-            <b>7 · 返回 · 深链或从动态进入</b>
-            <span>
-              没有来源记录（直接打开深链、认证跳转后回来、从动态的最近日志进入）时，页头返回落到
-              <strong>当前主机的容器列表</strong>，横幅说明原因；浏览器后退仍按原历史返回，不改写历史栈。
-            </span>
-          </figcaption>
+          <figcaption class="shot-cap"><b>7 · 从深链或动态进入后返回</b><span>页头返回所属主机的容器列表。浏览器后退仍按实际历史返回。</span></figcaption>
           <div class="phone">
             <div class="statusbar">
               <span>9:41</span>
@@ -608,15 +541,10 @@ Filesystem      Size  Used Avail Use% Mounted on
                 </button>
               </header>
               <div class="page tight">
-                <div class="banner idle">
-                  <span class="ico i-carbon-information"></span>
-                  <div class="banner-body">
-                    无来源记录，回到容器列表。目标容器 <b>web-api</b> 属于主机 prod-nas-01。
-                  </div>
-                </div>
+
                 <div class="listhead">
                   <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
-                  <div class="summary">全部 · 命中 <b>24</b> 项</div>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>24</b> 项</span></div>
                 </div>
                 <div class="card-list">
                   <article class="card rcard">
@@ -685,9 +613,7 @@ Filesystem      Size  Used Avail Use% Mounted on
                   <span>第 1 页</span>
                   <button class="pager-btn"><span class="ico i-carbon-chevron-right"></span></button>
                 </div>
-                <div class="note">
-                  动态的「最近容器日志」按主机 + 容器去重；点击进入的是该容器的日志标签，注销时清空记录。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
@@ -702,15 +628,8 @@ Filesystem      Size  Used Avail Use% Mounted on
           </div>
         </figure>
 
-        <!-- ============ 8 · 切换主机落点 ============ -->
         <figure class="shot">
-          <figcaption class="shot-cap">
-            <b>8 · 切换主机落点</b>
-            <span>
-              在详情上切主机<strong>不留在详情</strong>：落到新主机的同类资源列表（这里是容器），横幅说明已切到哪台。
-              旧主机的容器 ID、旧选区与过期响应都不出现在新页面。
-            </span>
-          </figcaption>
+          <figcaption class="shot-cap"><b>8 · 切换主机后的列表</b><span>页头显示新主机。列表回到默认查询，只显示这台主机的数据。</span></figcaption>
           <div class="phone">
             <div class="statusbar">
               <span>9:41</span>
@@ -728,15 +647,10 @@ Filesystem      Size  Used Avail Use% Mounted on
                 </button>
               </header>
               <div class="page tight">
-                <div class="banner idle">
-                  <span class="ico i-carbon-information"></span>
-                  <div class="banner-body">
-                    已切换到 <b>prod-nas-02</b>，显示这台主机的容器列表。原主机的容器与选区已清理。
-                  </div>
-                </div>
+
                 <div class="listhead">
                   <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
-                  <div class="summary">全部 · 命中 <b>11</b> 项</div>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>11</b> 项</span></div>
                 </div>
                 <div class="card-list">
                   <article class="card rcard">
@@ -790,9 +704,7 @@ Filesystem      Size  Used Avail Use% Mounted on
                   <span>第 1 页</span>
                   <button class="pager-btn disabled"><span class="ico i-carbon-chevron-right"></span></button>
                 </div>
-                <div class="note">
-                  切换主机按目标主机与资源类别构造路由，旧选区清空；旧主机的迟到响应被隔离，不会写进新列表。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
@@ -807,11 +719,10 @@ Filesystem      Size  Used Avail Use% Mounted on
           </div>
         </figure>
 
-        <!-- ============ 9 · 暗色校验（= 第 1 张同构） ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>9 · 暗色校验（= 第 1 张同构）</b>
-            <span>整段 markup 复制，只把 <code>class="phone"</code> 改成 <code>class="phone dark"</code>。</span>
+            <span>检查亮暗主题下的状态、文字和控件边界。</span>
           </figcaption>
           <div class="phone dark">
             <div class="statusbar">
@@ -862,18 +773,6 @@ Filesystem      Size  Used Avail Use% Mounted on
                       <dd class="mono">unless-stopped</dd>
                     </div>
                     <div>
-                      <dt>网络</dt>
-                      <dd>app-net</dd>
-                    </div>
-                    <div>
-                      <dt>环境变量</dt>
-                      <dd>12 项</dd>
-                    </div>
-                    <div>
-                      <dt>挂载</dt>
-                      <dd class="mono">/app/data → /data</dd>
-                    </div>
-                    <div>
                       <dt>标签</dt>
                       <dd>prod</dd>
                     </div>
@@ -887,11 +786,14 @@ Filesystem      Size  Used Avail Use% Mounted on
                     </div>
                   </dl>
                 </div>
-
-                <div class="note">
-                  概览只放状态、镜像、端口与主要配置；环境变量 / 挂载 / 网络的完整明细留在各自能力里，
-                  手机不做桌面那种「五项平铺 + 原始 JSON」的密集罗列。镜像可更新时在镜像行给提示。
+                <div class="configuration">
+                  <details class="card"><summary>环境变量 <span>12 项</span></summary><dl class="facts"><div><dt>APP_ENV</dt><dd>production</dd></div></dl></details>
+                  <details class="card"><summary>挂载 <span>1 项</span></summary><dl class="facts"><div><dt>目标</dt><dd>/app/data</dd></div></dl></details>
+                  <details class="card"><summary>网络 <span>1 个</span></summary><dl class="facts"><div><dt>名称</dt><dd>app-net</dd></div></dl></details>
+                  <details class="card"><summary>原始 JSON</summary><pre>{ "Name": "/web-api" }</pre></details>
                 </div>
+
+
               </div>
             </div>
             <div class="homebar"></div>

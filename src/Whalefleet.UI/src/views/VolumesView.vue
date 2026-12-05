@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import type { TableInstance } from 'element-plus'
+import MobileResourceList from '@/components/common/MobileResourceList.vue'
+import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
+import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -45,6 +50,7 @@ import type { BatchOperationFailure, VolumeDetail, VolumeSummary } from '@/types
  */
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 
 const volumes = ref<VolumeSummary[]>([])
 const total = ref(0)
@@ -376,7 +382,7 @@ async function batchRemove(): Promise<void> {
     }
   } finally {
     batchBusy.value = false
-    clearSelection(tableRef)
+    clearSelection(tableRef.value)
   }
 }
 
@@ -419,11 +425,71 @@ watch(
   },
   { immediate: true }
 )
+const mobile = useMobileLayout()
+useHideMobileBottomBar(() => mobile.value && (detailVisible.value || createVisible.value || pruneDialogVisible.value))
+
+const mobilePageActions = computed<MobileResourceAction[]>(() => [
+  { label: t('volume.action.create'), run: openCreate },
+  { label: t('prune.action.volumes'), danger: true, run: () => { pruneDialogVisible.value = true } },
+  { label: t('common.refresh'), run: load }
+])
+
+function openVolumeFiles(name: string) {
+  detailVisible.value = false
+  void router.push({ name: 'host-volume-files', params: { hostId: hostId.value, name } })
+}
+
+function mobileRowActions(row: VolumeSummary): MobileResourceAction[] {
+  return [
+  { label: t('volume.action.detail'), run: () => openDetail(row) },
+  { label: t('fileBrowser.title'), run: () => openVolumeFiles(row.name) },
+  { label: t('volume.action.remove'), danger: true, disabled: busyNames.value.has(row.name), run: () => removeOne(row) }
+  ]
+}
+
+const mobileSelecting = ref(false)
+function exitMobileSelection() {
+  mobileSelecting.value = false
+  selected.value = []
+}
+
+function selectMobileRow(row: VolumeSummary) {
+  if (!mobileSelecting.value) {
+    void openDetail(row)
+    return
+  }
+
+  selected.value = selected.value.some((item) => item.name === row.name)
+    ? selected.value.filter((item) => item.name !== row.name)
+    : [...selected.value, row]
+}
+
+watch(mobile, (active) => {
+  if (!active) mobileSelecting.value = false
+})
+
+const mobileSortChoices = computed(() => [
+  { value: '', label: '—' },
+  ...[['name', 'volume.col.name'], ['driver', 'volume.col.driver']].flatMap(([field, label]) => [
+    { value: field + ':asc', label: t(label ?? '') + ' ↑' },
+    { value: field + ':desc', label: t(label ?? '') + ' ↓' }
+  ])
+])
+
+function applyMobileFilters(keyword: string, choice: string) {
+  search.value = keyword
+  const [field, direction] = choice.split(':')
+  sortBy.value = choice ? field : undefined
+  sortDir.value = choice ? direction === 'asc' ? 'asc' : 'desc' : undefined
+  searchNow()
+}
+
 </script>
 
 <template>
   <div>
     <PageHeader
+      v-if="!mobile"
       icon="i-carbon-data-volume"
       :title="t('nav.volumes')"
       :title-tip="t('page.volumes.subtitle')"
@@ -438,7 +504,54 @@ watch(
       </template>
     </PageHeader>
 
-    <SectionCard density="flush">
+    <MobileResourceList
+      v-if="mobile"
+      :title="t('nav.volumes')"
+      :total-label="t('volume.total', { total })"
+      :actions="mobilePageActions"
+      :loading="loading"
+      :error="error"
+      :empty="isEmpty ? t('volume.emptyHint') : undefined"
+      :search="search"
+      :search-placeholder="t('volume.search.placeholder')"
+      :filter-value="sortBy && sortDir ? sortBy + ':' + sortDir : ''"
+      :filter-choices="mobileSortChoices"
+      :page-index="pageIndex"
+      :page-count="pageCount"
+      @apply="applyMobileFilters"
+      @change-page="goToPage"
+      :selecting="mobileSelecting"
+      :selected-count="selected.length"
+      :batch-action="{ label: t('common.delete'), run: batchRemove, disabled: !selected.length || batchBusy, danger: true }"
+      @enter-selection="mobileSelecting = true"
+      @exit-selection="exitMobileSelection"
+      @retry="load"
+    >
+      <div v-if="warnings.length" class="px-2">
+        <el-alert type="warning" :closable="false" show-icon>
+          <template #title>{{ t('volume.warnings.title') }}</template>
+          <ul class="mt-1 list-disc pl-4 text-xs">
+            <li v-for="(warning, index) in warnings" :key="index">{{ warning }}</li>
+          </ul>
+        </el-alert>
+      </div>
+      <MobileResourceCard
+        v-for="row in volumes"
+        :key="row.name"
+        :title="row.name"
+        :actions="mobileRowActions(row)"
+        :selecting="mobileSelecting"
+        :selected="selected.some((item) => item.name === row.name)"
+        @activate="selectMobileRow(row)"
+      >
+        <span>{{ row.driver }}</span>
+        <ImageSize v-if="hasVolumeUsage(row)" :size="row.size" />
+        <span v-else>—</span>
+        <span v-if="hasVolumeRefCount(row)">{{ t('volume.col.refCount') }} {{ row.refCount }}</span>
+      </MobileResourceCard>
+    </MobileResourceList>
+
+    <SectionCard v-else density="flush">
       <template #actions>
         <ListToolbar :selected-count="selected.length" :busy="batchBusy">
           <template #filters>
@@ -590,7 +703,7 @@ watch(
           <el-table-column :label="t('volume.col.created')" width="170">
             <template #default="{ row }">
               <span class="text-xs text-content-muted">
-                {{ row.created ? formatDateTime(row.created, t) : '—' }}
+                {{ row.created ? formatDateTime(row.created) : '—' }}
               </span>
             </template>
           </el-table-column>
@@ -642,7 +755,7 @@ watch(
     </SectionCard>
 
     <!-- 创建对话框 -->
-    <el-dialog v-model="createVisible" :title="t('volume.form.title')" width="480px">
+    <el-dialog v-model="createVisible" :title="t('volume.form.title')" width="480px" :fullscreen="mobile">
       <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="96px">
         <el-form-item :label="t('volume.form.name')" prop="name">
           <el-input v-model="createForm.name" :placeholder="t('volume.form.namePlaceholder')" />
@@ -669,8 +782,11 @@ watch(
     </el-dialog>
 
     <!-- 详情抽屉 -->
-    <el-drawer v-model="detailVisible" :title="detail?.name ?? t('volume.detail.title')" size="480px">
+    <el-drawer v-model="detailVisible" :title="detail?.name ?? t('volume.detail.title')" :size="mobile ? '100%' : '480px'">
       <div v-loading="detailBusy">
+        <div v-if="mobile && detail" class="mb-3">
+          <el-button class="min-h-11" @click="openVolumeFiles(detail.name)">{{ t('fileBrowser.title') }}</el-button>
+        </div>
         <el-descriptions v-if="detail" :column="1" border>
           <el-descriptions-item :label="t('volume.col.driver')">
             {{ detail.driver }}
@@ -682,7 +798,7 @@ watch(
             {{ detail.scope }}
           </el-descriptions-item>
           <el-descriptions-item :label="t('volume.col.created')">
-            {{ detail.created ? formatDateTime(detail.created, t) : '—' }}
+            {{ detail.created ? formatDateTime(detail.created) : '—' }}
           </el-descriptions-item>
         </el-descriptions>
 

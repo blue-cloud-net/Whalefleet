@@ -135,12 +135,13 @@ function seedAuth(): void {
 }
 
 /** 挂载容器列表页并等首屏数据落定。 */
-async function mountView(query = '', showAll = false): Promise<VueWrapper> {
+async function mountView(query = '', showAll = false, grouped = false): Promise<VueWrapper> {
   const pinia = createPinia()
 
   setActivePinia(pinia)
   seedAuth()
   if (showAll) usePreferencesStore().setPageSize(PAGE_SIZE_ALL)
+  if (grouped) usePreferencesStore().setContainerViewMode('group')
 
   const router = createRouter({ history: createWebHistory(), routes })
 
@@ -295,6 +296,82 @@ describe('容器列表页 · 控制台改版接线', () => {
 
     expect(wrapper.text()).not.toContain('已选')
 
+    wrapper.unmount()
+  })
+})
+
+describe('手机容器列表', () => {
+  let setMobile: (matches: boolean) => void
+
+  beforeEach(() => {
+    localStorage.clear()
+    i18n.global.locale.value = 'zh-CN'
+    listContainersMock.mockReset()
+    listContainersMock.mockResolvedValue({ items: CONTAINERS, total: 3, pageIndex: 0, pageSize: 20, counts: COUNTS })
+
+    const listeners = new Set<(event: { matches: boolean }) => void>()
+    let matches = true
+    setMobile = (value) => {
+      matches = value
+      listeners.forEach((listener) => listener({ matches }))
+    }
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('pointer: coarse') && matches,
+      addEventListener: (_event: string, listener: (event: { matches: boolean }) => void) => listeners.add(listener),
+      removeEventListener: (_event: string, listener: (event: { matches: boolean }) => void) => listeners.delete(listener)
+    }))
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('合并搜索、排序和页长后只重新查询一次', async () => {
+    const wrapper = await mountView()
+    expect(wrapper.find('.el-table').exists()).toBe(false)
+    expect(wrapper.findAll('[data-mobile-container-id]')).toHaveLength(3)
+    expect(wrapper.text()).toContain('命中 3 项')
+    await wrapper.findAll('button').find((button) => button.text().trim() === '筛选')!.trigger('click')
+    await flushPromises()
+
+    const form = document.querySelector<HTMLFormElement>('.el-dialog form')!
+    expect(form).toBeTruthy()
+    const [search] = form.querySelectorAll<HTMLInputElement>('input[type=search]')
+    search!.value = 'shop'
+    search!.dispatchEvent(new Event('input', { bubbles: true }))
+    const [sort, size] = form.querySelectorAll('select')
+    sort!.value = 'name:asc'
+    sort!.dispatchEvent(new Event('change', { bubbles: true }))
+    size!.value = '50'
+    size!.dispatchEvent(new Event('change', { bubbles: true }))
+    const before = listContainersMock.mock.calls.length
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+
+    expect(listContainersMock).toHaveBeenCalledTimes(before + 1)
+    expect(listContainersMock.mock.lastCall?.[1]).toMatchObject({
+      search: 'shop', pageSize: 50, pageIndex: 0, sortBy: 'name', sortDir: 'asc'
+    })
+    wrapper.unmount()
+  })
+
+  it('全部分组窗口只渲染附近卡片，并能到达末行', async () => {
+    const items = Array.from({ length: 1000 }, (_, index) => container({ id: `c${index}` }))
+    listContainersMock.mockResolvedValue({ items, total: items.length, pageIndex: 0, pageSize: items.length, counts: COUNTS })
+    const wrapper = await mountView('', true, true)
+    expect(usePreferencesStore().pageSize).toBe(PAGE_SIZE_ALL)
+
+    expect(wrapper.get('.mobile-container-window').exists()).toBe(true)
+    expect(wrapper.get('button[aria-expanded=true]').text()).toContain('shop')
+    expect(wrapper.findAll('[data-mobile-container-id]').length).toBeLessThan(30)
+    const scroller = wrapper.get<HTMLElement>('.mobile-container-window')
+    scroller.element.scrollTop = 95_520
+    await scroller.trigger('scroll')
+    expect(wrapper.find('[data-mobile-container-id="c999"]').exists()).toBe(true)
+
+    const before = listContainersMock.mock.calls.length
+    setMobile(false)
+    await flushPromises()
+    expect(wrapper.find('.el-table').exists()).toBe(true)
+    expect(listContainersMock).toHaveBeenCalledTimes(before)
     wrapper.unmount()
   })
 })

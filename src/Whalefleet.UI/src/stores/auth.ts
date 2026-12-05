@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 import { login as loginRequest, logoutSession, refreshSession } from '@/api/auth'
+import { clearContainerListSource } from '@/utils/container-list-source'
+import { clearMobileNavigation } from '@/utils/mobile-navigation'
 import { isAdminPermissions } from '@/utils/roles'
 import type { CurrentUser, LoginResult } from '@/types/api'
 
@@ -60,6 +62,10 @@ export const useAuthStore = defineStore('auth', {
      * 分开写迟早会出现「刷新时忘了覆盖 refreshToken」这种致命遗漏。
      */
     setSession(result: LoginResult) {
+      if (this.user && this.user.id !== result.user.id) {
+        clearMobileNavigation()
+        clearContainerListSource()
+      }
       this.accessToken = result.accessToken
       this.refreshToken = result.refreshToken
       this.user = result.user
@@ -111,6 +117,8 @@ export const useAuthStore = defineStore('auth', {
      * 不能再发起一个可能同样失败的登出请求。
      */
     clearSession() {
+      clearContainerListSource()
+      clearMobileNavigation()
       this.accessToken = ''
       this.refreshToken = ''
       this.user = null

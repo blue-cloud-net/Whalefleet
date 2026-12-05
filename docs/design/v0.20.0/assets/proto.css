@@ -1,18 +1,4 @@
-/* ============================================================
-   0.20.0 移动端原型组件样式（v2 · 2026-12-04 方案改版）
-   ------------------------------------------------------------
-   令牌全部来自 tokens.css（= 产品 main.css）。这里只写「手机呈现」：
-   底栏壳层、页头、列表摘要、资源卡片、筛选面板、选择模式、详情标签、反馈态。
-   桌面样式不在原型范围内 —— 桌面沿用现有实现。
-
-   v2 相对 v1 的结构性变化（依据 docs/v0.20.0-mobile-design.md）：
-   · 顶栏三件套（菜单 / 标题 / 通知）、导航抽屉、主机 pill、常驻批量按钮全部取消
-   · 一级导航改为底栏四个带文字入口：概览 · 资源 · 动态 · 管理
-   · 列表页头只剩「一个筛选入口 + 一个页面级 ⋯」+ 一行摘要
-   · 卡片主体进详情，右侧只有一个行级 ⋯（带文字菜单）
-   · 批量选择从页面菜单进入，进入后才出现复选框 / 已选数 / 批量动作
-   · 容器详情 = 共用页头 + 概览 / 日志 / 终端 / 文件 四标签，底栏隐藏
-   ============================================================ */
+/* Whalefleet 0.20.0 · 移动端设计图 v3 */
 
 * {
   box-sizing: border-box;
@@ -1844,4 +1830,474 @@ body.dark {
 
 .dark .note {
   color: rgb(var(--brand-300));
+}
+
+/* v3 · 图册画布与手机呈现 */
+.stage-head h1 {
+  margin-top: 5px;
+  font-size: 28px;
+}
+
+.gallery-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: #1e477b;
+  text-decoration: none;
+}
+
+.shots {
+  align-items: stretch;
+  row-gap: 32px;
+}
+
+.shot-cap {
+  min-height: 88px;
+}
+
+.shot.compact,
+.phone.compact {
+  width: 320px;
+}
+
+.phone.compact {
+  height: 568px;
+  border-radius: 25px;
+}
+
+.phone.compact .statusbar {
+  height: 32px;
+  padding-inline: 14px;
+}
+
+.phone.compact .sb-notch {
+  width: 68px;
+  height: 19px;
+}
+
+.phone.compact .homebar {
+  height: 18px;
+}
+
+.phone.land .screen {
+  margin-inline: 24px;
+}
+
+.phone.land .tabbar-item {
+  min-height: 46px;
+  padding: 0;
+  flex-direction: row;
+  gap: 8px;
+}
+
+.phone.land .tabbar-item.has-unread::after {
+  top: 7px;
+  left: calc(50% - 15px);
+}
+
+.phone.land .card-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.summary:has(.summary-result) {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.summary-context,
+.list-host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.summary-result {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: 7px;
+  border-inline-start: 1px solid var(--border-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.phone.compact .ph-title:has(.list-host) {
+  display: flex;
+  flex-direction: column;
+}
+
+.list-host {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgb(var(--text-muted));
+}
+
+.rowmore {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card-hover);
+}
+
+.selection-head .btn,
+.selection-bar .btn,
+.pathbar .btn,
+.log-toggle {
+  flex-shrink: 0;
+  min-height: 44px;
+}
+
+.selection-bar .btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.rcard.sel {
+  border-radius: inherit;
+}
+
+.picker-search,
+.form-field input,
+.form-field select,
+.form-field textarea,
+.confirm-field {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 11px;
+  color: rgb(var(--text-strong));
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  font: inherit;
+}
+
+.picker-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 0;
+}
+
+.picker-search input {
+  border: 0;
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+
+.configuration {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.configuration summary {
+  min-height: 44px;
+  padding: 11px 12px;
+  cursor: pointer;
+}
+
+.configuration summary span {
+  float: inline-end;
+  color: rgb(var(--text-muted));
+  font-size: 12px;
+}
+
+.configuration .facts,
+.configuration pre {
+  margin: 0 12px 12px;
+}
+
+.terminal-tools {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 10px;
+  background: var(--surface-card);
+}
+
+.terminal-tools .btn {
+  min-height: 44px;
+}
+
+.pathbar .btn {
+  margin-inline-start: auto;
+}
+
+.form-flow,
+.form-section,
+.form-field,
+.result-list {
+  display: grid;
+  gap: 10px;
+}
+
+.form-section {
+  padding: 12px;
+}
+
+.form-section h2,
+.result-list h2,
+.dialog-title {
+  font-size: 15px;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.form-field {
+  gap: 5px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.form-field input,
+.form-field textarea {
+  font-weight: 400;
+}
+
+.form-field textarea {
+  min-height: 176px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  tab-size: 2;
+}
+
+.field-error,
+.error-text {
+  color: rgb(var(--status-down));
+}
+
+.form-field .field-error {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.form-field [aria-invalid="true"] {
+  border-color: rgb(var(--status-down));
+}
+
+.form-actions,
+.file-tools,
+.session-controls,
+.result-summary {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--surface-card);
+}
+
+.form-actions {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.form-actions .btn {
+  flex: 1;
+}
+
+.form-actions .btn,
+.file-tools .btn,
+.session-controls .btn {
+  min-height: 44px;
+}
+
+.session-controls {
+  border-block-end: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.session-controls .badge {
+  margin-inline-start: auto;
+}
+
+.demo-keyboard {
+  flex: none;
+  display: grid;
+  gap: 4px;
+  padding: 6px 8px 9px;
+  background: #d4dae3;
+  color: #202a38;
+}
+
+.dark .demo-keyboard {
+  background: #252c39;
+  color: #ecf2fb;
+}
+
+.key-row {
+  display: flex;
+  gap: 4px;
+  max-width: 520px;
+  width: 100%;
+  margin-inline: auto;
+  justify-content: center;
+}
+
+.demo-keyboard kbd {
+  flex: 1;
+  max-width: 45px;
+  border-radius: 5px;
+  background: #f8fafc;
+  font: 13px/26px var(--font-sans);
+  text-align: center;
+  box-shadow: 0 1px 0 rgb(15 23 42 / 0.22);
+}
+
+.dark .demo-keyboard kbd {
+  background: #444d5e;
+}
+
+.demo-keyboard .space-key {
+  flex: 6;
+  max-width: 220px;
+}
+
+.dialog-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.dialog-body p,
+.result-entry p {
+  margin: 0;
+}
+
+.result-summary {
+  padding: 12px;
+  flex-wrap: wrap;
+}
+
+.result-entry {
+  display: grid;
+  gap: 3px;
+  padding: 11px 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.result-entry p,
+.session-message {
+  color: rgb(var(--text-muted));
+}
+
+.session-message {
+  padding: 8px 12px;
+}
+
+.log-preview {
+  min-height: 72px;
+}
+
+.transfer-progress {
+  width: 100%;
+  accent-color: rgb(var(--brand-600));
+}
+
+.menu-item:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+.gallery-back:focus-visible {
+  outline: 2px solid rgb(var(--brand-500));
+  outline-offset: -2px;
+}
+
+.rcard:has(> .menu-anchor) {
+  position: relative;
+}
+
+.term-keys button {
+  height: 44px;
+  border: 1px solid #344253;
+}
+
+.form-actions .btn:disabled,
+.session-controls .btn:disabled,
+.pathbar .btn:disabled {
+  color: rgb(var(--text-muted));
+  background: var(--surface-sunken);
+  border-color: var(--border-subtle);
+}
+
+:root:not(.dark) {
+  color-scheme: light;
+}
+
+.phone.land .session-controls {
+  padding-block: 4px;
+}
+
+.badge.ok {
+  color: color-mix(in srgb, rgb(var(--status-ok)) 68%, rgb(var(--text-strong)));
+}
+
+.badge.warn {
+  color: color-mix(in srgb, rgb(var(--status-warn)) 65%, rgb(var(--text-strong)));
+}
+
+.badge.idle {
+  color: rgb(var(--text-muted));
+}
+
+.dark .badge.ok,
+.dark .badge.warn,
+.dark .badge.down,
+.dark .badge.idle {
+  background: var(--surface-sunken);
+}
+
+.banner.warn,
+.banner.down {
+  color: rgb(var(--text-body));
+}
+
+.dark .banner.warn,
+.dark .banner.down {
+  background: var(--surface-sunken);
+}
+
+.btn.primary {
+  background: rgb(var(--brand-700));
+  border-color: rgb(var(--brand-700));
+}
+
+.dark .btn.primary {
+  background: rgb(var(--brand-300));
+  border-color: rgb(var(--brand-300));
+  color: #101927;
+}
+
+.rcard-meta .k {
+  color: rgb(var(--text-muted));
+}
+
+.chips {
+  row-gap: 8px;
+}
+
+.chip {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.chip::after {
+  content: none;
+}
+
+.phone.land .term-keys {
+  padding-block: 2px;
+}
+
+@media (max-width: 480px) {
+  .stage {
+    padding: 20px 10px 28px;
+  }
 }

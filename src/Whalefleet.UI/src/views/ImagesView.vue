@@ -3,6 +3,11 @@ import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import MobileResourceList from '@/components/common/MobileResourceList.vue'
+import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
+import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -477,11 +482,72 @@ watch(
   },
   { immediate: true }
 )
+const mobile = useMobileLayout()
+useHideMobileBottomBar(() => mobile.value && (pullDialogVisible.value || buildDialogVisible.value || pushDialogVisible.value || exportDialogVisible.value || importVisible.value || tagDialogVisible.value || pruneDialogVisible.value))
+
+const mobilePageActions = computed<MobileResourceAction[]>(() => [
+  { label: t('image.action.pull'), run: () => { pullDialogVisible.value = true } },
+  { label: t('image.action.build'), run: () => { buildDialogVisible.value = true } },
+  { label: t('image.action.import'), run: () => { importVisible.value = true } },
+  { label: t('prune.action.dangling'), danger: true, run: () => openPrune('dangling') },
+  { label: t('prune.action.all'), danger: true, run: () => openPrune('all') },
+  { label: t('common.refresh'), run: load }
+])
+
+function mobileRowActions(row: ImageSummary): MobileResourceAction[] {
+  return [
+  ...(!isDangling(row.repoTags) ? [
+    { label: t('image.action.tag'), disabled: busyIds.value.has(row.id), run: () => openTag(row) },
+    { label: t('image.action.push'), run: () => openPush(row) }
+  ] : []),
+  { label: t('image.action.export'), run: () => openExport(row) },
+  { label: t('common.delete'), danger: true, disabled: busyIds.value.has(row.id), run: () => onRemove(row) }
+  ]
+}
+
+const mobileSelecting = ref(false)
+function exitMobileSelection() {
+  mobileSelecting.value = false
+  selected.value = []
+}
+
+function selectMobileRow(row: ImageSummary) {
+  if (!mobileSelecting.value) {
+    void openInspect(row)
+    return
+  }
+
+  selected.value = selected.value.some((item) => item.id === row.id)
+    ? selected.value.filter((item) => item.id !== row.id)
+    : [...selected.value, row]
+}
+
+watch(mobile, (active) => {
+  if (!active) mobileSelecting.value = false
+})
+
+const mobileSortChoices = computed(() => [
+  { value: '', label: '—' },
+  ...[['repository', 'image.col.repository'], ['size', 'image.col.size'], ['created', 'image.col.created'], ['usedBy', 'image.col.usedBy']].flatMap(([field, label]) => [
+    { value: field + ':asc', label: t(label ?? '') + ' ↑' },
+    { value: field + ':desc', label: t(label ?? '') + ' ↓' }
+  ])
+])
+
+function applyMobileFilters(keyword: string, choice: string) {
+  search.value = keyword
+  const [field, direction] = choice.split(':')
+  sortField.value = choice ? SORT_PROPS[field ?? ''] ?? null : null
+  sortOrder.value = direction === 'asc' ? 'asc' : 'desc'
+  searchNow()
+}
+
 </script>
 
 <template>
   <div>
     <PageHeader
+      v-if="!mobile"
       icon="i-carbon-archive"
       :title="t('nav.images')"
       :title-tip="t('page.images.subtitle')"
@@ -514,7 +580,45 @@ watch(
       </template>
     </PageHeader>
 
-    <SectionCard density="flush">
+    <MobileResourceList
+      v-if="mobile"
+      :title="t('nav.images')"
+      :total-label="t('image.total', { total })"
+      :actions="mobilePageActions"
+      :loading="loading"
+      :error="error"
+      :empty="isEmpty ? search ? t('image.empty.filtered') : t('image.empty.title') : undefined"
+      :search="search"
+      :search-placeholder="t('image.search.placeholder')"
+      :filter-value="sortField ? sortField + ':' + sortOrder : ''"
+      :filter-choices="mobileSortChoices"
+      :page-index="pageIndex"
+      :page-count="pageCount"
+      @apply="applyMobileFilters"
+      @change-page="goToPage"
+      :selecting="mobileSelecting"
+      :selected-count="selected.length"
+      :batch-action="{ label: t('common.delete'), run: batchRemove, disabled: !selected.length || batchBusy, danger: true }"
+      @enter-selection="mobileSelecting = true"
+      @exit-selection="exitMobileSelection"
+      @retry="load"
+    >
+      <MobileResourceCard
+        v-for="row in images"
+        :key="row.id"
+        :title="primaryImageName(row.repoTags)"
+        :actions="mobileRowActions(row)"
+        :selecting="mobileSelecting"
+        :selected="selected.some((item) => item.id === row.id)"
+        @activate="selectMobileRow(row)"
+      >
+        <ImageSize :size="row.size - row.sharedSize" :virtual-size="row.size" />
+        <span v-if="stackedTagCount(row.repoTags)">{{ t('image.tags.more', { count: stackedTagCount(row.repoTags) }) }}</span>
+        <span v-if="row.containerCount">{{ t('image.usedBy', { count: row.containerCount }) }}</span>
+      </MobileResourceCard>
+    </MobileResourceList>
+
+    <SectionCard v-else density="flush">
       <template #actions>
         <ListToolbar :selected-count="selected.length" :busy="batchBusy">
           <template #filters>

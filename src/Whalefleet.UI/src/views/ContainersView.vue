@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { probeContainerImageUpdates, updateContainerImages } from '@/api/image-update'
 import type { ContainerImageUpdateResult } from '@/types/api'
-import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -18,6 +18,10 @@ import ContainerBatchActions from '@/components/business/ContainerBatchActions.v
 import ContainerListTable from '@/components/business/ContainerListTable.vue'
 import ContainerOperationDialogs from '@/components/business/ContainerOperationDialogs.vue'
 import ContainerRowActions from '@/components/business/ContainerRowActions.vue'
+import MobileContainerList from '@/components/business/MobileContainerList.vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
+import { useContainerListReturn } from '@/composables/useContainerListReturn'
 import ImageUpdateDrawer from '@/components/business/ImageUpdateDrawer.vue'
 import TransferExportDialog from '@/components/business/TransferExportDialog.vue'
 import { onActionRequest } from '@/composables/useActionBus'
@@ -39,7 +43,7 @@ import {
 import { ApiRequestError } from '@/api'
 import { stopComposeProject } from '@/api/compose'
 import { groupContainers, type ContainerViewMode } from '@/utils/container-grouping'
-import { canPerform, isActive, type ContainerAction } from '@/utils/container-actions'
+import { batchDisabledReason, canPerform, isActive, type ContainerAction } from '@/utils/container-actions'
 import type { ContainerRowActionKey } from '@/utils/container-row-actions'
 import { TIP_DELAY_MS } from '@/utils/tooltip'
 import { summarizeImageUpdates, type ImageUpdateRow } from '@/utils/image-update'
@@ -77,6 +81,7 @@ import type {
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const isMobile = useMobileLayout()
 
 const REFRESH_INTERVALS = [0, 5, 10, 30, 60]
 
@@ -84,6 +89,7 @@ const containers = ref<ContainerSummary[]>([])
 const visibleContainers = ref<ContainerSummary[]>([])
 const total = ref(0)
 const pageIndex = ref(0)
+const { sourcePage, restoreScroll } = useContainerListReturn(() => pageIndex.value)
 /**
  * 每页条数来自用户偏好（设置页可改），`PAGE_SIZE_ALL`（0）表示「全部」。
  *
@@ -183,6 +189,57 @@ const batchBusy = ref(false)
  * `ContainerListTable` 内部，因此清空选择要通过组件暴露的方法转发。
  */
 const tableRef = ref<InstanceType<typeof ContainerListTable> | null>(null)
+const mobileList = ref<InstanceType<typeof MobileContainerList> | null>(null)
+const selecting = ref(false)
+const mobileFilterOpen = ref(false)
+const collapsedGroups = ref(new Set<string>())
+
+useHideMobileBottomBar(() => isMobile.value && (selecting.value || mobileFilterOpen.value || createDialogVisible.value))
+
+function toggleGroup(key: string, expanded: boolean): void {
+  if (expanded) collapsedGroups.value.delete(key)
+  else collapsedGroups.value.add(key)
+}
+
+let selectionAnchor: string | undefined
+function setMobileSelection(active: boolean): void {
+  if (active) selectionAnchor = mobileList.value?.firstVisibleId()
+  selecting.value = active
+  if (!active) {
+    clearSelection(tableRef.value)
+    const anchor = selectionAnchor
+    selectionAnchor = undefined
+    if (anchor) void nextTick(() => mobileList.value?.scrollTo(anchor))
+  }
+}
+
+function mobileBatchReason(action: ContainerAction): string | undefined {
+  if (batchBusy.value) return t('common.loading')
+
+  const allowed = selected.value.filter(({ effectivePermissions }) =>
+    effectivePermissions.includes('container.write')
+  )
+  if (selected.value.length && !allowed.length) return t('container.action.disabled.permission')
+
+  const reason = batchDisabledReason(action, allowed.map(({ state }) => state))
+  return reason ? t(reason) : undefined
+}
+
+watch(isMobile, async (mobile) => {
+  const anchor = mobile ? tableRef.value?.firstVisibleId() : mobileList.value?.firstVisibleId()
+  const selection = selected.value
+  if (mobile) selecting.value = selection.length > 0
+  else mobileFilterOpen.value = false
+  await nextTick()
+
+  if (mobile) {
+    if (anchor) mobileList.value?.scrollTo(anchor)
+  } else {
+    tableRef.value?.restoreSelection(selection)
+    if (anchor) tableRef.value?.scrollToId(anchor)
+  }
+})
+
 
 // 命令面板 / 快捷键的「创建容器」经动作总线转到这里（对话框开关仍归本页所有）
 onActionRequest('createContainer', () => {
@@ -387,6 +444,7 @@ async function reloadAfterFilterChange(): Promise<void> {
   pageIndex.value = 0
   clearSelection(tableRef.value)
   tableRef.value?.scrollToTop()
+  mobileList.value?.scrollTo()
   await load()
 }
 
@@ -424,6 +482,36 @@ watch(
   }
 )
 
+async function applyMobileFilter(filter: {
+  search: string
+  label: string
+  state: ContainerStateFilter
+  sortField: ContainerSortField | null
+  sortOrder: 'asc' | 'desc'
+  pageSize: number
+}): Promise<void> {
+  const searchTerm = filter.search.trim()
+  const label = filter.label.trim()
+  const queryChanged = searchTerm !== queryString(route.query.q) ||
+    label !== queryString(route.query.tag) ||
+    filter.state !== queryState(route.query.status)
+  const optionsChanged = sortField.value !== filter.sortField || sortOrder.value !== filter.sortOrder ||
+    pageSize.value !== filter.pageSize
+
+  if (!queryChanged && !optionsChanged) return
+
+  search.value = searchTerm
+  labelFilter.value = label
+  stateFilter.value = filter.state
+  sortField.value = filter.sortField
+  sortOrder.value = filter.sortOrder
+  if (pageSize.value !== filter.pageSize) onPageSizeChange(filter.pageSize)
+  prefs.setContainerStateFilter(filter.state)
+
+  if (queryChanged) await applyFilters()
+  else await reloadAfterFilterChange()
+}
+
 /**
  * 切换状态筛选。
  *
@@ -457,7 +545,7 @@ function isStateFilter(value: string): value is ContainerStateFilter {
  * 而那种错看起来完全正常（药丸高亮是对的、列表也是对的，只有两者对不上），
  * 几乎不可能靠点几下发现。
  */
-const stateFilterItems = computed(() => [
+const stateFilterItems = computed<{ key: ContainerStateFilter; label: string; count: number; active: boolean }[]>(() => [
   {
     key: 'all',
     label: t('container.filter.all'),
@@ -642,6 +730,9 @@ let healthTimer: ReturnType<typeof setInterval> | null = null
 let visibleHealthTimer: ReturnType<typeof setTimeout> | undefined
 
 const columns = computed(() => prefs.containerColumns)
+const trackVisibleContainers = computed(() => virtualRowsEnabled.value ||
+  (isMobile.value && pageSize.value === PAGE_SIZE_ALL))
+
 const metricsEnabled = computed(
   () => columns.value.cpu || columns.value.memory || columns.value.network
 )
@@ -675,7 +766,7 @@ async function refreshHealth(): Promise<void> {
   if (!hostId.value) return
 
   const host = hostId.value
-  const rows = virtualRowsEnabled.value ? visibleContainers.value : containers.value
+  const rows = trackVisibleContainers.value ? visibleContainers.value : containers.value
   const ids = rows.map((container) => container.id)
   if (ids.length === 0) return
 
@@ -683,7 +774,7 @@ async function refreshHealth(): Promise<void> {
     const next: Record<string, ContainerHealthSummary> = {}
     for (let offset = 0; offset < ids.length; offset += 100) {
       const result = await getContainerHealth(host, ids.slice(offset, offset + 100))
-      if (hostId.value !== host || (virtualRowsEnabled.value ? visibleContainers.value : containers.value) !== rows) return
+      if (hostId.value !== host || (trackVisibleContainers.value ? visibleContainers.value : containers.value) !== rows) return
       for (const item of result.items) next[item.containerId] = item
     }
 
@@ -726,7 +817,7 @@ function onVisibleRows(rows: ContainerSummary[]): void {
   const changed = rows.length !== visibleContainers.value.length ||
     rows.some((row, index) => row.id !== visibleContainers.value[index]?.id)
   visibleContainers.value = rows
-  if (changed && virtualRowsEnabled.value) {
+  if (changed && trackVisibleContainers.value) {
     void syncBoard()
     clearTimeout(visibleHealthTimer)
     visibleHealthTimer = setTimeout(() => void refreshHealth(), 200)
@@ -735,7 +826,7 @@ function onVisibleRows(rows: ContainerSummary[]): void {
 
 async function syncBoard(): Promise<void> {
   const ids = metricsEnabled.value
-    ? (virtualRowsEnabled.value ? visibleContainers.value : containers.value)
+    ? (trackVisibleContainers.value ? visibleContainers.value : containers.value)
         .filter((container) => container.state === 'running').map((c) => c.id)
     : []
 
@@ -1316,7 +1407,10 @@ watch(
     if (!id) return
 
     startPolling()
-    pageIndex.value = 0
+    pageIndex.value = (isMobile.value ? sourcePage() : undefined) ?? 0
+    collapsedGroups.value.clear()
+    selecting.value = false
+    visibleContainers.value = []
     error.value = null
     // 换主机等于换了一批完全不同的行：不清选择的话，批量删除会作用到上一台主机的容器上
     selected.value = []
@@ -1325,6 +1419,12 @@ watch(
     imageUpdateResults.value = {}
     void board.stop()
     void load().then(() => {
+      if (!error.value && isMobile.value) {
+        const virtualScroll = pageSize.value === PAGE_SIZE_ALL
+          ? (id: string) => mobileList.value?.scrollTo(id)
+          : undefined
+        void restoreScroll(virtualScroll)
+      }
       startHealthPolling()
       // ⚠️ **自动检查一次**：镜像更新的标记是这一页最有价值的信号之一，
       // 却要用户先点一次「全部检查」才出现——那等于让功能自己隐身
@@ -1426,7 +1526,49 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
+    <MobileContainerList
+      v-if="isMobile"
+      ref="mobileList"
+      :host-id="hostId"
+      :filter="{ search, label: labelFilter, state: stateFilter, sortField, sortOrder, pageSize }"
+      :state-items="stateFilterItems"
+      :loading="loading"
+      :error="error"
+      :empty-description="emptyDescription"
+      :total="total"
+      :page-index="pageIndex"
+      :page-count="pageCount"
+      :grouping="grouping"
+      :grouped="viewMode === 'group'"
+      :collapsed="collapsedGroups"
+      :selecting="selecting"
+      :selected="selected"
+      :busy-ids="busyIds"
+      :busy-projects="busyProjects"
+      :batch-busy="batchBusy"
+      :health="healthMap"
+      :image-updates="imageUpdateResults"
+      :batch-reason="mobileBatchReason"
+      @apply="applyMobileFilter"
+      @refresh="load"
+      @create="createDialogVisible = true"
+      @image-updates="updateDrawerVisible = true"
+      @change-view="onViewModeChange(viewMode === 'list' ? 'group' : 'list')"
+      @select-mode="setMobileSelection"
+      @selection="onSelectionChange"
+      @page="goToPage"
+      @open="openInspect"
+      @action="onRowAction"
+      @batch="onBatchAction"
+      @visible-rows="onVisibleRows"
+      @toggle-group="toggleGroup"
+      @open-group="openComposeDetail"
+      @stop-group="stopComposeGroup"
+      @filter-open="mobileFilterOpen = $event"
+    />
+
     <PageHeader
+      v-if="!isMobile"
       icon="i-carbon-cube"
       :title="t('nav.containers')"
       :title-tip="t('page.containers.subtitle')"
@@ -1490,7 +1632,7 @@ onBeforeUnmount(() => {
       </template>
     </PageHeader>
 
-    <SectionCard density="flush">
+    <SectionCard v-if="!isMobile" density="flush">
       <template #actions>
         <!--
           列表工具条（搜索 + 批量动作 + 刷新 + 显示列）。
@@ -1693,6 +1835,8 @@ onBeforeUnmount(() => {
           :containers="grouping.standalone"
           :groups="grouping.groups"
           :grouped="viewMode === 'group'"
+          :expanded-group-keys="grouping.groups.filter(({ key }) => !collapsedGroups.has(key)).map(({ key }) => key)"
+          @toggle-group="toggleGroup"
           :virtual="virtualRowsEnabled"
           :image-updates="imageUpdateResults"
           :selected-rows="selected"

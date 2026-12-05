@@ -2,6 +2,11 @@
 import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import MobileResourceList from '@/components/common/MobileResourceList.vue'
+import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
+import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -350,11 +355,53 @@ async function onDeleteGroup(group: HostGroup): Promise<void> {
 }
 
 watch(() => t, load, { immediate: true })
+const mobile = useMobileLayout()
+useHideMobileBottomBar(() => mobile.value && (hostDialogVisible.value || groupDialogVisible.value || tagManagerVisible.value || tagAssignVisible.value || tagBatchVisible.value || agentDialogVisible.value))
+
+const mobilePageActions = computed<MobileResourceAction[]>(() => [
+  { label: t('host.action.create'), run: openCreate },
+  { label: t('host.agent.add'), run: () => openAgent(null) },
+  { label: t('host.tag.manage'), run: () => { tagManagerVisible.value = true } },
+  { label: t('common.refresh'), run: load }
+])
+
+function mobileRowActions(row: AdminHostSummary): MobileResourceAction[] {
+  return [
+  { label: t('common.edit'), run: () => openEdit(row) },
+  { label: t('host.tag.title'), run: () => openTagAssign(row) },
+  { label: t(row.enabled ? 'host.action.disable' : 'host.action.enable'), disabled: busyNames.value.has(row.name), run: () => toggleEnabled(row) },
+  ...(row.type === 'agent' ? [] : [{ label: t('host.agent.migrate'), run: () => openAgent(row) }]),
+  { label: t('common.delete'), danger: true, disabled: busyNames.value.has(row.name), run: () => onDelete(row) }
+  ]
+}
+
+const mobileSelecting = ref(false)
+function exitMobileSelection() {
+  mobileSelecting.value = false
+  selectedHosts.value = []
+}
+
+function selectMobileRow(row: AdminHostSummary) {
+  if (!mobileSelecting.value) {
+    void openEdit(row)
+    return
+  }
+
+  selectedHosts.value = selectedHosts.value.some((item) => item.id === row.id)
+    ? selectedHosts.value.filter((item) => item.id !== row.id)
+    : [...selectedHosts.value, row]
+}
+
+watch(mobile, (active) => {
+  if (!active) mobileSelecting.value = false
+})
+
 </script>
 
 <template>
   <div>
     <PageHeader
+      v-if="!mobile"
       icon="i-carbon-data-center"
       :title="t('nav.hosts')"
       :subtitle="t('page.hosts.subtitle')"
@@ -370,7 +417,37 @@ watch(() => t, load, { immediate: true })
       </template>
     </PageHeader>
 
-    <SectionCard :title="t('host.list.title')" density="flush">
+    <MobileResourceList
+      v-if="mobile"
+      :title="t('nav.hosts')"
+      :total-label="t('host.total', { total: hosts.length })"
+      :actions="mobilePageActions"
+      :loading="loading"
+      :error="error"
+      :empty="isEmpty ? t('host.empty') : undefined"
+      :selecting="mobileSelecting"
+      :selected-count="selectedHosts.length"
+      :batch-action="{ label: t('host.tag.batch.action'), run: openTagBatch, disabled: !selectedHosts.length || tagBatchBusy, danger: false }"
+      @enter-selection="mobileSelecting = true"
+      @exit-selection="exitMobileSelection"
+      @retry="load"
+    >
+      <MobileResourceCard
+        v-for="row in hosts"
+        :key="row.id"
+        :title="row.name"
+        :actions="mobileRowActions(row)"
+        :selecting="mobileSelecting"
+        :selected="selectedHosts.some((item) => item.id === row.id)"
+        @activate="selectMobileRow(row)"
+      >
+        <span>{{ reachableLabel(row) }}</span>
+        <span>{{ row.type === 'agent' ? 'Agent' : row.type === 'socket' ? t('host.type.socket') : t('host.type.tcp') }}</span>
+        <span>{{ row.groupId ? groupNameById.get(row.groupId) ?? '—' : t('host.group.ungrouped') }}</span>
+      </MobileResourceCard>
+    </MobileResourceList>
+
+    <SectionCard v-else :title="t('host.list.title')" density="flush">
       <template #actions>
         <ListToolbar :selected-count="selectedHosts.length" :busy="tagBatchBusy">
           <template #filters>

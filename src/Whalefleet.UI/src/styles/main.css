@@ -672,6 +672,33 @@ html.dark {
 .el-dialog__header { padding-bottom: var(--space-4); }
 .el-dialog__title { font-weight: 600; }
 .el-dialog__footer { padding-top: var(--space-4); }
+.el-dialog.mobile-form-dialog {
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  height: var(--mobile-form-height, 100dvh);
+  margin-block: var(--mobile-form-offset, 0px) 0;
+  overflow: auto;
+  padding: max(var(--space-4), env(safe-area-inset-top))
+    max(var(--space-4), env(safe-area-inset-right))
+    max(var(--space-4), env(safe-area-inset-bottom))
+    max(var(--space-4), env(safe-area-inset-left));
+}
+
+.mobile-form-dialog .el-dialog__body {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+.mobile-form-dialog .el-dialog__header,
+.mobile-form-dialog .el-dialog__footer {
+  flex: none;
+}
+
+.mobile-form-dialog .el-dialog__footer .el-button {
+  min-height: 44px;
+}
+
 .el-tabs__item { font-weight: 500; }
 .el-pagination { font-variant-numeric: tabular-nums; }
 

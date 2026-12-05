@@ -31,6 +31,9 @@ export const useHostStore = defineStore('host', {
     currentId: '' as string,
     /** 可见主机列表（受用户资源可见性约束） */
     hosts: [] as HostOverview[],
+    navigationHosts: [] as HostOverview[],
+    navigationLoading: false,
+    navigationError: null as string | null,
     /** 分组定义 */
     groups: [] as HostGroup[],
     /** 首次加载中；用于页面出骨架屏 */
@@ -55,10 +58,13 @@ export const useHostStore = defineStore('host', {
     /** 当前主机；全局作用域返回 null（不再回退到 local，避免"看起来像选中了某台机器"） */
     currentHost(state): HostOverview | null {
       if (!state.currentId) return null
-      return state.hosts.find((h) => h.id === state.currentId) ?? null
+      return state.hosts.find((h) => h.id === state.currentId) ??
+        state.navigationHosts.find((h) => h.id === state.currentId) ?? null
     },
     /** 当前 id 是否命中已知主机 */
-    hasCurrentHost: (state): boolean => state.hosts.some((h) => h.id === state.currentId),
+    hasCurrentHost: (state): boolean =>
+      state.hosts.some((h) => h.id === state.currentId) ||
+      state.navigationHosts.some((h) => h.id === state.currentId),
     /**
      * 按分组聚合的主机列表，供总览页渲染。
      *
@@ -87,6 +93,21 @@ export const useHostStore = defineStore('host', {
     }
   },
   actions: {
+    /** 总览的筛选不改变当前账号可切换的主机集合。 */
+    async loadNavigationHosts(): Promise<HostOverview[]> {
+      this.navigationLoading = true
+      this.navigationError = null
+      try {
+        this.navigationHosts = await listHosts()
+      } catch (error) {
+        this.navigationHosts = []
+        this.navigationError = error instanceof Error ? error.message : String(error)
+      } finally {
+        this.navigationLoading = false
+      }
+
+      return this.navigationHosts
+    },
     setCurrent(id: string) {
       this.currentId = id
     },

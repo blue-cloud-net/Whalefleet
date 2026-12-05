@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>0.20.0 移动端 · 05 镜像</title>
+    <title>0.20.0 移动端 · 05 镜像 · v3</title>
     <link rel="stylesheet" href="assets/tokens.css" />
     <link rel="stylesheet" href="assets/proto.css" />
     <link rel="stylesheet" href="assets/icons.css" />
@@ -11,18 +11,12 @@
   <body>
     <div class="stage">
       <header class="stage-head">
+        <a class="gallery-back" href="index.html">‹ 设计图目录</a>
         <h1>05 · 镜像</h1>
-        <p>
-          对应设计稿 <code>A6-2 · ImagesView / ImageInspectView</code>，操作面来自 <code>B6 · PullImageDialog / ImageTagDialog / PruneDialog</code>。
-          约束：列表页头只有<b>一个「筛选」入口 + 一行摘要</b>，没有搜索框、没有 chips、没有常驻批量按钮、没有顶栏、没有导航抽屉、没有主机 pill；
-          卡片 = 主体（进现有 inspect 路由）+ 右侧<b>一个</b>行级 <code>⋯</code>，摘要固定为仓库与标签、大小、可更新提示；
-          拉取 / 添加标签 / 删除 / 清理都收在页面菜单与卡片菜单里；批量选择从页面菜单进入，结果给成功数、失败数与逐项原因；
-          资源列表保留底栏（选中「资源」）；触控目标 ≥ 44 × 44 CSS px。
-        </p>
+        <p>A6 · 查看镜像版本、大小与更新状态，批量结果见第 10 组。</p>
       </header>
 
       <section class="shots">
-        <!-- ============ 1 · 镜像列表 ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
             <b>1 · 镜像列表</b>
@@ -48,7 +42,7 @@
               <div class="page">
                 <div class="listhead">
                   <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
-                  <div class="summary">全部 · 命中 <b>4</b> 项</div>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>4</b> 项</span></div>
                 </div>
 
                 <div class="card-list">
@@ -117,9 +111,7 @@
                   <button class="pager-btn disabled" aria-label="下一页"><span class="ico i-carbon-chevron-right"></span></button>
                 </div>
 
-                <div class="note">
-                  搜索、仓库、标签与排序都在筛选面板里，<b>应用</b>才更新共用查询；摘要只留一行，完整条件在面板里。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
@@ -134,16 +126,8 @@
           </div>
         </figure>
 
-        <!-- ============ 2 · 页面 ⋯ 菜单 + 卡片 ⋯ 菜单 ============ -->
         <figure class="shot">
-          <figcaption class="shot-cap">
-            <b>2 · 页面 ⋯ 菜单 + 卡片 ⋯ 菜单</b>
-            <span>
-              页面菜单承接<b>拉取镜像 / 刷新 / 批量选择 / 清理未使用镜像</b>，卡片菜单承接该镜像的<b>拉取 / 添加标签 / 删除</b>，都带文字。
-              真实实现同一时刻只开一个菜单，这里两个都画出来是为了对照；菜单打开时卡片上不再有第二个入口。
-              <em>待确认：「清理未使用镜像」放页面菜单（作用于整台主机）还是只放卡片级。</em>
-            </span>
-          </figcaption>
+          <figcaption class="shot-cap"><b>2 · 镜像 · 页面菜单</b><span>菜单作用于当前页面。</span></figcaption>
           <div class="phone">
             <div class="statusbar">
               <span>9:41</span>
@@ -161,7 +145,7 @@
               <div class="page">
                 <div class="listhead">
                   <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
-                  <div class="summary">全部 · 命中 <b>4</b> 项</div>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>4</b> 项</span></div>
                 </div>
 
                 <div class="card-list">
@@ -230,9 +214,7 @@
                   <button class="pager-btn disabled" aria-label="下一页"><span class="ico i-carbon-chevron-right"></span></button>
                 </div>
 
-                <div class="note">
-                  危险动作仍走现有确认：删除按资源名确认，清理按范围确认；菜单只换入口，不改确认强度。
-                </div>
+
               </div>
 
               <div class="menu-anchor top-right">
@@ -244,6 +226,114 @@
                   <button class="menu-item danger" style="width: 100%; border: 0; background: none; font: inherit; text-align: left"><span class="ico i-carbon-clean"></span>清理未使用镜像</button>
                 </div>
               </div>
+
+
+
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap"><b>3 · 镜像 · 行菜单</b><span>菜单作用于当前卡片。</span></figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">镜像 · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面操作" style="background: var(--surface-card-hover); color: rgb(var(--text-strong))"><span class="ico i-carbon-overflow-menu-horizontal"></span></button>
+              </header>
+              <div class="page">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>4</b> 项</span></div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">ghcr.io/acme/web-api:1.8.2</span>
+                          <span class="badge warn">可更新</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">大小</span><span class="v">128 MB</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="ghcr.io/acme/web-api:1.8.2 的更多操作"><span class="ico i-carbon-overflow-menu-horizontal"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">postgres:16</span>
+                          <span class="badge warn">可更新</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">大小</span><span class="v">431 MB</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="postgres:16 的更多操作"><span class="ico i-carbon-overflow-menu-horizontal"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">redis:7-alpine</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">大小</span><span class="v">41 MB</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="redis:7-alpine 的更多操作" style="background: var(--surface-card-hover); color: rgb(var(--text-strong))"><span class="ico i-carbon-overflow-menu-horizontal"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">nginx:1.27-alpine</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">大小</span><span class="v">52 MB</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="nginx:1.27-alpine 的更多操作"><span class="ico i-carbon-overflow-menu-horizontal"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled" aria-label="上一页"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn disabled" aria-label="下一页"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+
+
+              </div>
+
+
 
               <div class="menu-anchor card-right" style="top: 336px">
                 <div class="menu" style="min-width: 150px">
@@ -267,16 +357,8 @@
           </div>
         </figure>
 
-        <!-- ============ 3 · 批量选择模式（含批量部分成功） ============ -->
         <figure class="shot">
-          <figcaption class="shot-cap">
-            <b>3 · 批量选择模式 + 批量部分成功</b>
-            <span>
-              批量选择<b>从页面菜单进入</b>：进入后才出现选框、已选数与批量动作，页头菜单里换成「退出选择」；该模式下点主体或选框都只切换选中。
-              结果给<b>成功数 / 失败数 + 逐项原因</b>，失败项留在选区里可直接重试。
-              <em>待确认：部分成功后选区是「只留失败项」还是「保持不变」（这里画的是保持不变）；选择模式下是否隐藏行级 ⋯。</em>
-            </span>
-          </figcaption>
+          <figcaption class="shot-cap"><b>4 · 镜像批量选择</b><span>页面菜单进入选择。此处演示批量删除的入口，部分成功的结果见第 10 组。</span></figcaption>
           <div class="phone">
             <div class="statusbar">
               <span>9:41</span>
@@ -284,39 +366,12 @@
               <span class="sb-right">5G · 86%</span>
             </div>
             <div class="screen">
-              <header class="pagehead">
-                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
-                <div class="ph-main">
-                  <div class="ph-title">镜像 · prod-nas-01</div>
-                </div>
-                <button class="ph-more" aria-label="页面操作" style="background: var(--surface-card-hover); color: rgb(var(--text-strong))"><span class="ico i-carbon-overflow-menu-horizontal"></span></button>
+              <header class="pagehead selection-head">
+                <div class="ph-main"><div class="ph-title">已选 3 项</div><div class="ph-sub">镜像 · prod-nas-01</div></div>
+                <button type="button" class="btn"><span class="ico i-carbon-close" aria-hidden="true"></span>退出选择</button>
               </header>
               <div class="page">
-                <div class="listhead">
-                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
-                  <div class="summary">全部 · 命中 <b>4</b> 项</div>
-                </div>
 
-                <div class="banner warn">
-                  <span class="ico i-carbon-warning-alt"></span>
-                  <div class="banner-body">
-                    <b>批量拉取部分成功</b>：成功 2 个，失败 1 个
-                    <div class="rcard-meta" style="margin-top: 6px">
-                      <div class="row">
-                        <span class="ico i-carbon-checkmark-filled" style="color: rgb(var(--status-ok))"></span>
-                        <span class="v">ghcr.io/acme/web-api:1.8.2 · 已更新</span>
-                      </div>
-                      <div class="row">
-                        <span class="ico i-carbon-error" style="color: rgb(var(--status-down))"></span>
-                        <span class="v">postgres:16 · 仓库认证失败（401）</span>
-                      </div>
-                      <div class="row">
-                        <span class="ico i-carbon-checkmark-filled" style="color: rgb(var(--status-ok))"></span>
-                        <span class="v">redis:7-alpine · 已是最新</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
 
                 <div class="card-list">
                   <article class="card">
@@ -385,41 +440,23 @@
                 </div>
               </div>
 
-              <div class="menu-anchor top-right">
-                <div class="menu" style="min-width: 150px">
-                  <button class="menu-item" style="width: 100%; border: 0; background: none; font: inherit; text-align: left"><span class="ico i-carbon-close"></span>退出选择</button>
-                </div>
-              </div>
 
-              <div class="bottombar">
+
+              <div class="bottombar selection-bar">
                 <div class="bottombar-row">
-                  <span class="sel-count">已选 <b>3</b> 项</span>
-                  <span class="spacer"></span>
-                </div>
-                <div class="bottombar-row">
-                  <button class="btn block"><span class="ico i-carbon-download"></span>拉取</button>
-                  <button class="btn block"><span class="ico i-carbon-tag"></span>添加标签</button>
                   <button class="btn block danger"><span class="ico i-carbon-trash-can"></span>删除</button>
                 </div>
               </div>
 
-              <div class="tabbar-wrap">
-                <nav class="tabbar">
-                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
-                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
-                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
-                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
-                </nav>
-              </div>
+
             </div>
             <div class="homebar"></div>
           </div>
         </figure>
 
-        <!-- ============ 4 · 暗色校验（= 第 1 张同构） ============ -->
         <figure class="shot">
           <figcaption class="shot-cap">
-            <b>4 · 暗色校验（= 第 1 张同构）</b>
+            <b>5 · 暗色校验（= 第 1 张同构）</b>
             <span>
               整段 markup 复制，只把 <code>class="phone"</code> 改成 <code>class="phone dark"</code>。
               暗色下「可更新」靠柔和底 + 同色描边给出层级，卡片靠表面提亮而不是阴影。
@@ -442,7 +479,7 @@
               <div class="page">
                 <div class="listhead">
                   <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
-                  <div class="summary">全部 · 命中 <b>4</b> 项</div>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>4</b> 项</span></div>
                 </div>
 
                 <div class="card-list">
@@ -511,9 +548,7 @@
                   <button class="pager-btn disabled" aria-label="下一页"><span class="ico i-carbon-chevron-right"></span></button>
                 </div>
 
-                <div class="note">
-                  搜索、仓库、标签与排序都在筛选面板里，<b>应用</b>才更新共用查询；摘要只留一行，完整条件在面板里。
-                </div>
+
               </div>
               <div class="tabbar-wrap">
                 <nav class="tabbar">
