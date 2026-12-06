@@ -1,9 +1,12 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 
 using Docker.DotNet;
 
+using Whalefleet.Application.Abstractions.Metrics;
 using Whalefleet.Application.Common;
+using Whalefleet.Application.Metrics;
 
 namespace Whalefleet.Application.Docker;
 
@@ -46,6 +49,11 @@ public static class DockerErrorTranslator
     /// <returns>Docker 调用的返回值。</returns>
     /// <exception cref="BusinessException">翻译后的业务错误。</exception>
     /// <exception cref="OperationCanceledException">调用方主动取消。</exception>
+    /// <remarks>
+    /// <b>埋点</b>：每次调用都记一次「Docker 调用次数」与耗时；只有被翻译成业务错误的
+    /// 那一次（SDK / 传输层异常）才算「失败」。调用方主动取消<b>不算失败</b>——
+    /// 用户关页面不是 Docker 出故障。
+    /// </remarks>
     public static async Task<T> ExecuteAsync<T>(
         Func<Task<T>> operation,
         string resourceDescription,
@@ -53,6 +61,9 @@ public static class DockerErrorTranslator
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceDescription);
+
+        long start = Stopwatch.GetTimestamp();
+        bool failed = false;
 
         try
         {
@@ -65,7 +76,12 @@ public static class DockerErrorTranslator
         }
         catch (Exception exception) when (exception is not BusinessException)
         {
+            failed = true;
             throw Translate(exception, resourceDescription);
+        }
+        finally
+        {
+            RecordCall(start, failed);
         }
     }
 
@@ -86,6 +102,9 @@ public static class DockerErrorTranslator
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceDescription);
 
+        long start = Stopwatch.GetTimestamp();
+        bool failed = false;
+
         try
         {
             await operation().ConfigureAwait(false);
@@ -96,7 +115,12 @@ public static class DockerErrorTranslator
         }
         catch (Exception exception) when (exception is not BusinessException)
         {
+            failed = true;
             throw Translate(exception, resourceDescription);
+        }
+        finally
+        {
+            RecordCall(start, failed);
         }
     }
 
@@ -127,6 +151,33 @@ public static class DockerErrorTranslator
         return exception is BusinessException businessException
             ? businessException
             : Translate(exception, resourceDescription);
+    }
+
+    /// <summary>
+    /// 记录一次 Docker 调用（次数 / 失败数 / 耗时）。
+    /// </summary>
+    /// <param name="startTimestamp">起始时间戳（<see cref="Stopwatch.GetTimestamp"/>）。</param>
+    /// <param name="failed">是否是一次被翻译成业务错误的失败调用。</param>
+    /// <remarks>
+    /// <para><b>刻意不带任何标签</b>：调用点只知道「资源描述」（如「容器 abc」），
+    /// 那是<b>高基数</b>的（每个容器一条序列）⇒ 绝不能进标签。
+    /// 而「操作类型」在这个位置也拿不到——调用点只给了委托。</para>
+    /// <para><b>指标是旁路</b>：<see cref="MetricsSink"/> 内部吞掉所有异常，
+    /// 因此这里不必再包一层 try/catch。</para>
+    /// </remarks>
+    private static void RecordCall(long startTimestamp, bool failed)
+    {
+        MetricsSink.IncrementCounter(MetricNames.DockerCallsTotal, MetricLabels.Empty);
+
+        if (failed)
+        {
+            MetricsSink.IncrementCounter(MetricNames.DockerCallFailuresTotal, MetricLabels.Empty);
+        }
+
+        MetricsSink.RecordHistogram(
+            MetricNames.DockerCallDurationSeconds,
+            MetricLabels.Empty,
+            Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds);
     }
 
     /// <summary>
