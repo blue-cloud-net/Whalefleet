@@ -23,6 +23,9 @@ namespace Whalefleet.Api.Configuration;
 /// <c>/hubs/notification/negotiate</c> 会拿到 200 + 一段 index.html，
 /// 而客户端期待的是 JSON——症状与「打错的 /api 路径」一模一样，
 /// 且日志里全是 200，几乎不可能靠读日志定位。</para>
+/// <para><b><c>/metrics</c> 同样必须排除</b>（0.19.0）：它是 Prometheus 采集端点，
+/// 返回的是文本格式而不是前端页面。不排除的话，采集器会拿到 200 + 一段 index.html，
+/// 而 Prometheus 对「响应无法解析」只会报一条含糊的抓取错误，现场极难定位。</para>
 /// </remarks>
 internal static class SpaFallbackExtensions
 {
@@ -35,7 +38,7 @@ internal static class SpaFallbackExtensions
     /// <c>/ws</c> 从 <see cref="TerminalRoutes.Prefix"/> 取，避免"常量改了、排除列表没改"。
     /// </remarks>
     internal static readonly string[] _apiPathPrefixes =
-        ["/api", "/healthz", "/hubs", TerminalRoutes.Prefix];
+        ["/api", "/healthz", "/hubs", "/metrics", TerminalRoutes.Prefix];
 
     /// <summary>
     /// 注册 SPA 回退。

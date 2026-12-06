@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Configuration;
 
+using Whalefleet.Api.Metrics;
+
 namespace Whalefleet.Api.Configuration;
 
 /// <summary>
@@ -25,6 +27,21 @@ internal static class ConfigurationReader
 
         var options = new SpaOptions();
         configuration.GetSection(SpaOptions.SectionName).Bind(options);
+        return options;
+    }
+
+    /// <summary>
+    /// 读取 <c>Metrics</c> 配置节。
+    /// </summary>
+    /// <param name="configuration">配置根。</param>
+    /// <returns>指标端点选项；未配置时返回带安全默认值的实例（默认关闭）。</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configuration"/> 为 <see langword="null"/>。</exception>
+    public static MetricsOptions ReadMetrics(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var options = new MetricsOptions();
+        configuration.GetSection(MetricsOptions.SectionName).Bind(options);
         return options;
     }
 }

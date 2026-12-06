@@ -12,15 +12,18 @@ using Whalefleet.Api.Configuration;
 using Whalefleet.Api.DependencyInjection;
 using Whalefleet.Api.Development;
 using Whalefleet.Api.Errors;
+using Whalefleet.Api.Metrics;
 using Whalefleet.Api.Middleware;
 using Whalefleet.Api.Realtime;
 using Whalefleet.Api.Serialization;
 using Whalefleet.Api.Terminal;
 using Whalefleet.Application.Abstractions.Agents;
+using Whalefleet.Application.Abstractions.Metrics;
 using Whalefleet.Application.Abstractions.Persistence;
 using Whalefleet.Application.Abstractions.Terminal;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.DependencyInjection;
+using Whalefleet.Application.Metrics;
 using Whalefleet.Infrastructure.Agents;
 using Whalefleet.Infrastructure.DependencyInjection;
 using Whalefleet.Infrastructure.Persistence;
@@ -72,6 +75,17 @@ builder.Services.AddApiComposes();
 // 文件传输（0.14.0）：Files 配置节 + 导出后台工作器 + 过期清理。
 // 必须在 AddApplication 之后（要用例服务与登记表）。
 builder.Services.AddApiFiles(builder.Configuration);
+
+// 指标端点（0.19.0）：配置节 + 池水位刷新工作器。
+//
+// 指标选项刻意**在容器里惰性读取**（工厂委托），而不是在这里直接读 builder.Configuration：
+// 有些宿主（测试宿主、部分部署方式）会在 Build 阶段才追加配置源，
+// 提前读到的会是「还没生效」的值——症状是「配了 Metrics:Enabled=true，端点却仍然是 404」。
+builder.Services.AddSingleton<MetricsOptions>(static provider =>
+    ConfigurationReader.ReadMetrics(provider.GetRequiredService<IConfiguration>()));
+
+// 池水位是瞬时值，与请求无关 ⇒ 由后台工作器周期写入（否则无请求时看不到这条指标）。
+builder.Services.AddHostedService<MetricsRefreshWorker>();
 
 // ASP.NET Core MVC（Controller 风格）
 // 统一 JSON 编码策略（中文原样输出而非 \uXXXX），与错误响应序列化器共用同一套默认值。
@@ -137,6 +151,26 @@ RestoreActivationGate.AddWorkerGate(builder.Services);
 
 var app = builder.Build();
 
+// 指标选项（0.19.0）：取的是容器里那个惰性读出来的实例，
+// 此时所有配置源都已就位。
+var metricsOptions = app.Services.GetRequiredService<MetricsOptions>();
+
+// 令牌校验必须在任何服务启动之前：「开了采集端点却没配令牌」要在启动阶段就炸，
+// 而不是让人对着一个永远 401 的端点排查半天。
+if (metricsOptions.Enabled && string.IsNullOrWhiteSpace(metricsOptions.Token))
+{
+    throw new InvalidOperationException(
+        "Metrics:Enabled 为 true，但 Metrics:Token 未配置。"
+        + "采集端点必须使用独立的 Bearer 令牌，不得复用用户 JWT——采集器不是用户，"
+        + "不该持有账号权限面。");
+}
+
+// 指标出口配置（0.19.0）：静态调用点（如 DockerErrorTranslator）拿不到 DI，
+// 由这里把仓储与日志注入进程级出口。异常处理在 MetricsSink 内部。
+MetricsSink.Configure(
+    app.Services.GetRequiredService<IMetricsRegistry>(),
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Whalefleet.Metrics"));
+
 // Resolve against the effective host configuration before any component opens SQLite.
 var restoreGate = app.Services.GetRequiredService<RestoreActivationGate>();
 app.Services.GetRequiredService<BackupDownloadTickets>().DeleteAbandonedExports();
@@ -178,6 +212,14 @@ app.UseSerilogRequestLogging(options =>
         ? LogEventLevel.Information
         : LogEventLevel.Debug;
 });
+
+// 3.1) HTTP 埋点（0.19.0）：请求数与耗时。
+//      默认关闭 ⇒ 连中间件都不注册，开销为零。
+//      位置在请求日志之后：这样它统计到的状态码与请求日志记的一致。
+if (metricsOptions.Enabled)
+{
+    app.UseMiddleware<MetricsInstrumentationMiddleware>();
+}
 
 // 4) 空响应体的 4xx/5xx（未知路由、405 等）统一包装为 ApiResult。
 app.UseStatusCodePages(StatusCodePageHandler.HandleAsync);
@@ -259,6 +301,14 @@ app.UseCurrentHost();
 
 app.MapControllers();
 app.MapHealthChecks("/healthz");
+
+// 9) Prometheus 采集端点（0.19.0）：默认关闭 ⇒ 端点不注册（访问得到 404）。
+//    刻意不建 Controller：这个端点不参与 ApiResult 契约——采集端要的是
+//    Prometheus 文本格式，套上 JSON 信封会让采集端直接解析失败。
+if (metricsOptions.Enabled)
+{
+    app.MapMetrics(metricsOptions, app.Services.GetRequiredService<IMetricsRegistry>());
+}
 #endregion
 
 #region 实时通道（0.5.0）
