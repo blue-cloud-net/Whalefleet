@@ -226,6 +226,22 @@ const dockerLabel = computed(() => {
 })
 
 /**
+ * 有没有「机器性能」这一行可显示。
+ *
+ * ⚠️ **没有就不画这一行**，而不是画一行「—」：
+ * 主机管理页的卡片来自管理端摘要（`AdminHostSummary`），那里**没有** `daemon`，
+ * 三台主机各挂一行破折号 ⇒ 整页都是「—」，看着像功能坏了。
+ */
+const hasPerformance = computed(() => {
+  const daemon = props.host.daemon
+
+  return !!daemon && (daemon.cpuCount > 0 || daemon.memoryBytes > 0)
+})
+
+/** 有没有「Docker 情况」这一行可显示（版本或计数任一存在即可）。 */
+const hasDocker = computed(() => !!props.host.version?.version || !!props.host.counts)
+
+/**
  * 观测时刻（移动端摘要的「观测」行）。
  *
  * ## 取值顺序（**只认真实存在的时间戳**）
@@ -435,12 +451,14 @@ function onKeydown(e: KeyboardEvent) {
           <!--
             机器性能与 Docker 情况：概览页的第一判断是「这台机器还行不行」，
             光有名字与连接状态答不上来。标签列宽 `w-20` 是为了放得下「机器性能」四字。
+            ⚠️ **没有数据就不画这一行**（管理端摘要里没有 `daemon` / `counts`）——
+            画一行「—」只会被读成「这台机器没数据」，而不是「这里没取到」。
           -->
-          <span class="flex gap-2">
+          <span v-if="hasPerformance" class="flex gap-2">
             <span class="w-20 shrink-0 text-content-faint">{{ t('mobile.hosts.performance') }}</span>
             <span class="min-w-0 flex-1 break-words text-content-muted">{{ performanceLabel }}</span>
           </span>
-          <span class="flex gap-2">
+          <span v-if="hasDocker" class="flex gap-2">
             <span class="w-20 shrink-0 text-content-faint">{{ t('mobile.hosts.docker') }}</span>
             <span class="min-w-0 flex-1 break-words text-content-muted">{{ dockerLabel }}</span>
           </span>
