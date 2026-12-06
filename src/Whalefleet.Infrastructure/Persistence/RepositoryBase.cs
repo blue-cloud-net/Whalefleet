@@ -1,9 +1,12 @@
 using System.Data.Common;
+using System.Diagnostics;
 
 using Dapper;
 
 using Whalefleet.Application.Abstractions;
+using Whalefleet.Application.Abstractions.Metrics;
 using Whalefleet.Application.Abstractions.Persistence;
+using Whalefleet.Application.Metrics;
 using Whalefleet.Core.Common;
 using Whalefleet.Core.Common.Auditing;
 
@@ -47,6 +50,21 @@ internal abstract class RepositoryBase<TEntity, TId> : IRepository<TEntity, TId>
     /// 软删除过滤片段：所有业务查询都必须追加它。
     /// </summary>
     protected const string SoftDeleteFilter = "is_deleted = 0";
+
+    /// <summary>操作名：按主键查询单条。</summary>
+    protected const string OperationQueryById = "query_by_id";
+
+    /// <summary>操作名：全量列表查询。</summary>
+    protected const string OperationQueryAllList = "query_all_list";
+
+    /// <summary>操作名：插入。</summary>
+    protected const string OperationAdd = "add";
+
+    /// <summary>操作名：更新。</summary>
+    protected const string OperationUpdate = "update";
+
+    /// <summary>操作名：删除。</summary>
+    protected const string OperationRemove = "remove";
 
     /// <summary>
     /// 初始化仓储基类。
@@ -97,22 +115,40 @@ internal abstract class RepositoryBase<TEntity, TId> : IRepository<TEntity, TId>
     /// <inheritdoc />
     public virtual async Task<TEntity?> QueryByIdAsync(TId id, CancellationToken cancellationToken = default)
     {
-        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+        long start = Stopwatch.GetTimestamp();
 
-        return await this.QueryByIdAsync(connection, id, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+            return await this.QueryByIdAsync(connection, id, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            RecordOperation(OperationQueryById, start);
+        }
     }
 
     /// <inheritdoc />
     public virtual async Task<IReadOnlyList<TEntity>> QueryAllListAsync(
         CancellationToken cancellationToken = default)
     {
-        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+        long start = Stopwatch.GetTimestamp();
 
-        var entities = await connection.QueryAsync<TEntity>(
-            new CommandDefinition(this.QueryAllSql, cancellationToken: cancellationToken))
-            .ConfigureAwait(false);
+        try
+        {
+            await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-        return entities.AsList();
+            var entities = await connection.QueryAsync<TEntity>(
+                new CommandDefinition(this.QueryAllSql, cancellationToken: cancellationToken))
+                .ConfigureAwait(false);
+
+            return entities.AsList();
+        }
+        finally
+        {
+            RecordOperation(OperationQueryAllList, start);
+        }
     }
 
     /// <inheritdoc />
@@ -122,9 +158,18 @@ internal abstract class RepositoryBase<TEntity, TId> : IRepository<TEntity, TId>
 
         this.MarkCreated(entity);
 
-        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+        long start = Stopwatch.GetTimestamp();
 
-        await this.ExecuteInsertAsync(connection, entity, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+            await this.ExecuteInsertAsync(connection, entity, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            RecordOperation(OperationAdd, start);
+        }
     }
 
     /// <inheritdoc />
@@ -134,9 +179,18 @@ internal abstract class RepositoryBase<TEntity, TId> : IRepository<TEntity, TId>
 
         this.MarkModified(entity);
 
-        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+        long start = Stopwatch.GetTimestamp();
 
-        return await this.ExecuteUpdateAsync(connection, entity, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+            return await this.ExecuteUpdateAsync(connection, entity, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            RecordOperation(OperationUpdate, start);
+        }
     }
 
     /// <inheritdoc />
@@ -146,15 +200,44 @@ internal abstract class RepositoryBase<TEntity, TId> : IRepository<TEntity, TId>
     /// </remarks>
     public virtual async Task<bool> RemoveByIdAsync(TId id, CancellationToken cancellationToken = default)
     {
-        var entity = await this.QueryByIdAsync(id, cancellationToken).ConfigureAwait(false);
-        if (entity is null)
+        long start = Stopwatch.GetTimestamp();
+
+        try
         {
-            return false;
+            var entity = await this.QueryByIdAsync(id, cancellationToken).ConfigureAwait(false);
+            if (entity is null)
+            {
+                return false;
+            }
+
+            this.MarkDeleted(entity);
+
+            return await this.UpdateAsync(entity, cancellationToken).ConfigureAwait(false);
         }
+        finally
+        {
+            RecordOperation(OperationRemove, start);
+        }
+    }
 
-        this.MarkDeleted(entity);
-
-        return await this.UpdateAsync(entity, cancellationToken).ConfigureAwait(false);
+    /// <summary>
+    /// 记录一次仓储操作的耗时。
+    /// </summary>
+    /// <param name="operation">操作名（<c>operation</c> 标签的取值）。</param>
+    /// <param name="startTimestamp">起始时间戳（<see cref="Stopwatch.GetTimestamp"/>）。</param>
+    /// <remarks>
+    /// <para><b>标签只有 operation 一个</b>：实体类型、SQL 文本、主键值都是高基数的，
+    /// 进标签会把采集端撑爆。</para>
+    /// <para><b>软删除会同时留下三条记录</b>：<c>remove</c>（整个删除流程）、
+    /// 以及它内部的 <c>query_by_id</c> 与 <c>update</c>（这两条查询确实发生了）。
+    /// 因此各 operation 的计数相加 = 真实执行的 SQL 条数，而不会被重复放大。</para>
+    /// </remarks>
+    protected static void RecordOperation(string operation, long startTimestamp)
+    {
+        MetricsSink.RecordHistogram(
+            MetricNames.DbQueryDurationSeconds,
+            MetricLabels.Create((MetricNames.LabelOperation, operation)),
+            Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds);
     }
 
     /// <summary>

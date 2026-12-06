@@ -106,6 +106,9 @@ public sealed class DockerClientPool : IDockerClientPool, IDockerClientPoolMaint
     }
 
     /// <inheritdoc />
+    public int Count => _clients.Count;
+
+    /// <inheritdoc />
     public void Invalidate(DockerHostConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
