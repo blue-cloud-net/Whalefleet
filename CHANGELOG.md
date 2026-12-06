@@ -27,6 +27,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 0.19.0 — Performance monitoring (internal draft)
+
+#### Added
+
+- A Prometheus `/metrics` endpoint exposing the platform's own runtime metrics: HTTP request counts and
+  latency distribution, Docker call counts / failures / duration, database query duration, and the
+  Docker client pool size. The endpoint is **disabled by default** (`Metrics:Enabled=false` → not
+  registered → 404); when enabled it authenticates with its **own bearer token** rather than a user
+  JWT, and it is excluded from the SPA fallback.
+- Host-level metrics for managed hosts — CPU, memory, and load averages — collected by the Agent and
+  reported back to the platform. Edge agents push them, direct agents are polled by the platform; the
+  `Heartbeat` contract is unchanged and **existing agents need no upgrade** (a host without a
+  reporting agent produces no values instead of a misleading `0`).
+- Container metrics in cAdvisor-compatible form: CPU time, memory usage / working set / limit, network
+  bytes, and start time — labelled with the container **name** and image, never the container ID.
+- `POST /api/v1/hosts/{hostId}/metrics`, returning the current host metrics, a short ring buffer of
+  recent samples, and whether the host is able to report metrics at all.
+- External consumption artifacts under `examples/metrics/`: a Prometheus scrape configuration, a
+  Prometheus + Grafana Compose setup, a provisioned data source, and a 12-panel Grafana dashboard.
+
+#### Notes
+
+- Metrics are **not persisted**: only the latest sample and a 60-point ring buffer are kept in memory,
+  so a platform restart starts with empty metrics and host samples have to accumulate again.
+- Metric names and label names are registered one by one, and an unregistered label name raises
+  immediately — an accidental high-cardinality label (a container ID, a raw URL path) fails loudly
+  instead of quietly overloading the collector.
+- The `route` label carries the **route template**, never the raw request path.
+- **Zero third-party dependencies**: the metric registry and the Prometheus text renderer are
+  implemented in-house; neither `prometheus-net` nor `System.Diagnostics.Metrics` is used.
+
 ### 0.17.0 — Agent host management (internal draft)
 
 #### Added

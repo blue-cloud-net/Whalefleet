@@ -516,6 +516,8 @@ flowchart LR
 | 变量与密钥 | `POST /api/v1/admin/variables/*` + `POST /api/v1/hosts/{hostId}/composes/variables/*` | 0.15.0 |
 | **容器重建 Webhook** | `POST /api/v1/webhooks/containers/{token}` | 0.15.0 |
 | 镜像自动更新 | `POST /api/v1/hosts/{hostId}/images/auto-update/{get,update,remove,check,check-all}` | 0.15.0 |
+| **平台指标端点** | `GET /metrics`（基础设施端点，独立 Bearer Token，不套 `ApiResult` 信封） | 0.19.0 |
+| **单主机指标查询** | `POST /api/v1/hosts/{hostId}/metrics` | 0.19.0 |
 
 ### 文件传输（0.14.0）
 
@@ -1001,7 +1003,7 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 > **容器指标的数据源是 `0.5.0` 的 `ContainerStatsHub`**，本档只负责**消费侧**
 > （列表指标列、健康检测、订阅调度）。因此本节**不新增 Hub**。
 >
-> **宿主机级实时指标在 `0.6.0` 明确不做**（见本节末尾），所以本节不新增 `HostStatsHub`；经 Agent 采集的宿主机级实时指标排在 `0.19.0`（见本节末尾「规划中」）。
+> **宿主机级实时指标在 `0.6.0` 明确不做**（见本节末尾），所以本节不新增 `HostStatsHub`；经 Agent 采集的宿主机级实时指标在 `0.19.0` 交付（见本节末尾「指标与可观测性」）。
 
 #### 主机标签（Tag）
 
@@ -1147,16 +1149,17 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 - **宿主机级实时指标不靠 Docker API 采集**：Docker Engine API **没有**宿主机级指标端点——
   `/info` 只给 `NCPU` / `MemTotal` 这样的静态上限，`docker stats` 只针对容器。
   用容器聚合值冒充宿主机指标，会让同一个页面出现两套口径，比不给更糟。
-  经 Agent 采集的 **CPU / 内存 / 负载**三项排在 `0.19.0`（见下节「规划中」）；
+  经 Agent 采集的 **CPU / 内存 / 负载**三项在 `0.19.0` 交付（见下节「指标与可观测性」）；
   **网络与磁盘吞吐仍不做**——容器口径与宿主对不上。
 - **一次性 stats API**：`POST /api/v1/hosts/{hostId}/containers/stats`（单次 `docker stats --no-stream`）
   明确不做，实时值走 `0.5.0` 的 Hub。
 - **历史指标持久化**：进程内只留最近 60 点环形缓冲供 sparkline，**不落库**。
 
-#### 规划中（0.19.0，尚未实现）
+#### 指标与可观测性（0.19.0，**已实现**）
 
-> 以下端点**尚未实现**，此处先固定契约口径，实现时按此写。
-> 交付内容与验收标准见 [roadmap.md#0190---性能监控](./roadmap.md#0190---性能监控)。
+> 交付内容与验收标准见 [roadmap.md#0190---性能监控](./roadmap.md#0190---性能监控)；
+> 外部采集工件（Prometheus 抓取配置、Grafana 编排与仪表盘）见
+> [examples/metrics/](../examples/metrics/README.md)。
 
 | 操作 | 路径 | 角色 | 说明 |
 |------|------|------|------|
@@ -1165,9 +1168,20 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 
 > **一个 GET、一个 POST**：前者是 Prometheus 采集器的约定，后者是本项目「读操作也走 POST」的 RPC 风格。
 >
-> **指标标签**：`method` / `route`（**路由模板**，不是原始路径）/ `status` / `host`（主机名）。
+> **指标标签**：全站只允许 9 个标签名——`method` / `route`（**路由模板**，不是原始路径）/
+> `status` / `host`（主机名）/ `operation`（数据库操作）/ `cpu` / `mode`（CPU 模式）/
+> `name`（容器名）/ `image`（镜像名）；**每个指标允许哪几个是逐条声明的**，未登记的标签名直接抛异常。
 > **禁止**把 `containerId` 或原始 URL 路径作为标签——那是高基数，会把采集端撑爆。
 > 404 的 `route` 标签恒为固定值 `unmatched`。
+>
+> **指标分三族**：`node_*` = 被管主机（node_exporter 原名）、`container_*` = 容器（cAdvisor 原名）、
+> `whalefleet_node_*` = 平台自身；族外的名字一律拒绝登记。
+>
+> **哪些序列什么时候存在**：
+> - **宿主机指标（`node_*`）只有 Agent 主机才有**——Socket / TCP 主机**不产生**这些序列，
+>   而不是产出一条值为 0 的序列（不拿 0 冒充「采集不到」）；
+> - **容器指标（`container_*`）按订阅生成**——复用既有 `ContainerStatsHub` 的订阅式采样，
+>   **有订阅才有序列**，停订后序列被删除（Prometheus 侧收到 stale）。
 >
 > **`/metrics` 请求本身不计入 HTTP 指标**——否则采集器每抓一次就多一条自指样本。
 >
