@@ -261,6 +261,13 @@ const hasFilter = computed(() => props.search !== undefined || !!props.filterCho
       />
     </div>
 
+    <!--
+      标题**正下方**的附加内容（如「动态」区的三个子页标签）。
+      ⚠️ 单独开插槽而不是塞进默认插槽：默认插槽在工具条**下面**，
+      标签会被「筛选 / 命中数」那一条隔开，看着就不像页头的一部分。
+    -->
+    <slot name="below-heading" />
+
     <!-- 选择模式：已选条数 + 退出。 -->
     <div v-if="selecting" class="mobile-resource-toolbar">
       <span>{{ t('common.selected', { count: selectedCount ?? 0 }) }}</span>

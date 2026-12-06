@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { useHostStore } from '@/stores/host'
 import { useHostMetricsStatus } from '@/composables/useHostMetricsStatus'
-import type { HostOverview } from '@/types/api'
+import { listContainers } from '@/api/container'
+import type { ContainerSummary, HostOverview } from '@/types/api'
 import { formatBytes, type ByteUnits } from '@/utils/container-status'
 import { formatDateTime } from '@/utils/datetime'
 import { useMobileLayout } from '@/composables/useMobileLayout'
@@ -18,6 +19,7 @@ import MobileHostOfflineNotice from '@/components/business/MobileHostOfflineNoti
 import { clockOf, resolveObservedAt } from '@/components/business/mobile-host-facts'
 import { hostTone, HOST_TONE_CHIP, HOST_TONE_LABEL_KEY } from '@/utils/host-status'
 import ResourceTile from '@/components/business/ResourceTile.vue'
+import ContainerStatusBadge from '@/components/business/ContainerStatusBadge.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 
 /**
@@ -170,6 +172,9 @@ async function onRefresh(): Promise<void> {
   if (host.loading) return
 
   await host.loadHosts()
+
+  // 手机端的下半部分是容器列表：刷新必须连它一起重拉，否则数字与列表会不同步
+  if (isMobile.value) await loadContainers()
 
   if (host.error !== null) {
     ElMessage({ type: 'error', message: t('state.loadFailed'), showClose: true })
@@ -534,88 +539,82 @@ const mobileObservedClock = computed(() => {
 })
 
 /**
- * 手机端的信息分组。
+ * 手机端「Docker 情况」卡里的分组行。
  *
- * 与桌面的 `infoSections` 的差别：**三张卡恒在**（哪怕没有内容）。
- * 桌面上没有内容的卡直接不渲染，是因为桌面一屏放得下；
- * 手机上是**筛选器**，选中的那一组没内容时用户要看到「无匹配」而不是空白，
- * 所以没内容的组也必须能被选中。
+ * 引擎信息（版本 / 存储与驱动 / 运行时与组件 / 插件）与「仓库与安全」合并成一张卡：
+ * 它们回答的是同一个问题——**这台机器上的 Docker 是什么状况**。
+ * 拆成两张卡只会让人以为「仓库与安全」是另一件事。
  */
-interface MobileSection {
-  key: string
-  title: string
-  description: string
-  groups: InfoGroup[]
-}
+const dockerGroups = computed<InfoGroup[]>(() => {
+  const groups: InfoGroup[] = [...engineGroups.value]
 
-const mobileSections = computed<MobileSection[]>(() => [
-  {
-    key: 'host',
-    title: t('host.info.title'),
-    description: t('host.info.hint'),
-    groups: [{ rows: hostRows.value }]
-  },
-  {
-    key: 'engine',
-    title: t('host.engine.title'),
-    description: t('host.engine.hint'),
-    groups: engineGroups.value
-  },
-  {
-    key: 'security',
-    title: t('host.security.title'),
-    description: t('host.security.hint'),
-    groups: [{ rows: securityRows.value }]
+  if (securityRows.value.length > 0) {
+    groups.push({ title: t('host.security.title'), rows: securityRows.value })
   }
-])
 
-/** 选中的分组；`null` = 全部都看。 */
-const mobileSectionKey = ref<string | null>(null)
+  return groups
+})
 
-/** 分组筛选 chips：标题来自三张卡自己的标题，不另造一套文案。 */
-const mobileSectionChips = computed(() =>
-  mobileSections.value.map((section) => ({ key: section.key, label: section.title }))
-)
-
-/** 当前选中的分组（`null` = 全部）。 */
-const mobileSelectedSection = computed(
-  () => mobileSections.value.find((section) => section.key === mobileSectionKey.value) ?? null
-)
-
-/** 手机端要渲染的分组：选了哪组就只渲染那组，否则三组都渲染。 */
-const mobileVisibleSections = computed(() =>
-  mobileSectionKey.value
-    ? mobileSelectedSection.value
-      ? [mobileSelectedSection.value]
-      : []
-    : mobileSections.value
-)
+/* ==================================================================
+ * 容器列表（详情页下半部分）
+ * ================================================================== */
 
 /**
- * 一行算不算「有数据」。
+ * 详情页只预览前 N 个容器。
  *
- * ⚠️ 占位符「—」表示的是「守护进程没给这一项」（**未同步**），
- * 不是「这台机器没有这项」。两者混算的话每组恒有几行，
- * 「无匹配」这一态就永远出不来。
+ * 这一页回答的是「这台机器上跑着什么」，不是「全部容器」——
+ * 翻页、筛选、批量操作属于容器列表页（卡片右上角「查看全部容器」）。
  */
-function isFilledRow(row: InfoRow): boolean {
-  return row.value !== MISSING && row.value.trim() !== ''
+const CONTAINER_PREVIEW_SIZE = 20
+
+const containerRows = ref<ContainerSummary[]>([])
+const containerTotal = ref(0)
+const containersLoading = ref(false)
+const containersError = ref<string | null>(null)
+
+/**
+ * 拉取该主机的容器清单。
+ *
+ * ⚠️ 离线主机上这次请求必然失败——而失败**不整页替换**：
+ * 上半部分的性能与 Docker 情况仍然要看（那是上次同步时的样子），
+ * 容器列表只在自己的卡里显示错误原因。
+ */
+async function loadContainers(): Promise<void> {
+  if (!hostId.value) return
+
+  containersLoading.value = true
+  containersError.value = null
+
+  try {
+    const result = await listContainers(hostId.value, {
+      all: true,
+      pageIndex: 0,
+      pageSize: CONTAINER_PREVIEW_SIZE
+    })
+
+    containerRows.value = result.items
+    containerTotal.value = result.total
+  } catch (err) {
+    containersError.value = err instanceof Error ? err.message : String(err)
+    containerRows.value = []
+    containerTotal.value = 0
+  } finally {
+    containersLoading.value = false
+  }
 }
 
-/** 当前可见的**有效行数**：选了分组就只看那一组，否则三组都算。 */
-const mobileVisibleRows = computed(() => {
-  const sections = mobileSectionKey.value ? [mobileSelectedSection.value] : mobileSections.value
+/** 进容器详情（手机端的容器详情是独立路由页，自带页头）。 */
+function openContainer(row: ContainerSummary): void {
+  void router.push({ name: 'host-container-inspect', params: { hostId: hostId.value, id: row.id } })
+}
 
-  return sections.reduce(
-    (total, section) => {
-      if (!section) return total
-      return (
-        total +
-        section.groups.reduce((sum, group) => sum + group.rows.filter(isFilledRow).length, 0)
-      )
-    },
-    0
-  )
+onMounted(() => {
+  void loadContainers()
+})
+
+// 切换主机时重拉：否则会把上一台机器的容器留在页面上
+watch(hostId, () => {
+  void loadContainers()
 })
 
 /** 这台主机一个状态字段都没同步下来（离线且没有概览数据）。 */
@@ -627,24 +626,25 @@ const hasAnyHostData = computed(() => {
 })
 
 /**
- * 手机端的反馈态（六态）。
+ * 手机端的反馈态（五态）。
  *
  * - `loading`：主机列表还在加载；
  * - `error`：主机列表加载失败；
  * - `forbidden`：这台主机不在当前账号可见的主机列表里；
  * - `offline`：主机离线 —— **横幅形态**，页面内容照常展示（快照还要看）；
- * - `empty`：主机可见，但一条状态数据都没同步下来；
- * - `no-match`：选中的信息分组在这台主机上没有数据。
+ * - `empty`：主机可见，但一条状态数据都没同步下来。
+ *
+ * ⚠️ 容器列表的失败**不算**页面级反馈态：上半部分的性能与 Docker 情况
+ * 仍然有值，整页替换会把要看的东西藏起来。
  */
 const mobileState = computed<
-  'loading' | 'error' | 'forbidden' | 'offline' | 'empty' | 'no-match' | undefined
+  'loading' | 'error' | 'forbidden' | 'offline' | 'empty' | undefined
 >(() => {
   if (host.loading && !currentHost.value) return 'loading'
   if (host.error) return 'error'
   if (!currentHost.value) return 'forbidden'
   if (currentHost.value.status === 'offline') return 'offline'
-  if (mobileSectionKey.value && mobileVisibleRows.value === 0) return 'no-match'
-  if (!hasAnyHostData.value && mobileVisibleRows.value === 0) return 'empty'
+  if (!hasAnyHostData.value) return 'empty'
 
   return undefined
 })
@@ -674,16 +674,6 @@ const stateAction = computed(() => {
     }
   }
 
-  if (blockingState.value === 'no-match') {
-    return {
-      label: t('mobile.common.clearFilters'),
-      icon: 'i-carbon-filter-remove',
-      run: () => {
-        mobileSectionKey.value = null
-      }
-    }
-  }
-
   if (blockingState.value === 'forbidden') {
     return {
       label: t('mobile.common.backToOverview'),
@@ -697,28 +687,27 @@ const stateAction = computed(() => {
   return undefined
 })
 
-/**
- * 切换主机时清掉分组筛选。
- *
- * 否则会拿着上一台主机的筛选去看下一台——选中的分组在新主机上多半没内容，
- * 用户看到的是一片空白，还以为这台主机什么都不知道。
- */
-watch(hostId, () => {
-  mobileSectionKey.value = null
-})
 
 </script>
 
 <template>
 
   <template v-if="isMobile">
+    <!--
+      页头：**主机名**当标题（这就是「这台机器」），副标题给状态与连接方式。
+      ⚠️ 标题字号与其它手机页一致（`text-xl`）——先前这里用的是 `text-lg`，
+      于是主机页比容器页 / 资源页矮一号，看着像另一个层级。
+    -->
     <header class="mb-3 flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <h1 class="text-lg font-semibold text-content-strong app-truncate">
-          {{ t('nav.hostDashboard') }}
-        </h1>
-        <p class="mt-0.5 text-xs text-content-muted app-truncate">
+        <h1 class="text-xl font-semibold text-content-strong break-all">
           {{ currentHost?.name ?? hostId }}
+        </h1>
+        <p class="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-content-muted">
+          <span class="app-chip shrink-0" :class="HOST_TONE_CHIP[mobileTone]">
+            {{ mobileStatusLabel }}
+          </span>
+          <span class="min-w-0 truncate">{{ mobileTypeLabel }}</span>
         </p>
       </div>
       <MobileResourceMenu
@@ -748,26 +737,12 @@ watch(hostId, () => {
 
     <template v-else>
       <!--
-        主机身份：名称 + 状态药丸 + 连接方式 + 端点。
-        窄屏上一行放不下「名称 + 药丸 + 类型 + 端点」，所以端点单独一行并折行。
+        身份：**端点与观测时刻**。
+        主机名与连接状态在页头，这里只留页头放不下的两行——
+        端点可能很长（TCP + TLS），必须折行而不是截断。
       -->
       <section class="app-card px-4 py-3.5">
-        <div class="flex items-start justify-between gap-2">
-          <h2 class="min-w-0 flex-1 break-all text-base font-semibold text-content-strong">
-            {{ currentHost?.name ?? hostId }}
-          </h2>
-          <span class="app-chip shrink-0" :class="HOST_TONE_CHIP[mobileTone]">
-            {{ mobileStatusLabel }}
-          </span>
-        </div>
-
-        <dl class="mt-2.5 grid gap-1.5">
-          <div class="flex items-baseline gap-3">
-            <dt class="w-20 shrink-0 text-xs text-content-muted">{{ t('host.form.type') }}</dt>
-            <dd class="min-w-0 flex-1 text-[13px] text-content-body break-all">
-              {{ mobileTypeLabel }}
-            </dd>
-          </div>
+        <dl class="grid gap-2">
           <div v-if="currentHost?.endpoint" class="flex items-baseline gap-3">
             <dt class="w-20 shrink-0 text-xs text-content-muted">{{ t('host.col.endpoint') }}</dt>
             <dd class="min-w-0 flex-1 text-[13px] font-mono text-content-muted break-all">
@@ -784,12 +759,40 @@ watch(hostId, () => {
       </section>
 
       <!--
-        资源概览：四个计数磁贴，**双列**。
-        触控目标 ≥ 44px（`min-h-11`），点击直达对应资源页；
-        计数缺失时显示「—」而不是 0（0 会被读成「真的没有」）。
+        **机器性能**（上半）：这台机器的静态规格。
+        ⚠️ CPU 核数与内存总量是**上限**而不是当前占用——Docker Engine API
+        没有宿主机级实时指标端点，写成「当前 CPU 8%」就是编数据。
       -->
       <section class="app-card mt-3 px-4 py-3.5">
-        <h2 class="text-sm font-semibold text-content-strong">{{ t('mobile.resources') }}</h2>
+        <h2 class="text-sm font-semibold text-content-strong">{{ t('mobile.hosts.performance') }}</h2>
+        <p class="mt-0.5 text-xs text-content-muted">{{ t('mobile.hosts.performanceHint') }}</p>
+
+        <dl class="mt-3 grid gap-2">
+          <div
+            v-for="row in hostRows"
+            :key="row.label"
+            class="flex items-baseline gap-3"
+          >
+            <dt class="w-20 shrink-0 text-xs text-content-muted">{{ row.label }}</dt>
+            <dd
+              class="min-w-0 flex-1 text-[13px] break-all"
+              :class="row.value === MISSING ? 'text-content-faint' : 'text-content-body'"
+            >
+              {{ row.value }}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <!--
+        **Docker 情况**（上半）：引擎版本、存储驱动、运行时与四类资源占用。
+        四个计数磁贴点击直达对应资源页；计数缺失时显示「—」而不是 0
+        （0 会被读成「真的没有」）。
+      -->
+      <section class="app-card mt-3 px-4 py-3.5">
+        <h2 class="text-sm font-semibold text-content-strong">{{ t('mobile.hosts.docker') }}</h2>
+        <p class="mt-0.5 text-xs text-content-muted">{{ t('mobile.hosts.dockerHint') }}</p>
+
         <div class="mt-2.5 grid grid-cols-2 gap-2">
           <button
             v-for="r in resources"
@@ -834,42 +837,12 @@ watch(hostId, () => {
           <span class="i-carbon-data-base shrink-0 text-sm text-content-faint" aria-hidden="true" />
           <span class="app-tabular">{{ imagesDiskUsage }}</span>
         </p>
-      </section>
 
-      <!--
-        分组筛选：主机信息 / 引擎信息 / 仓库与安全。
-        手机上三张卡纵向堆起来很长，所以给一组可横滑的 chips 切换看哪一张；
-        选中的那组没内容时显示「无匹配」，而不是一片空白。
-      -->
-      <div class="app-card mt-3 px-1 py-1">
-        <div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-          <button
-            v-for="chip in mobileSectionChips"
-            :key="chip.key"
-            type="button"
-            class="min-h-11 shrink-0 rounded-md border px-3 text-xs transition-colors"
-            :class="
-              mobileSectionKey === chip.key
-                ? 'border-transparent bg-brand-500/10 text-brand-600 dark:text-brand-400'
-                : 'border-line-subtle text-content-muted'
-            "
-            @click="mobileSectionKey = mobileSectionKey === chip.key ? null : chip.key"
-          >
-            {{ chip.label }}
-          </button>
-        </div>
-      </div>
-
-      <!--
-        信息卡：每组一张，标题用**该组自己的** i18n key
-        （主机信息 / 引擎信息 / 仓库与安全），不另造一个统称。
-        值允许折行而不是截断：存储驱动、插件列表这些值本来就长。
-      -->
-      <section v-for="section in mobileVisibleSections" :key="section.key" class="app-card mt-3 px-4 py-3.5">
-        <h2 class="text-sm font-semibold text-content-strong">{{ section.title }}</h2>
-        <p class="mt-0.5 text-xs text-content-muted">{{ section.description }}</p>
-
-        <div v-for="group in section.groups" :key="group.title ?? '_'" class="mt-3 first:mt-0">
+        <!--
+          引擎与安全：分组行。
+          值允许折行而不是截断——存储驱动、插件列表这些值本来就长。
+        -->
+        <div v-for="group in dockerGroups" :key="group.title ?? '_'" class="mt-3 first:mt-0">
           <h3 v-if="group.title" class="mb-1 text-xs font-medium text-content-muted">
             {{ group.title }}
           </h3>
@@ -889,6 +862,57 @@ watch(hostId, () => {
             </div>
           </dl>
         </div>
+
+        <!-- 全部资源入口：镜像 / 卷 / 网络 / 编排的完整清单在资源页 -->
+        <RouterLink
+          :to="{ name: 'host-resources', params: { hostId } }"
+          class="mt-3 inline-flex min-h-11 items-center gap-1 text-xs text-brand-600 dark:text-brand-400"
+        >
+          {{ t('mobile.resources') }}
+          <span class="i-carbon-chevron-right" aria-hidden="true" />
+        </RouterLink>
+      </section>
+
+      <!--
+        **容器列表**（下半）：这台主机上跑着什么。
+        只预览前 N 个——这一页回答的是「这台机器上有什么」，
+        翻页 / 筛选 / 批量操作属于容器列表页（右上角「查看全部容器」）。
+      -->
+      <section class="app-card mt-3 px-4 py-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-content-strong">{{ t('nav.containers') }}</h2>
+          <RouterLink
+            :to="{ name: 'host-containers', params: { hostId } }"
+            class="inline-flex min-h-11 shrink-0 items-center text-xs text-brand-600 dark:text-brand-400"
+          >
+            {{ t('mobile.hosts.allContainers') }} ›
+          </RouterLink>
+        </div>
+        <p class="mt-0.5 text-xs text-content-muted">
+          {{ t('mobile.containers.results', { count: containerTotal }) }}
+        </p>
+
+        <p v-if="containersLoading" class="mt-3 text-xs text-content-faint">{{ t('common.loading') }}</p>
+        <p v-else-if="containersError" class="mt-3 text-xs text-status-down">{{ containersError }}</p>
+        <p v-else-if="containerRows.length === 0" class="mt-3 text-xs text-content-muted">
+          {{ t('mobile.hosts.noContainers') }}
+        </p>
+
+        <ul v-else class="mt-2 grid gap-1">
+          <li v-for="row in containerRows" :key="row.id">
+            <button
+              type="button"
+              class="flex min-h-11 w-full flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left hover:bg-surface-card-hover"
+              @click="openContainer(row)"
+            >
+              <span class="flex min-w-0 items-center gap-2">
+                <span class="min-w-0 flex-1 truncate text-sm text-content-strong">{{ row.name }}</span>
+                <ContainerStatusBadge :status="row.state" :dot="false" />
+              </span>
+              <span class="min-w-0 truncate text-xs text-content-muted">{{ row.image }}</span>
+            </button>
+          </li>
+        </ul>
       </section>
 
       <!-- 引擎自报的告警：单独成块，样式上区别于普通信息卡 -->

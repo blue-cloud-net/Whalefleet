@@ -1221,7 +1221,15 @@
         "agent": "Agent 接入"
       },
       "manage": "主机管理",
-      "summary": "{total} 台主机 · {offline} 台离线"
+      "summary": "{total} 台主机 · {offline} 台离线",
+      "performance": "机器性能",
+      "performanceHint": "CPU 核数与内存总量是静态规格；Docker API 不提供宿主机级实时占用。",
+      "docker": "Docker 情况",
+      "dockerHint": "引擎版本、存储驱动与四类资源占用。",
+      "cpuCores": "{count} 核",
+      "containersRunning": "容器 {running}/{total}",
+      "allContainers": "查看全部容器",
+      "noContainers": "这台主机上还没有容器"
     },
     "common": {
       "filter": "筛选",

@@ -8,6 +8,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import IconActionButton from '@/components/common/IconActionButton.vue'
 import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
 import MobileResourceList from '@/components/common/MobileResourceList.vue'
+import MobileActivityTabs from '@/components/common/MobileActivityTabs.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
 import type { MobileStateAction, MobileStateKind } from '@/components/common/MobileStateBlock.vue'
@@ -442,6 +443,11 @@ onMounted(() => {
       @change-page="onPageChange"
       @retry="load"
     >
+      <!-- 「动态」区的三个子页标签：标题正下方，与其它手机页同一种顶部语言。 -->
+      <template #below-heading>
+        <MobileActivityTabs />
+      </template>
+
       <!--
         筛选入口：放在列表壳**内部**、卡片之前。
         ⚠️ 列表壳自带的那个下拉框只容得下一个维度，而通知有四个

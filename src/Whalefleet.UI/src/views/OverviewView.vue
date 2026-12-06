@@ -99,7 +99,9 @@ onMounted(async () => {
   }
 })
 
-/** 顶部统计磁贴：总量 / 在线 / 离线；未加载出主机时整体隐藏（否则会闪烁出「0」） */
+/**
+ * 顶部统计磁贴：总量 / 在线 / 离线；未加载出主机时整体隐藏（否则会闪烁出「0」）
+ */
 const stats = computed(() => [
   {
     key: 'total',
@@ -125,6 +127,19 @@ const stats = computed(() => [
     tone: offlineCount.value > 0 ? ('danger' as const) : ('neutral' as const)
   }
 ])
+
+/**
+ * 磁贴图标的色调：与桌面 `StatCard` 同一套语义色。
+ *
+ * ⚠️ 暗色变体由令牌自身翻转（`--status-ok` 暗色下是更亮的绿），
+ * 因此这里不再写 `dark:` 变体——两处各写一套色值必然漂移。
+ */
+const statIconTone: Record<string, string> = {
+  brand: 'text-brand-500 bg-brand-500/10',
+  success: 'text-status-ok bg-status-ok-soft/60',
+  danger: 'text-status-down bg-status-down-soft/60',
+  neutral: 'text-content-muted bg-surface-sunken'
+}
 
 /**
  * 期望的离线快照结构（**后端尚未交付**，见本次交付报告的「跨代理请求」）。
@@ -216,6 +231,36 @@ const mobileGroups = computed(() =>
   -->
   <section v-if="mobile" class="grid gap-3">
     <h1 class="text-xl font-semibold">{{ t('mobile.overview') }}</h1>
+
+    <!--
+      总览磁贴：**与桌面端同源**（`overview.stat.*` 三个词条）。
+      手机上用三列紧凑磁贴而不是一列三行——概览页的第一判断是
+      「有没有主机掉线」，三个数并排才看得出「离线」那个不是零。
+      词条是「主机总数 / 在线 / 离线」，因此比 PC 端更短，窄屏放得下。
+    -->
+    <div v-if="hosts.length > 0" class="grid grid-cols-3 gap-2">
+      <div
+        v-for="s in stats"
+        :key="s.key"
+        class="app-card px-3 py-2.5"
+      >
+        <!--
+          图标块：必须给一个**有尺寸的块**（`grid place-items-center`），
+          图标类本身只是背景图——直接放在行内元素里宽高都是 0，图标不会画出来。
+        -->
+        <span
+          class="grid h-6 w-6 place-items-center rounded-md text-base"
+          :class="statIconTone[s.tone] ?? 'text-content-muted bg-surface-sunken'"
+          aria-hidden="true"
+        >
+          <span :class="s.icon" />
+        </span>
+        <div class="mt-1.5 text-xl font-semibold leading-none app-tabular text-content-strong">
+          {{ s.value }}
+        </div>
+        <div class="mt-1 text-xs leading-none text-content-muted">{{ s.label }}</div>
+      </div>
+    </div>
 
     <!--
       管理员入口放在**页面内容**里而不是页头：一级入口页的页头只有标题。

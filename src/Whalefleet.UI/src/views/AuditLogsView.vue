@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
 import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
 import MobileResourceList from '@/components/common/MobileResourceList.vue'
+import MobileActivityTabs from '@/components/common/MobileActivityTabs.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
 import type { MobileStateAction, MobileStateKind } from '@/components/common/MobileStateBlock.vue'
@@ -412,6 +413,11 @@ onMounted(() => {
       @change-page="onPageChange"
       @retry="load"
     >
+      <!-- 「动态」区的三个子页标签：标题正下方，与其它手机页同一种顶部语言。 -->
+      <template #below-heading>
+        <MobileActivityTabs />
+      </template>
+
       <!--
         页签（认证日志 / 活动日志）在手机上是一排**文字分段按钮**，
         不是 `el-tabs`：EP 的标签页在窄屏里会横向滚动，且可点区域只有文字那一小条。

@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
 import MobileResourceList from '@/components/common/MobileResourceList.vue'
+import MobileActivityTabs from '@/components/common/MobileActivityTabs.vue'
 import type { MobileStateKind } from '@/components/common/MobileStateBlock.vue'
 import { readRecentContainerLogs } from '@/utils/mobile-navigation'
 
@@ -74,6 +75,11 @@ function open(entry: RecentEntry): void {
     :state="state"
     :state-action="stateAction"
   >
+    <!-- 「动态」区的三个子页标签：标题正下方，与其它手机页同一种顶部语言。 -->
+    <template #below-heading>
+      <MobileActivityTabs />
+    </template>
+
     <MobileResourceCard
       v-for="entry in entries"
       :key="`${entry.hostId}/${entry.id}`"

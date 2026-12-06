@@ -1221,7 +1221,15 @@
         "agent": "Agent"
       },
       "manage": "Host management",
-      "summary": "{total} hosts · {offline} offline"
+      "summary": "{total} hosts · {offline} offline",
+      "performance": "Machine",
+      "performanceHint": "CPU cores and total memory are static specs; the Docker API exposes no host-level live usage.",
+      "docker": "Docker",
+      "dockerHint": "Engine version, storage driver and usage of the four resource kinds.",
+      "cpuCores": "{count} cores",
+      "containersRunning": "Containers {running}/{total}",
+      "allContainers": "All containers",
+      "noContainers": "No containers on this host yet"
     },
     "common": {
       "filter": "Filter",

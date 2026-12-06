@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useHostStore } from '@/stores/host'
 import { groupLabel } from '@/utils/group-display'
 import { hostTone, HOST_TONE_CHIP, HOST_TONE_LABEL_KEY, HOST_TONE_RAIL } from '@/utils/host-status'
+import { formatBytes, type ByteUnits } from '@/utils/container-status'
 import type { AdminHostSummary, HostOverview, HostCounts } from '@/types/api'
 import StatusDot from '@/components/common/StatusDot.vue'
 import IconActionButton from '@/components/common/IconActionButton.vue'
@@ -170,6 +171,60 @@ const groupName = computed(() => {
   return group ? groupLabel(group, t) : t('host.group.ungrouped')
 })
 
+/** 字节单位走 i18n：与镜像 / 卷体积的展示口径一致。 */
+const byteUnits = computed<ByteUnits>(() => ({
+  b: t('unit.byte'),
+  kib: t('unit.kib'),
+  mib: t('unit.mib'),
+  gib: t('unit.gib')
+}))
+
+/**
+ * 「机器性能」摘要：CPU 核数 · 内存总量。
+ *
+ * ⚠️ **两者都是静态规格，不是当前占用**：Docker Engine API 没有宿主机级实时指标端点
+ * （`/info` 只给 `NCPU` / `MemTotal` 这样的上限）。写成「当前 CPU 8%」就是编数据。
+ *
+ * 拿不到时（离线主机 / 详情还没回来）给占位符「—」，**不写 0**——
+ * 0 会被读成「这台机器没有内存」。
+ */
+const performanceLabel = computed(() => {
+  const daemon = props.host.daemon
+  const parts: string[] = []
+
+  if (daemon && daemon.cpuCount > 0) {
+    parts.push(t('mobile.hosts.cpuCores', { count: daemon.cpuCount }))
+  }
+  if (daemon && daemon.memoryBytes > 0) {
+    parts.push(formatBytes(daemon.memoryBytes, byteUnits.value))
+  }
+
+  return parts.length > 0 ? parts.join(' · ') : '—'
+})
+
+/**
+ * 「Docker 情况」摘要：引擎版本 · 容器运行/总数。
+ *
+ * 容器数用「运行 / 总数」而不是单一个数：只看总数看不出这台机器是不是已经挂了一半容器。
+ */
+const dockerLabel = computed(() => {
+  const parts: string[] = []
+  const version = props.host.version?.version
+  const counts = props.host.counts
+
+  if (version) parts.push(version)
+  if (counts) {
+    parts.push(
+      t('mobile.hosts.containersRunning', {
+        running: counts.containersRunning,
+        total: counts.containers
+      })
+    )
+  }
+
+  return parts.length > 0 ? parts.join(' · ') : '—'
+})
+
 /**
  * 观测时刻（移动端摘要的「观测」行）。
  *
@@ -231,9 +286,16 @@ function clockOf(iso: string): string {
   return `${hours}:${minutes}`
 }
 
-/** 进入该主机的概览页，切换为主机作用域（整行点击时触发） */
+/**
+ * 进入该主机的概览页，切换为主机作用域（整行点击时触发）。
+ *
+ * ⚠️ 手机端进的是**主机详情页**（`host-dashboard`）：它的上半是机器性能与
+ * Docker 情况、下半是这台主机的容器列表——「这台机器怎么样」和
+ * 「它上面跑着什么」在一屏里答完。
+ * 资源入口页（`host-resources`）仍在详情页与底栏「资源」里可达。
+ */
 function enter() {
-  router.push({ name: isMobile.value ? 'host-resources' : 'host-dashboard', params: { hostId: props.host.id } })
+  router.push({ name: 'host-dashboard', params: { hostId: props.host.id } })
 }
 
 /** 跳转状态图页；总览卡片的「详情 / 状态图」按钮与该页面复用同一组件 */
@@ -359,16 +421,28 @@ function onKeydown(e: KeyboardEvent) {
 
         <span class="mt-2 grid gap-1 text-xs">
           <span class="flex gap-2">
-            <span class="w-16 shrink-0 text-content-faint">{{ t('mobile.hosts.connection') }}</span>
+            <span class="w-20 shrink-0 text-content-faint">{{ t('mobile.hosts.connection') }}</span>
             <span class="min-w-0 flex-1 break-all text-content-muted">{{ connectionLabel }}</span>
           </span>
           <span class="flex gap-2">
-            <span class="w-16 shrink-0 text-content-faint">{{ t('mobile.hosts.group') }}</span>
+            <span class="w-20 shrink-0 text-content-faint">{{ t('mobile.hosts.group') }}</span>
             <span class="min-w-0 flex-1 break-all text-content-muted">{{ groupName }}</span>
           </span>
           <span class="flex gap-2">
-            <span class="w-16 shrink-0 text-content-faint">{{ t('mobile.hosts.observed') }}</span>
+            <span class="w-20 shrink-0 text-content-faint">{{ t('mobile.hosts.observed') }}</span>
             <span class="min-w-0 flex-1 break-words text-content-muted">{{ observedLabel }}</span>
+          </span>
+          <!--
+            机器性能与 Docker 情况：概览页的第一判断是「这台机器还行不行」，
+            光有名字与连接状态答不上来。标签列宽 `w-20` 是为了放得下「机器性能」四字。
+          -->
+          <span class="flex gap-2">
+            <span class="w-20 shrink-0 text-content-faint">{{ t('mobile.hosts.performance') }}</span>
+            <span class="min-w-0 flex-1 break-words text-content-muted">{{ performanceLabel }}</span>
+          </span>
+          <span class="flex gap-2">
+            <span class="w-20 shrink-0 text-content-faint">{{ t('mobile.hosts.docker') }}</span>
+            <span class="min-w-0 flex-1 break-words text-content-muted">{{ dockerLabel }}</span>
           </span>
         </span>
       </span>
