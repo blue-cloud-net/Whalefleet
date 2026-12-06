@@ -1163,7 +1163,7 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 
 | 操作 | 路径 | 角色 | 说明 |
 |------|------|------|------|
-| **指标端点** | `GET /metrics` | 基础设施端点（独立 Bearer Token） | Prometheus 文本格式（`text/plain; version=0.0.4`），**不套 `ApiResult` 信封**（与 `GET /healthz` 同类例外）。**不挂 `/api` 前缀**，且必须排除在 SPA 回退之外。**默认不注册**（`Metrics:Enabled=false` → 404）；开启后校验 `Authorization: Bearer <Metrics:Token>`，**不复用用户 JWT**，令牌错误返回 401 |
+| **指标端点** | `GET /metrics` | 基础设施端点（独立 Bearer Token） | Prometheus 文本格式（`text/plain; version=0.0.4`），**不套 `ApiResult` 信封**（与 `GET /healthz` 同类例外）。**不挂 `/api` 前缀**，且必须排除在 SPA 回退之外。**默认不注册**（`Metrics:Enabled=false` → 404）；开启后校验 `Authorization: Bearer <Metrics:Token>`，**不复用用户 JWT**，令牌错误返回 401。**开启而不配置令牌 ⇒ 启动即失败**（不是静默放行，也不是永远 401） |
 | **单主机指标** | `POST /api/v1/hosts/{hostId}/metrics` | 任意已登录（需该主机 `host.read`） | 无 Body。返回该主机的当前宿主机指标 + 短环形缓冲序列 + `available`（是否具备采集能力）+ `lastSeenAt`。**不可采集的主机返回 `available=false` 且不返回 0 值指标**——「不知道」不是「确实是 0」。未认证 → `1100`，无主机权限 → `1501`，主机不存在 → `1300` |
 
 > **一个 GET、一个 POST**：前者是 Prometheus 采集器的约定，后者是本项目「读操作也走 POST」的 RPC 风格。
@@ -1187,6 +1187,9 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 >
 > **不落库**：指标只在进程内保留最近一次采样与短环形缓冲；平台重启后指标归零、
 > 宿主机采样需重新累积。
+>
+> **开启而不配置令牌 ⇒ 启动即失败**：「永远 401」会让部署者对着采集端一条含糊的
+> 「抓取失败」排查很久，「放行匿名」等于默认泄露主机名与路由拓扑——两者都比启动期报错更糟。
 
 ---
 

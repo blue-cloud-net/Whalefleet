@@ -55,6 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   immediately — an accidental high-cardinality label (a container ID, a raw URL path) fails loudly
   instead of quietly overloading the collector.
 - The `route` label carries the **route template**, never the raw request path.
+- Enabling the endpoint **without configuring a token fails the startup**: an endpoint that always
+  answers 401 sends the operator hunting for a vague "scrape failed" error, and an anonymous endpoint
+  leaks host names and route topology by default.
 - **Zero third-party dependencies**: the metric registry and the Prometheus text renderer are
   implemented in-house; neither `prometheus-net` nor `System.Diagnostics.Metrics` is used.
 
