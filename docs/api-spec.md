@@ -1001,7 +1001,7 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 > **容器指标的数据源是 `0.5.0` 的 `ContainerStatsHub`**，本档只负责**消费侧**
 > （列表指标列、健康检测、订阅调度）。因此本节**不新增 Hub**。
 >
-> **宿主机级实时指标明确不做**（见本节末尾），所以也不存在 `HostStatsHub`。
+> **宿主机级实时指标在 `0.6.0` 明确不做**（见本节末尾），所以本节不新增 `HostStatsHub`；经 Agent 采集的宿主机级实时指标排在 `0.19.0`（见本节末尾「规划中」）。
 
 #### 主机标签（Tag）
 
@@ -1144,13 +1144,35 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 
 #### 明确不做
 
-- **宿主机级实时 CPU / 内存 / 网络 / 负载**：Docker Engine API **没有**宿主机级指标端点——
+- **宿主机级实时指标不靠 Docker API 采集**：Docker Engine API **没有**宿主机级指标端点——
   `/info` 只给 `NCPU` / `MemTotal` 这样的静态上限，`docker stats` 只针对容器。
   用容器聚合值冒充宿主机指标，会让同一个页面出现两套口径，比不给更糟。
-  通过 Agent 采集宿主机级实时指标排在 `1.0.0` 之后。
+  经 Agent 采集的 **CPU / 内存 / 负载**三项排在 `0.19.0`（见下节「规划中」）；
+  **网络与磁盘吞吐仍不做**——容器口径与宿主对不上。
 - **一次性 stats API**：`POST /api/v1/hosts/{hostId}/containers/stats`（单次 `docker stats --no-stream`）
   明确不做，实时值走 `0.5.0` 的 Hub。
 - **历史指标持久化**：进程内只留最近 60 点环形缓冲供 sparkline，**不落库**。
+
+#### 规划中（0.19.0，尚未实现）
+
+> 以下端点**尚未实现**，此处先固定契约口径，实现时按此写。
+> 交付内容与验收标准见 [roadmap.md#0190---性能监控](./roadmap.md#0190---性能监控)。
+
+| 操作 | 路径 | 角色 | 说明 |
+|------|------|------|------|
+| **指标端点** | `GET /metrics` | 基础设施端点（独立 Bearer Token） | Prometheus 文本格式（`text/plain; version=0.0.4`），**不套 `ApiResult` 信封**（与 `GET /healthz` 同类例外）。**不挂 `/api` 前缀**，且必须排除在 SPA 回退之外。**默认不注册**（`Metrics:Enabled=false` → 404）；开启后校验 `Authorization: Bearer <Metrics:Token>`，**不复用用户 JWT**，令牌错误返回 401 |
+| **单主机指标** | `POST /api/v1/hosts/{hostId}/metrics` | 任意已登录（需该主机 `host.read`） | 无 Body。返回该主机的当前宿主机指标 + 短环形缓冲序列 + `available`（是否具备采集能力）+ `lastSeenAt`。**不可采集的主机返回 `available=false` 且不返回 0 值指标**——「不知道」不是「确实是 0」。未认证 → `1100`，无主机权限 → `1501`，主机不存在 → `1300` |
+
+> **一个 GET、一个 POST**：前者是 Prometheus 采集器的约定，后者是本项目「读操作也走 POST」的 RPC 风格。
+>
+> **指标标签**：`method` / `route`（**路由模板**，不是原始路径）/ `status` / `host`（主机名）。
+> **禁止**把 `containerId` 或原始 URL 路径作为标签——那是高基数，会把采集端撑爆。
+> 404 的 `route` 标签恒为固定值 `unmatched`。
+>
+> **`/metrics` 请求本身不计入 HTTP 指标**——否则采集器每抓一次就多一条自指样本。
+>
+> **不落库**：指标只在进程内保留最近一次采样与短环形缓冲；平台重启后指标归零、
+> 宿主机采样需重新累积。
 
 ---
 
@@ -2903,7 +2925,7 @@ sequenceDiagram
 - ❌ `POST /api/v1/hosts/{hostId}/containers/exec`（一次性 exec）
 - ❌ `POST /api/v1/hosts/{hostId}/containers/stats`（一次性 stats）
 - ❌ `POST /api/v1/system/prune`（一次清四类）——**资源级 prune 已在 0.7.0 交付**，不做的是「一键全清」
-- ❌ **宿主机级实时指标**（CPU / 内存 / 网络 / 负载）——Docker Engine API 无此端点，通过 Agent 采集此类指标排在 `1.0.0` 之后
+- ❌ **宿主机级网络吞吐与磁盘用量指标**——容器内 `/proc/net/dev` 与 `df` 报的是容器口径，与宿主无稳定对应关系（**CPU / 内存 / 负载**三项已排在 `0.19.0`，见「监控与可观测性（0.6.0）」节）
 - ❌ OAuth / OIDC 登录相关 API
 - ❌ 应用模板相关 API、GitOps 从 Git 同步 Compose 项目的 API
 - ❌ 计划任务 / cron 相关 API
