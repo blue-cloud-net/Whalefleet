@@ -609,12 +609,19 @@ function openContainer(row: ContainerSummary): void {
 }
 
 onMounted(() => {
-  void loadContainers()
+  // ⚠️ **只在手机端拉**：桌面分支不显示容器列表，
+  // 多发一次 `containers/list` 就是白花一次 RTT（而且它不便宜）。
+  if (isMobile.value) void loadContainers()
 })
 
 // 切换主机时重拉：否则会把上一台机器的容器留在页面上
 watch(hostId, () => {
-  void loadContainers()
+  if (isMobile.value) void loadContainers()
+})
+
+// 从桌面切到手机时补拉一次：容器列表只存在于手机分支
+watch(isMobile, (mobile) => {
+  if (mobile && containerRows.value.length === 0) void loadContainers()
 })
 
 /** 这台主机一个状态字段都没同步下来（离线且没有概览数据）。 */
@@ -888,7 +895,15 @@ const stateAction = computed(() => {
             {{ t('mobile.hosts.allContainers') }} ›
           </RouterLink>
         </div>
-        <p class="mt-0.5 text-xs text-content-muted">
+        <!--
+          命中数：**只在拿到结果时显示**。
+          ⚠️ 加载中与失败时都显示「命中 0 项」会被读成「这台机器没有容器」——
+          而真相是「还没查到 / 查不到」；容器一张都没有时下面另有空态说明。
+        -->
+        <p
+          v-if="!containersLoading && !containersError && containerTotal > 0"
+          class="mt-0.5 text-xs text-content-muted"
+        >
           {{ t('mobile.containers.results', { count: containerTotal }) }}
         </p>
 
