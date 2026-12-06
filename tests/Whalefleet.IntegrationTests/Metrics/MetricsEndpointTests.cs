@@ -34,6 +34,27 @@ public sealed class MetricsEndpointTests
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    /// <summary>
+    /// 开启采集端点却没配令牌时必须<b>启动即失败</b>。
+    /// </summary>
+    /// <remarks>
+    /// <para>「永远 401」与「放行匿名」都不行：前者会让部署者以为端点已生效而其实一直抓不到数据
+    /// （症状是采集端一条含糊的「抓取失败」），后者等于默认泄露主机名与路由拓扑。
+    /// 启动即失败是唯一能让人立刻发现的口径。</para>
+    /// <para>这条对应 roadmap 0.19.0 验收第 1 条的后半句。</para>
+    /// </remarks>
+    [Fact]
+    public void EnabledWithoutToken_ShouldFailToStart()
+    {
+        using var factory = new ApiFactory()
+            .WithSetting("Metrics:Enabled", "true");
+
+        // CreateClient() 会同步构建宿主，因此启动期的异常在这里直接抛出。
+        var act = () => factory.CreateClient();
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*Metrics:Token*");
+    }
+
     [Fact]
     public async Task Metrics_WhenTokenMissing_ShouldReturn401()
     {
