@@ -1243,7 +1243,8 @@
         "unknown": "Status unknown"
       },
       "clearFilters": "Clear filters",
-      "backToOverview": "Back to overview"
+      "backToOverview": "Back to overview",
+      "entries": "{count} entries"
     },
     "volumes": {
       "hits": "Hit {count}",

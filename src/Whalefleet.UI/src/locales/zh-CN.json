@@ -1243,7 +1243,8 @@
         "unknown": "状态未知"
       },
       "clearFilters": "清除筛选",
-      "backToOverview": "返回概览"
+      "backToOverview": "返回概览",
+      "entries": "共 {count} 个入口"
     },
     "volumes": {
       "hits": "命中 {count} 项",

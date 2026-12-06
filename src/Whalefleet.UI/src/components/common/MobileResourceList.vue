@@ -246,6 +246,14 @@ const hasFilter = computed(() => props.search !== undefined || !!props.filterCho
       >
         {{ title }}
       </component>
+      <!--
+        页头右侧的**附加内容**（管理页的主题切换 / 账户菜单）。
+
+        ⚠️ 单独开插槽，而不是让调用方把它们塞进 `actions`：
+        `actions` 是**进 `⋯` 菜单**的动作，图标按钮塞进去会变成菜单项——
+        而这两个按钮是「点一下就执行」，不该再多点一次。
+      -->
+      <slot name="header-extra" />
       <MobileResourceMenu
         v-if="pageActions.length"
         :label="t('common.actions')"

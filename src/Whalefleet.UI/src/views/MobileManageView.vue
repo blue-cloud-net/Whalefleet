@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useMobileLayout } from '@/composables/useMobileLayout'
-import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
 import MobileResourceList from '@/components/common/MobileResourceList.vue'
 import type { MobileStateKind } from '@/components/common/MobileStateBlock.vue'
 import UserMenu from '@/layouts/UserMenu.vue'
@@ -101,41 +100,55 @@ function open(name: string): void {
 <template>
   <MobileResourceList
     :title="t('mobile.manage')"
-    :total-label="t('mobile.containers.results', { count: links.length })"
+    :total-label="t('mobile.common.entries', { count: links.length })"
     :actions="[]"
     :state="state"
     :state-action="stateAction"
   >
     <!--
-      顶栏在手机上不存在，主题切换与账户菜单因此落在这里。
-      放在卡片行的右侧，与桌面顶栏的位置感一致。
-    -->
-    <div
-      class="app-card flex items-center justify-end gap-1 p-2"
-      :class="{ 'is-mobile': isMobile }"
-    >
-      <ThemeSwitcher />
-      <UserMenu />
-    </div>
+      主题切换与账户菜单：手机上没有桌面顶栏，它们落在**页头右侧**，
+      位置感与桌面顶栏一致。
 
-    <MobileResourceCard
-      v-for="link in links"
-      :key="link.name"
-      :title="t(link.titleKey)"
-      :actions="[]"
-      @activate="open(link.name)"
-    >
-      <template #badge>
-        <span v-if="link.icon" :class="link.icon" class="text-brand-500 text-xl leading-none" aria-hidden="true" />
-      </template>
-    </MobileResourceCard>
+      ⚠️ 原来把它们放在正文第一行的一张卡里，结果是「右边两个孤零零的图标
+      配一大片空白」——像一张没画完的卡。页头右侧才是它们该在的位置。
+    -->
+    <template #header-extra>
+      <div class="manage-tools" :class="{ 'is-mobile': isMobile }">
+        <ThemeSwitcher />
+        <UserMenu />
+      </div>
+    </template>
+
+    <!--
+      入口列表：**一张卡 + 发丝线分隔的行**（设计稿 `entrylist` / `entry-row`）。
+
+      ⚠️ 为什么不再复用通用资源卡：那张卡的徽标位在**标题行右侧**
+      （`margin-inline-start: auto`），把图标放进去就变成
+      「标题在最左、图标在最右、中间空一大片」——图标被顶到卡片对角，
+      和标题不像一组东西。这里要的是**入口行**：图标在左、名称、右侧 caret。
+    -->
+    <div class="app-card manage-entrylist">
+      <button
+        v-for="link in links"
+        :key="link.name"
+        type="button"
+        class="manage-entry-row"
+        @click="open(link.name)"
+      >
+        <span v-if="link.icon" :class="link.icon" class="manage-entry-icon" aria-hidden="true" />
+        <span class="manage-entry-name">{{ t(link.titleKey) }}</span>
+        <span class="i-carbon-chevron-right manage-entry-caret" aria-hidden="true" />
+      </button>
+    </div>
   </MobileResourceList>
 </template>
 
 <style scoped>
 /*
-  手机端顶栏的两个按钮（主题切换 / 账户菜单）命中区只有 32px 高，
-  手指点不准 —— 设计稿要求「常用触控目标至少 44 × 44 CSS px」。
+  页头右侧的工具（主题切换 / 账户菜单）。
+
+  ⚠️ 触控目标只有 32px 高，手指点不准 —— 设计稿要求「常用触控目标
+  至少 44 × 44 CSS px」。
 
   ⚠️ 为什么限定在 `.is-mobile`：
   这两个按钮来自共用组件（`ThemeSwitcher` / `layouts/UserMenu`），
@@ -149,8 +162,66 @@ function open(name: string): void {
   ⚠️ 主题按钮带 `!w-8 !h-8`（important），但 min-* 与 width/height
   是两套属性：最终使用值取 min 与 width 的较大者 ⇒ 仍然是 44px。
 */
-.is-mobile :deep(.el-button) {
+.manage-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .25rem;
+}
+.manage-tools.is-mobile :deep(.el-button) {
   min-width: 44px;
   min-height: 44px;
+}
+
+/*
+  入口列表：一张卡 + 发丝线分隔的行（设计稿 `entrylist` / `entry-row`）。
+  行高 52px、图标在左、名称、右侧 caret —— 每一行自成一组，
+  不再出现「图标飘到卡片对角、和标题分家」的情况。
+*/
+.manage-entrylist {
+  overflow: hidden;
+}
+.manage-entry-row {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 .75rem;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  color: rgb(var(--text-body));
+  font: inherit;
+  font-size: .9375rem;
+  text-align: start;
+}
+.manage-entry-row:last-child {
+  border-bottom: 0;
+}
+.manage-entry-row:focus-visible {
+  outline: 2px solid rgb(var(--brand-500));
+  outline-offset: -2px;
+}
+/* 图标在**左**：它是入口的识别位，不是状态徽标 */
+.manage-entry-icon {
+  flex: none;
+  font-size: 1.1875rem;
+  color: rgb(var(--text-muted));
+}
+.manage-entry-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: rgb(var(--text-strong));
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 右侧 caret：说明这一行会「进去」 */
+.manage-entry-caret {
+  flex: none;
+  font-size: 1rem;
+  color: rgb(var(--text-faint));
 }
 </style>
