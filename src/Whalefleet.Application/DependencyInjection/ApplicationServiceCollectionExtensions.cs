@@ -18,6 +18,7 @@ using Whalefleet.Application.HostGroups;
 using Whalefleet.Application.Hosts;
 using Whalefleet.Application.HostTags;
 using Whalefleet.Application.Images;
+using Whalefleet.Application.Metrics;
 using Whalefleet.Application.Networks;
 using Whalefleet.Application.Operations;
 using Whalefleet.Application.Webhooks;
@@ -76,6 +77,7 @@ public static class ApplicationServiceCollectionExtensions
         // 主机查询用例（可见主机列表 + 单台概览）。Scoped：依赖 Scoped 的仓储、
         // 权限服务与当前用户上下文。
         services.AddScoped<HostQueryService>();
+    services.AddScoped<HostMetricsService>();
 
         // 主机磁盘用量（0.6.0）。Scoped：只依赖 Scoped 的主机访问器。
         services.AddScoped<HostDiskUsageService>();
@@ -209,6 +211,9 @@ public static class ApplicationServiceCollectionExtensions
         // 容器日志流与资源采样流（0.5.0）。Scoped：依赖 Scoped 的主机访问器。
         // 流的生命周期由订阅者的连接决定，与 HTTP 请求无关。
         services.AddScoped<ContainerStreamService>();
+
+    // 容器指标写入器（0.19.0）：无状态，Singleton。
+    services.AddSingleton<ContainerMetricsWriter>();
         services.AddScoped<IContainerLogProvider>(static provider =>
             provider.GetRequiredService<ContainerStreamService>());
         services.AddScoped<IContainerStatsProvider>(static provider =>
