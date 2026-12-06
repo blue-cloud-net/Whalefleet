@@ -1,0 +1,61 @@
+# ============================================================================
+# Whalefleet —— Prometheus + Grafana 一键起（示例）
+# ============================================================================
+#
+#   docker compose -f examples/metrics/docker-compose.yml up -d
+#
+# 打开 http://localhost:3000 （Grafana，默认 admin / admin，登录后请改密码）
+# 导入 grafana-dashboard.json 即可看到面板。
+#
+# ⚠️ 这是一套**示例**编排，面向验证链路：
+#    * Prometheus 与 Grafana 都没有持久化卷的加固；
+#    * Grafana 默认口令是 admin/admin；
+#    * Prometheus 抓的目标写在 prometheus.yml 里（默认是占位地址），
+#      生产环境请改成真实地址并配好 TLS 与令牌。
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    environment:
+      # 同上：抓取目标若走代理，代理不一定认识你的部署地址。
+      NO_PROXY: "${NO_PROXY:-localhost,127.0.0.1},host.docker.internal"
+      no_proxy: "${NO_PROXY:-localhost,127.0.0.1},host.docker.internal"
+    # Linux 上把 host.docker.internal 指到宿主网关，
+    # Prometheus 才能抓到「跑在宿主机上的 Whalefleet」。
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      # 允许匿名导入仪表盘（仅示例环境）
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      # ⚠️ **容器名必须绕过代理**。
+      #    若宿主机（或 docker client 的 proxies 配置）注入了 HTTP_PROXY，
+      #    Grafana 访问 "http://prometheus:9090" 会被代理接手——代理解析不了
+      #    compose 网络里的容器名，于是返回 502，**面板全部显示 No data**。
+      #    症状在 Grafana 日志里：logger=tsdb.prometheus level=error status=502。
+      NO_PROXY: "${NO_PROXY:-localhost,127.0.0.1},prometheus,host.docker.internal"
+      no_proxy: "${NO_PROXY:-localhost,127.0.0.1},prometheus,host.docker.internal"
+    volumes:
+      # 仪表盘 JSON 就放在 grafana/provisioning/dashboards/ 里 ⇒ Grafana 启动时自动装载，
+      # 不用手动 Import。
+      # ⚠️ **不要**改成把 JSON 单独挂到 /etc/grafana/provisioning/dashboards/ 下面：
+      #    那个目录来自一个**只读**挂载，OCI 运行时无法在只读文件系统里创建挂载点，
+      #    容器会以 "create mountpoint ... read-only file system" 直接起不来。
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus

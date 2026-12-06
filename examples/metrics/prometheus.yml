@@ -1,0 +1,85 @@
+# ============================================================================
+# Whalefleet —— Prometheus 采集配置示例
+# ============================================================================
+#
+# 复制到你的 Prometheus 配置目录（默认 /etc/prometheus/prometheus.yml），
+# 或用同目录的 docker-compose.yml 直接起一套。
+#
+# ## 采集端点默认是关闭的
+#
+# Whalefleet 的 /metrics 端点**默认不注册**（访问得到 404）。
+# 必须显式开启并配置一个独立令牌：
+#
+#   Metrics__Enabled=true
+#   Metrics__Token=<一串足够长的随机字符>
+#
+# 令牌**独立于用户 JWT**：采集器不是用户，不该持有账号权限面。
+# 开启却没配令牌 ⇒ 启动直接失败（不会「默默返回一个永远 401 的端点」）。
+#
+# ## 令牌怎么写进这份配置
+#
+#   authorization:
+#     type: Bearer
+#     credentials: <与 Metrics__Token 完全一致的值>
+#
+# ⚠️ 这份文件会被 Prometheus 明文读取。生产环境请用
+#    `prometheus.yml` 的 `credentials_file` 或在部署时用环境变量注入，
+#    不要把真实令牌提交进版本库。
+#
+# ## 为什么这里写的是明文 HTTP
+#
+# 镜像内**只监听明文 HTTP**（:8080），TLS 由前置反代终止（见 examples/reverse-proxy/）。
+# 本示例默认抓的是「跑在宿主机上的 Whalefleet 明文端口」，因此 scheme 是 http。
+#
+# ⚠️ **令牌是明文 Bearer**：走明文时，令牌等同于「谁能连到这个端口，
+# 谁就能读到全部主机名与容器名」。生产环境请把 Prometheus 的抓取地址指向
+# 反代的 HTTPS 入口，并启用下面的 tls_config 片段。
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    monitor: whalefleet
+
+scrape_configs:
+  # --------------------------------------------------------------------------
+  # Whalefleet 平台自身 + 被管主机 + 容器
+  # --------------------------------------------------------------------------
+  - job_name: whalefleet
+    metrics_path: /metrics
+    scheme: http
+    # 生产环境（抓 HTTPS 反代入口）时启用下面这段，并把 ca_file 挂进容器：
+    #
+    # tls_config:
+    #   insecure_skip_verify: false
+    #   ca_file: /etc/prometheus/whalefleet-ca.pem
+    #
+    # 静态令牌：够用且直观。规模上来后可换成 oauth2 / kubernetes_sd。
+    authorization:
+      type: Bearer
+      credentials: REPLACE_WITH_YOUR_METRICS_TOKEN
+    static_configs:
+      # 宿主机上的 Whalefleet（compose 里用 extra_hosts 把 host.docker.internal
+      # 指到宿主网关）。若 Whalefleet 与 Prometheus 在同一个 compose 网络里，
+      # 这里改成服务名 + 端口即可。
+      - targets:
+          - host.docker.internal:8080
+        labels:
+          host_role: platform
+
+  # --------------------------------------------------------------------------
+  # 被管主机（可选：仅当主机上装了 node_exporter）
+  # --------------------------------------------------------------------------
+  # 本平台自己也会采集宿主机指标并以 node_* 暴露（host 标签区分主机），
+  # 因此装 node_exporter **不是必需的**。
+  #
+  # ⚠️ 这段默认注释掉：目标地址是占位示例，不改的话 Prometheus 会一直显示
+  #    两个「抓不到」的目标，看起来像是本平台坏了。
+  #
+  # - job_name: node
+  #   static_configs:
+  #     - targets:
+  #         - 192.168.1.11:9100
+  #         - 192.168.1.12:9100
+  #       labels:
+  #         host_role: managed
