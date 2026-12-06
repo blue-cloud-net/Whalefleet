@@ -1,5 +1,6 @@
 
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Whalefleet.Agent;
 using Whalefleet.Agent.Transport;
@@ -37,6 +38,8 @@ if (!String.Equals(mode, "direct", StringComparison.Ordinal))
 
 builder.Services.AddSignalR();
 builder.Services.AddSingleton(new DirectSession(socketPath));
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<HostMetricsCollector>();
 var app = builder.Build();
 
 app.Use(async (context, next) =>
@@ -79,6 +82,8 @@ static IHost CreateEdgeHost(
     var builder = Host.CreateApplicationBuilder(args);
     builder.Services.AddSingleton(installation);
     builder.Services.AddSingleton(new EdgeSettings(uri, pairingCode, socketPath));
+    builder.Services.TryAddSingleton(TimeProvider.System);
+    builder.Services.AddSingleton<HostMetricsCollector>();
     builder.Services.AddHostedService<EdgeAgent>();
     return builder.Build();
 }
