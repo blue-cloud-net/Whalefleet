@@ -59,6 +59,12 @@ public sealed class HostMetricsStore(IMetricsRegistry registry, TimeProvider tim
             ? []
             : this._entries.TryGetValue(hostName, out Entry? entry) ? entry.History() : [];
 
+    /// <inheritdoc />
+    public DateTimeOffset? LastSeen(string hostName) =>
+        string.IsNullOrWhiteSpace(hostName)
+            ? null
+            : this._entries.TryGetValue(hostName, out Entry? entry) ? entry.LastSeen : null;
+
     /// <summary>
     /// 清理长时间没有上报的主机，并从指标仓储里移除它们的序列。
     /// </summary>

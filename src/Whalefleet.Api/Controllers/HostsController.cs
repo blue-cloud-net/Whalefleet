@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
-using Whalefleet.Application.Abstractions.Metrics;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.Hosts;
 
@@ -130,10 +129,10 @@ public sealed class HostsController : ControllerBase
     }
 
     /// <summary>
-    /// 查询某主机的最近一次宿主机指标采样（0.19.0）。
+    /// 查询某主机的宿主机指标（当前采样 + 短环形缓冲 + 可用性与最近接收时刻）（0.19.0）。
     /// </summary>
     /// <param name="hostId">主机标识（主机名）。</param>
-    /// <returns>统一响应，<c>data</c> 为采样；该主机从未上报过时 <c>data</c> 为 <see langword="null"/>。</returns>
+    /// <returns>统一响应，<c>data</c> 为指标视图；该主机从未上报过时 <c>data.available</c> 为假且不带任何指标值。</returns>
     /// <response code="200">查询成功。</response>
     /// <response code="401">未认证（<c>1100</c> / <c>1101</c>）。</response>
     /// <response code="403">无权访问该主机（<c>1501</c>）。</response>
@@ -144,14 +143,14 @@ public sealed class HostsController : ControllerBase
     /// 「主机存在吗」「这个人有权用它吗」两件事。
     /// </remarks>
     [HttpPost("{hostId}/metrics")]
-    [ProducesResponseType(typeof(ApiResult<HostMetricsSnapshot>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResult<HostMetricsView>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResult), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResult), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiResult), StatusCodes.Status404NotFound)]
     public IActionResult MetricsAsync(string hostId)
     {
-        HostMetricsSnapshot? snapshot = _metrics.GetLatest(hostId);
+        HostMetricsView view = _metrics.GetView(hostId);
 
-        return this.Ok(ApiResults.Ok(snapshot));
+        return this.Ok(ApiResults.Ok(view));
     }
 }

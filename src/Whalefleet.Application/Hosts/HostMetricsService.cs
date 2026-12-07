@@ -15,28 +15,25 @@ public sealed class HostMetricsService(IHostMetricsStore store)
     private readonly IHostMetricsStore _store = store ?? throw new ArgumentNullException(nameof(store));
 
     /// <summary>
-    /// 取某主机的最近一次宿主机指标采样。
+    /// 取某主机的宿主机指标视图。
     /// </summary>
     /// <param name="hostId">主机标识（主机名）。</param>
-    /// <returns>最近一次采样；该主机从未上报过返回 <see langword="null"/>。</returns>
+    /// <returns>指标视图；该主机从未上报过时，视图里没有任何指标值。</returns>
     /// <exception cref="ArgumentException"><paramref name="hostId"/> 为空。</exception>
-    public HostMetricsSnapshot? GetLatest(string hostId)
+    /// <remarks>
+    /// <b>可用性按「有没有数据」判定</b>：平台判不出「这台主机是否具备采集能力」——
+    /// <c>host_agents</c> 表不记录 Agent 版本，平台也不知道某台 Agent 有没有实现采集方法
+    /// （直连拉取时旧 Agent 的调用失败会被静默吞掉）。因此
+    /// <c>available</c> 只回答一个可验证的问题：<b>现在有没有可用的宿主机指标</b>。
+    /// </remarks>
+    public HostMetricsView GetView(string hostId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostId);
 
-        return this._store.Latest(hostId);
-    }
+        HostMetricsSnapshot? current = this._store.Latest(hostId);
+        DateTimeOffset? lastSeen = this._store.LastSeen(hostId);
+        IReadOnlyList<HostMetricsSnapshot> history = this._store.History(hostId);
 
-    /// <summary>
-    /// 取某主机最近的宿主机指标采样历史。
-    /// </summary>
-    /// <param name="hostId">主机标识（主机名）。</param>
-    /// <returns>历史采样（由旧到新）；从未上报过返回空数组。</returns>
-    /// <exception cref="ArgumentException"><paramref name="hostId"/> 为空。</exception>
-    public HostMetricsSnapshot[] GetHistory(string hostId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(hostId);
-
-        return this._store.History(hostId);
+        return new HostMetricsView(current is not null, lastSeen, current, history);
     }
 }

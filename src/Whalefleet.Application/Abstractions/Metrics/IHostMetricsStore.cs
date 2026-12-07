@@ -26,4 +26,15 @@ public interface IHostMetricsStore
     /// <param name="hostName">主机名。</param>
     /// <returns>历史采样；从未上报过返回空数组。</returns>
     HostMetricsSnapshot[] History(string hostName);
+
+    /// <summary>
+    /// 取某主机最近一次采样的<b>接收时刻</b>。
+    /// </summary>
+    /// <param name="hostName">主机名。</param>
+    /// <returns>接收时刻；从未上报过返回 <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <b>接收时刻不是采样时刻</b>：Agent 采到的 <c>TimeSeconds</c> 是它自己机器上的时钟，
+    /// 两台机器的时钟可能对不上。用平台自己收到数据的时间，「数据有多旧」才有统一口径。
+    /// </remarks>
+    DateTimeOffset? LastSeen(string hostName);
 }
