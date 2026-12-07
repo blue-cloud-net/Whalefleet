@@ -37,8 +37,9 @@
   不产生任何值，而不是产出一条误导性的 `0`）。
 - cAdvisor 口径的容器指标：CPU 时间、内存用量 / 工作集 / 上限、网络字节与创建时刻——标签用容器
   **名**与镜像名，不用容器 ID。
-- `POST /api/v1/hosts/{hostId}/metrics`，返回该主机的当前指标、最近若干次采样的短环形缓冲，
-  以及该主机是否具备采集能力。
+- `POST /api/v1/hosts/{hostId}/metrics`，返回该主机的**宿主机指标视图**：当前采样、最近 60 次采样的
+  短环形缓冲、`available`（当前是否有可用指标）与 `lastSeenAt`（平台最近一次收到采样的时刻）。
+  采集不到指标的主机返回 `available=false`，且**不带任何 0 值指标**。
 - `examples/metrics/` 下的外部消费工件：Prometheus 抓取配置、Prometheus + Grafana 的 Compose 编排、
   已 provision 的数据源，以及 12 面板的 Grafana 仪表盘。
 

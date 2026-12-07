@@ -42,8 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reporting agent produces no values instead of a misleading `0`).
 - Container metrics in cAdvisor-compatible form: CPU time, memory usage / working set / limit, network
   bytes, and start time — labelled with the container **name** and image, never the container ID.
-- `POST /api/v1/hosts/{hostId}/metrics`, returning the current host metrics, a short ring buffer of
-  recent samples, and whether the host is able to report metrics at all.
+- `POST /api/v1/hosts/{hostId}/metrics`, returning a **host metrics view**: the current sample, a
+  60-point ring buffer of recent samples, `available` (whether there are usable metrics right now)
+  and `lastSeenAt` (when the platform last received a sample). A host that cannot report metrics
+  gets `available=false` with **no zero-valued metrics**.
 - External consumption artifacts under `examples/metrics/`: a Prometheus scrape configuration, a
   Prometheus + Grafana Compose setup, a provisioned data source, and a 12-panel Grafana dashboard.
 
