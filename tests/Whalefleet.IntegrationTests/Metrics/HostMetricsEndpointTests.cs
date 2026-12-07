@@ -221,6 +221,59 @@ public sealed class HostMetricsEndpointTests : IAsyncLifetime
         view.History[0].Load1.Should().Be(6, "最老保留的是第 6 次采样");
     }
 
+    [Fact]
+    public async Task 指标_主机静默被清理后变为不可用()
+    {
+        var store = _factory.Services.GetRequiredService<HostMetricsStore>();
+
+        store.Record(_localHost, CreateSample(0.5));
+
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+
+        using (var before = await client.PostAsync($"/api/v1/hosts/{_localHost}/metrics", content: null))
+        {
+            var view = await ReadDataAsync<MetricsViewPayload>(before);
+            view.Available.Should().BeTrue();
+        }
+
+        // 静默超过阈值的条目会被清掉（连同它的 Prometheus 序列）。
+        // 清理之后这台主机「没有指标」而不是「指标全是 0」。
+        store.Prune(TimeSpan.Zero);
+
+        using var after = await client.PostAsync($"/api/v1/hosts/{_localHost}/metrics", content: null);
+        var pruned = await ReadDataAsync<MetricsViewPayload>(after);
+
+        pruned.Available.Should().BeFalse();
+        pruned.Current.Should().BeNull();
+        pruned.History.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task 指标_历史序列的响应体有界()
+    {
+        var store = _factory.Services.GetRequiredService<HostMetricsStore>();
+
+        // 按真实规模造：16 核 × 2 个 mode + 30 个内存字段，一次采样约 62 个数字。
+        for (int i = 1; i <= 65; i++)
+        {
+            store.Record(_localHost, CreateLargeSample(i));
+        }
+
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+
+        using var response = await client.PostAsync($"/api/v1/hosts/{_localHost}/metrics", content: null);
+
+        string json = await response.Content.ReadAsStringAsync();
+
+        // 60 点历史 × 每次约 62 个数字，最坏也就百 KB 量级。
+        // 这个上限是为了兜住「哪天有人把 history 改成不截断」这种回归：
+        // 一次查询吐几十 MB，前端直接被拖垮。
+                // 实测值约 200 KB（60 点 × 62 个数字），上限给到两倍余量。
+        // 这条是为了兜住「哪天有人把 history 改成不截断」这种回归：
+        // 一次查询吐几十 MB，前端直接被拖垮。
+        json.Length.Should().BeLessThan(400_000, "指标视图的响应体必须有界");
+    }
+
     private static HostMetricsSample CreateSample(double load1) =>
         new(
             Cpu:
@@ -238,6 +291,35 @@ public sealed class HostMetricsEndpointTests : IAsyncLifetime
                 new MemorySample("MemTotal_bytes", 16_000_000_000),
                 new MemorySample("MemAvailable_bytes", 8_000_000_000),
             ]);
+
+    private static HostMetricsSample CreateLargeSample(int index)
+    {
+        var cpu = new List<CpuTimeSample>();
+
+        for (int core = 0; core < 16; core++)
+        {
+            cpu.Add(new CpuTimeSample(core.ToString(System.Globalization.CultureInfo.InvariantCulture), "user", index * 1.5));
+            cpu.Add(new CpuTimeSample(core.ToString(System.Globalization.CultureInfo.InvariantCulture), "idle", index * 900));
+        }
+
+        var memory = new List<MemorySample>();
+
+        for (int i = 0; i < 30; i++)
+        {
+            memory.Add(new MemorySample(
+                $"MemField{i}_bytes",
+                16_000_000_000d - (i * 100_000_000d)));
+        }
+
+        return new HostMetricsSample(
+            Cpu: cpu,
+            Load1: index,
+            Load5: index,
+            Load15: index,
+            BootTimeSeconds: 1_700_000_000,
+            TimeSeconds: 1_700_000_123.5,
+            Memory: memory);
+    }
 
     private async Task<HttpClient> CreateAuthenticatedClientAsync(string username)
     {
