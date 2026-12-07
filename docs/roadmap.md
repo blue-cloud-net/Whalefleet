@@ -1109,7 +1109,7 @@ Docker 重启策略。接管前管理请求被阻断，探针观察到 Docker �
 7. 主机指标：直连 Agent 上报后出现 `node_load1` / `node_load5` / `node_load15`、
    `node_boot_time_seconds` / `node_time_seconds` / `node_cpu_seconds_total` /
    `node_cpu_guest_seconds_total` / `node_memory_*`，标签 `host="<主机名>"`；
-   `POST /api/v1/hosts/{hostId}/metrics` 返回完整采样
+   `POST /api/v1/hosts/{hostId}/metrics` 返回指标视图（`available` + `lastSeenAt` + `current` + 60 点 `history`）
 8. 外部消费：`examples/metrics/` 的 Compose 起 Prometheus + Grafana，
    Prometheus target `whalefleet` 状态 `up`，Grafana 自动装载仪表盘
    （uid `whalefleet-overview`），12 个面板全部返回 200 并出数据

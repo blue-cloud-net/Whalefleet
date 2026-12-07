@@ -432,6 +432,7 @@ flowchart TD
 | `Application/Abstractions/Metrics/` | **抽象与登记处**：`IMetricsRegistry`、`MetricNames`（指标名与标签名的**唯一登记处**）、`MetricLabels`（有序标签集）、`MetricPoint`、`HostMetricsSnapshot` / `IHostMetricsStore` |
 | `Infrastructure/Metrics/` | **实现**：`MetricsRegistry`（进程内注册表，含进程级共享实例 `MetricsRegistry.Shared`）、`PrometheusTextFormatter`（自研文本渲染器） |
 | `Application/Metrics/` | `MetricsSink`（进程级静态出口）、`ContainerMetricsWriter`（容器指标写入） |
+| `Application/Hosts/` | `HostMetricsService`（单主机指标查询用例）与 `HostMetricsView`（视图：`available` / `lastSeenAt` / `current` / 60 点 `history`） |
 | `Api/Metrics/` | `MetricsOptions`（配置节 `Metrics`）、`MetricsEndpoints`（`GET /metrics`）、`MetricsRefreshWorker`（周期写池水位、清理过期主机采样） |
 | `Api/Middleware/` | `MetricsInstrumentationMiddleware`（HTTP 埋点） |
 
