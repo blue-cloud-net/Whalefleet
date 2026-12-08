@@ -22,6 +22,20 @@ namespace Whalefleet.Application.Abstractions.Metrics;
 /// <param name="Network">参与聚合的网卡累计收发字节；采集不到时为 <see langword="null"/>。</param>
 /// <param name="Items">逐项状态与原因码；旧采样没有这一项时为 <see langword="null"/>。</param>
 /// <param name="Source">采集来源（<c>platform-local</c> / <c>agent-direct</c> / <c>agent-edge</c>）。</param>
+/// <param name="NetworkRxBytesPerSecond">
+/// 参与聚合的网卡<b>累计接收速率</b>（字节/秒）；无法计算时为 <see langword="null"/>。
+/// </param>
+/// <param name="NetworkTxBytesPerSecond">
+/// 参与聚合的网卡<b>累计发送速率</b>（字节/秒）；无法计算时为 <see langword="null"/>。
+/// </param>
+/// <remarks>
+/// <para><b>为什么速率在平台侧算</b>：速率必须由<b>相邻两份同来源、同接口集合</b>的采样相减得到，
+/// 而「同来源、同接口集合」这个前提只有持有完整序列的平台知道。
+/// 平台在这里算 ⇒ 全站只有一处口径，前端只读不算。</para>
+/// <para><b>拒绝规则与 CPU 使用率逐条对齐</b>（重启 / 计数回退 / 无有效时间间隔），
+/// 外加「接口集合变化」一条；任一条命中就是 <see langword="null"/>——
+/// <b>不是 0</b>：「算不出来」与「确实没有流量」是两件事。</para>
+/// </remarks>
 public sealed record HostMetricsSnapshot(
     double Load1,
     double Load5,
@@ -33,7 +47,9 @@ public sealed record HostMetricsSnapshot(
     HostDiskSnapshot? Disk = null,
     IReadOnlyList<HostNetworkSnapshot>? Network = null,
     IReadOnlyList<HostMetricsItemStatus>? Items = null,
-    string? Source = null);
+    string? Source = null,
+    double? NetworkRxBytesPerSecond = null,
+    double? NetworkTxBytesPerSecond = null);
 
 /// <summary>
 /// 单个 CPU 核、某个 mode 的累计时间（秒）。

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 
 using Whalefleet.Agent.Transport;
+using Whalefleet.Application.Abstractions.Metrics;
 using Whalefleet.Infrastructure.Agents;
 
 namespace Whalefleet.Api.Agents;
@@ -113,7 +114,7 @@ internal sealed class EdgeAgentHub(
         if (this.Context.Items.TryGetValue(_hostKey, out var value) && value is Guid id
             && this.Context.Items.TryGetValue(_hostNameKey, out var name) && name is string hostName)
         {
-            metrics.Record(hostName, sample);
+            metrics.Record(hostName, sample, HostMetricSources.AgentEdge);
         }
     }
 

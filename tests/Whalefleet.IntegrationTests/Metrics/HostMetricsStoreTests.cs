@@ -43,7 +43,7 @@ public sealed class HostMetricsStoreTests
         var registry = new MetricsRegistry();
         var store = new HostMetricsStore(registry, TimeProvider.System);
 
-        store.Record("node-a", Sample());
+        store.Record("node-a", Sample(), HostMetricSources.AgentDirect);
 
         var sample = registry.Snapshot()
             .Single(s => s.Name == MetricNames.NodeCpuSecondsTotal && s.LabelValues.Contains("user"));
@@ -59,7 +59,7 @@ public sealed class HostMetricsStoreTests
         var registry = new MetricsRegistry();
         var store = new HostMetricsStore(registry, TimeProvider.System);
 
-        store.Record("node-a", Sample());
+        store.Record("node-a", Sample(), HostMetricSources.AgentDirect);
 
         registry.Snapshot().Should().Contain(s => s.Name == MetricNames.NodeCpuGuestSecondsTotal);
     }
@@ -70,7 +70,7 @@ public sealed class HostMetricsStoreTests
         var registry = new MetricsRegistry();
         var store = new HostMetricsStore(registry, TimeProvider.System);
 
-        store.Record("node-a", Sample());
+        store.Record("node-a", Sample(), HostMetricSources.AgentDirect);
 
         registry.Snapshot().Should().Contain(s =>
             s.Name == "node_memory_MemTotal_bytes" && s.Value == 1024);
@@ -84,7 +84,7 @@ public sealed class HostMetricsStoreTests
         var registry = new MetricsRegistry();
         var store = new HostMetricsStore(registry, TimeProvider.System);
 
-        var act = () => store.Record("node-a", Sample("1bad-key", 1));
+        var act = () => store.Record("node-a", Sample("1bad-key", 1), HostMetricSources.AgentDirect);
 
         act.Should().NotThrow();
         registry.Snapshot().Should().NotContain(s => s.Name.Contains("1bad"));
@@ -101,9 +101,9 @@ public sealed class HostMetricsStoreTests
         var time = new TestTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         var store = new HostMetricsStore(registry, time);
 
-        store.Record("old-name", Sample());
+        store.Record("old-name", Sample(), HostMetricSources.AgentDirect);
         time.Advance(TimeSpan.FromMinutes(10));
-        store.Record("new-name", Sample());
+        store.Record("new-name", Sample(), HostMetricSources.AgentDirect);
 
         store.Prune(TimeSpan.FromMinutes(5));
 
@@ -118,7 +118,7 @@ public sealed class HostMetricsStoreTests
         var time = new TestTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         var store = new HostMetricsStore(registry, time);
 
-        store.Record("node-a", Sample());
+        store.Record("node-a", Sample(), HostMetricSources.AgentDirect);
         registry.Snapshot().Should().NotBeEmpty();
 
         time.Advance(TimeSpan.FromMinutes(10));
@@ -136,7 +136,7 @@ public sealed class HostMetricsStoreTests
 
         for (int i = 0; i < 75; i++)
         {
-            store.Record("node-a", Sample());
+            store.Record("node-a", Sample(), HostMetricSources.AgentDirect);
         }
 
         store.History("node-a").Should().HaveCount(HostMetricsStore.HistoryLimit);

@@ -147,7 +147,7 @@ public sealed class HostMetricsEndpointTests : IAsyncLifetime
             [
                 new MemorySample("MemTotal_bytes", 16_000_000_000),
                 new MemorySample("MemAvailable_bytes", 8_000_000_000),
-            ]));
+            ]), HostMetricSources.AgentDirect);
 
         using var client = await this.CreateAuthenticatedClientAsync(_adminName);
 
@@ -183,9 +183,9 @@ public sealed class HostMetricsEndpointTests : IAsyncLifetime
     {
         var store = _factory.Services.GetRequiredService<HostMetricsStore>();
 
-        store.Record(_localHost, CreateSample(0.1));
-        store.Record(_localHost, CreateSample(0.2));
-        store.Record(_localHost, CreateSample(0.3));
+        store.Record(_localHost, CreateSample(0.1), HostMetricSources.AgentDirect);
+        store.Record(_localHost, CreateSample(0.2), HostMetricSources.AgentDirect);
+        store.Record(_localHost, CreateSample(0.3), HostMetricSources.AgentDirect);
 
         using var client = await this.CreateAuthenticatedClientAsync(_adminName);
 
@@ -207,7 +207,7 @@ public sealed class HostMetricsEndpointTests : IAsyncLifetime
         // 环形缓冲只保留最近 60 条：历史是用来画曲线的，不是用来当审计日志的。
         for (int i = 1; i <= 65; i++)
         {
-            store.Record(_localHost, CreateSample(i));
+            store.Record(_localHost, CreateSample(i), HostMetricSources.AgentDirect);
         }
 
         using var client = await this.CreateAuthenticatedClientAsync(_adminName);
@@ -226,7 +226,7 @@ public sealed class HostMetricsEndpointTests : IAsyncLifetime
     {
         var store = _factory.Services.GetRequiredService<HostMetricsStore>();
 
-        store.Record(_localHost, CreateSample(0.5));
+        store.Record(_localHost, CreateSample(0.5), HostMetricSources.AgentDirect);
 
         using var client = await this.CreateAuthenticatedClientAsync(_adminName);
 
@@ -256,7 +256,7 @@ public sealed class HostMetricsEndpointTests : IAsyncLifetime
         // 按真实规模造：16 核 × 2 个 mode + 30 个内存字段，一次采样约 62 个数字。
         for (int i = 1; i <= 65; i++)
         {
-            store.Record(_localHost, CreateLargeSample(i));
+            store.Record(_localHost, CreateLargeSample(i), HostMetricSources.AgentDirect);
         }
 
         using var client = await this.CreateAuthenticatedClientAsync(_adminName);

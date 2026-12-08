@@ -75,6 +75,18 @@ public static class MetricNames
     /// <summary>被管主机：内存字段带单位时的后缀（<c>_bytes</c>）。</summary>
     public const string NodeMemoryBytesSuffix = "_bytes";
 
+    /// <summary>被管主机：文件系统总容量（node_exporter 原名）。</summary>
+    public const string NodeFilesystemSizeBytes = "node_filesystem_size_bytes";
+
+    /// <summary>被管主机：文件系统<b>非特权用户可用</b>空间（node_exporter 原名）。</summary>
+    public const string NodeFilesystemAvailBytes = "node_filesystem_avail_bytes";
+
+    /// <summary>被管主机：网卡累计接收字节（node_exporter 原名）。</summary>
+    public const string NodeNetworkReceiveBytesTotal = "node_network_receive_bytes_total";
+
+    /// <summary>被管主机：网卡累计发送字节（node_exporter 原名）。</summary>
+    public const string NodeNetworkTransmitBytesTotal = "node_network_transmit_bytes_total";
+
     /// <summary>容器：CPU 累计秒（cAdvisor 原名，带 <c>cpu</c> 标签）。</summary>
     public const string ContainerCpuUsageSecondsTotal = "container_cpu_usage_seconds_total";
 
@@ -116,6 +128,16 @@ public static class MetricNames
 
     /// <summary>标签名：CPU 模式（<c>user</c> / <c>nice</c> / …）。</summary>
     public const string LabelMode = "mode";
+
+    /// <summary>
+    /// 标签名：设备名（文件系统路径或网卡名）。
+    /// </summary>
+    /// <remarks>
+    /// <b>为什么不用「路径」这种高基数的名字</b>：<c>device</c> 是 node_exporter 的原名，
+    /// 现有 node_exporter 抓取配置（Grafana 面板、告警规则）能直接复用；
+    /// 而标签值的基数由「一台主机上被采集的网卡与文件系统个数」决定，是有界的。
+    /// </remarks>
+    public const string LabelDevice = "device";
 
     /// <summary>标签名：容器名。</summary>
     public const string LabelName = "name";
@@ -214,6 +236,27 @@ public static class MetricNames
                 MetricType.Gauge,
                 [LabelHost],
                 "System time in seconds since epoch (1970)."),
+
+            [NodeFilesystemSizeBytes] = new(
+                NodeFilesystemSizeBytes,
+                MetricType.Gauge,
+                [LabelHost, LabelDevice],
+                "Filesystem size in bytes."),
+            [NodeFilesystemAvailBytes] = new(
+                NodeFilesystemAvailBytes,
+                MetricType.Gauge,
+                [LabelHost, LabelDevice],
+                "Filesystem space available to non-privileged users in bytes."),
+            [NodeNetworkReceiveBytesTotal] = new(
+                NodeNetworkReceiveBytesTotal,
+                MetricType.Counter,
+                [LabelHost, LabelDevice],
+                "Cumulative count of bytes received."),
+            [NodeNetworkTransmitBytesTotal] = new(
+                NodeNetworkTransmitBytesTotal,
+                MetricType.Counter,
+                [LabelHost, LabelDevice],
+                "Cumulative count of bytes sent."),
 
             [ContainerCpuUsageSecondsTotal] = new(
                 ContainerCpuUsageSecondsTotal,

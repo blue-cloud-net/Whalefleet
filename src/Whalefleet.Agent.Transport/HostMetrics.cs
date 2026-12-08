@@ -178,3 +178,21 @@ public static class MetricItemReasons
     /// <summary>内容解析失败。</summary>
     public const string ParseFailed = "parse-failed";
 }
+
+/// <summary>
+/// 采集来源（传输层常量）。
+/// </summary>
+/// <remarks>
+/// <para>Agent 只能上报<b>自己这一种</b>来源（直连或 Edge）；
+/// 「平台本地采集」是平台自己的事，不进传输契约。</para>
+/// <para><b>但最终生效的来源由平台判定</b>：同一条通道在平台看来是什么，
+/// 只有平台知道——Agent 自报的来源只是它自己的视角。</para>
+/// </remarks>
+public static class MetricSources
+{
+    /// <summary>Agent 直连（平台主动拉取）。</summary>
+    public const string AgentDirect = "agent-direct";
+
+    /// <summary>Agent Edge（Agent 主动上报）。</summary>
+    public const string AgentEdge = "agent-edge";
+}

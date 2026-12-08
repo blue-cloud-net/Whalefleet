@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 
 using Whalefleet.Agent.Transport;
+using Whalefleet.Application.Abstractions.Metrics;
 using Whalefleet.Infrastructure.Agents;
 
 namespace Whalefleet.Api.Agents;
@@ -204,7 +205,8 @@ internal sealed class AgentConnectionWorker(
 
         if (sample is not null)
         {
-            metrics.Record(binding.HostName, sample);
+            // 来源由**平台**判定：这条通道是平台主动拉取 ⇒ agent-direct。
+            metrics.Record(binding.HostName, sample, HostMetricSources.AgentDirect);
         }
     }
 

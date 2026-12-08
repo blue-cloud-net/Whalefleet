@@ -53,8 +53,12 @@ public static class LinuxFileSystem
     /// <summary>
     /// 调用 libc 的 <c>statvfs</c>。
     /// </summary>
+    /// <param name="path">被测路径（按 UTF-8 封送，Linux 路径本身就是字节序列）。</param>
+    /// <param name="buffer">容量口径。</param>
+    /// <returns>0 表示成功。</returns>
     [DllImport("libc", SetLastError = true)]
-    private static extern int statvfs(string path, out StatVfs buffer);
+    private static extern int statvfs(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string path, out StatVfs buffer);
 
     /// <summary>
     /// 查询指定路径所在文件系统的容量。
