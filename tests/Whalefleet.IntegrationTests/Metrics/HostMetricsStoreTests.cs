@@ -141,4 +141,208 @@ public sealed class HostMetricsStoreTests
 
         store.History("node-a").Should().HaveCount(HostMetricsStore.HistoryLimit);
     }
+
+    // ===== 0.19 阶段二：磁盘、网络与逐项状态 =====
+
+    /// <summary>
+    /// 造一份带磁盘、网络与逐项状态的采样。
+    /// </summary>
+    private static HostMetricsSample FullSample(
+        DiskSample? disk = null,
+        IReadOnlyList<NetworkInterfaceSample>? network = null,
+        IReadOnlyList<MetricItemStatus>? items = null,
+        long bootTimeSeconds = 1700000000,
+        double timeSeconds = 1700000000.5) =>
+        new(
+            [new CpuTimeSample("0", "user", 12.5)],
+            0.5,
+            0.6,
+            0.7,
+            bootTimeSeconds,
+            timeSeconds,
+            [new MemorySample("MemTotal_bytes", 1024)],
+            disk,
+            network,
+            items);
+
+    [Fact]
+    public void Record_ShouldCarryDiskNetworkItemsAndSourceIntoTheSnapshot()
+    {
+        // ⚠️ 这条守的是「静默丢字段」：投影层曾经只搬 CPU / 负载 / 内存，
+        // 于是 Disk / Network / Items / Source 全部是 null——
+        // 契约、传输、应用层都正确，界面却永远显示「—」，且没有任何异常。
+        var registry = new MetricsRegistry();
+        var store = new HostMetricsStore(registry, TimeProvider.System);
+
+        store.Record(
+            "node-a",
+            FullSample(
+                new DiskSample("/run/host-metrics/disk-probe", 1000, 400, 600, 40),
+                [new NetworkInterfaceSample("eno2", 1234, 5678)],
+                [new MetricItemStatus(MetricItems.Disk, MetricItemStates.Ok, null)]),
+            HostMetricSources.PlatformLocal);
+
+        HostMetricsSnapshot? snapshot = store.Latest("node-a");
+
+        snapshot.Should().NotBeNull();
+        snapshot!.Disk.Should().NotBeNull();
+        snapshot.Disk!.UsedPercent.Should().Be(40);
+        snapshot.Disk.Path.Should().Be("/run/host-metrics/disk-probe");
+        snapshot.Network.Should().NotBeNull();
+        snapshot.Network!.Should().ContainSingle();
+        snapshot.Network[0].Name.Should().Be("eno2");
+        snapshot.Network[0].RxBytes.Should().Be(1234);
+        snapshot.Items.Should().NotBeNull();
+        snapshot.Items!.Should().ContainSingle();
+        snapshot.Source.Should().Be(HostMetricSources.PlatformLocal);
+    }
+
+    [Fact]
+    public void Record_ShouldWriteFilesystemAndNetworkSeries()
+    {
+        // 磁盘容量是 gauge，网络累计字节是 counter（覆盖写，不是累加）。
+        var registry = new MetricsRegistry();
+        var store = new HostMetricsStore(registry, TimeProvider.System);
+
+        store.Record(
+            "node-a",
+            FullSample(
+                new DiskSample("/run/host-metrics/disk-probe", 1000, 400, 600, 40),
+                [new NetworkInterfaceSample("eno2", 1234, 5678)]),
+            HostMetricSources.PlatformLocal);
+
+        registry.Snapshot().Should().Contain(s =>
+            s.Name == MetricNames.NodeFilesystemSizeBytes && s.Value == 1000);
+        registry.Snapshot().Should().Contain(s =>
+            s.Name == MetricNames.NodeFilesystemAvailBytes && s.Value == 600);
+        registry.Snapshot().Should().Contain(s =>
+            s.Name == MetricNames.NodeNetworkReceiveBytesTotal && s.Value == 1234);
+        registry.Snapshot().Should().Contain(s =>
+            s.Name == MetricNames.NodeNetworkTransmitBytesTotal && s.Value == 5678);
+    }
+
+    [Fact]
+    public void Record_WhenNetworkCounterGoesBackwards_ShouldNotProduceRate()
+    {
+        // 计数回退（换卡 / 重启）时相减无意义 ⇒ 速率为空，不是 0。
+        var registry = new MetricsRegistry();
+        var store = new HostMetricsStore(registry, TimeProvider.System);
+
+        store.Record(
+            "node-a",
+            FullSample(network: [new NetworkInterfaceSample("eno2", 5000, 5000)]),
+            HostMetricSources.PlatformLocal);
+
+        store.Record(
+            "node-a",
+            FullSample(
+                network: [new NetworkInterfaceSample("eno2", 10, 10)],
+                timeSeconds: 1700000015.5),
+            HostMetricSources.PlatformLocal);
+
+        HostMetricsSnapshot? snapshot = store.Latest("node-a");
+
+        snapshot.Should().NotBeNull();
+        snapshot!.NetworkRxBytesPerSecond.Should().BeNull();
+        snapshot.NetworkTxBytesPerSecond.Should().BeNull();
+    }
+
+    [Fact]
+    public void Record_WhenNetworkInterfaceSetChanges_ShouldNotProduceRate()
+    {
+        // 接口集合变了 ⇒ 累计量不可跨集合相减。
+        var registry = new MetricsRegistry();
+        var store = new HostMetricsStore(registry, TimeProvider.System);
+
+        store.Record(
+            "node-a",
+            FullSample(network: [new NetworkInterfaceSample("eno2", 1000, 1000)]),
+            HostMetricSources.PlatformLocal);
+
+        store.Record(
+            "node-a",
+            FullSample(
+                network:
+                [
+                    new NetworkInterfaceSample("eno2", 2000, 2000),
+                    new NetworkInterfaceSample("eno3", 10, 10),
+                ],
+                timeSeconds: 1700000015.5),
+            HostMetricSources.PlatformLocal);
+
+        store.Latest("node-a")!.NetworkRxBytesPerSecond.Should().BeNull();
+    }
+
+    [Fact]
+    public void Record_WhenHostRestarted_ShouldNotProduceRate()
+    {
+        // 宿主重启 ⇒ 累计计数从头开始 ⇒ 速率为空。
+        var registry = new MetricsRegistry();
+        var store = new HostMetricsStore(registry, TimeProvider.System);
+
+        store.Record(
+            "node-a",
+            FullSample(network: [new NetworkInterfaceSample("eno2", 1000, 1000)]),
+            HostMetricSources.PlatformLocal);
+
+        store.Record(
+            "node-a",
+            FullSample(
+                network: [new NetworkInterfaceSample("eno2", 2000, 2000)],
+                bootTimeSeconds: 1700000500,
+                timeSeconds: 1700000015.5),
+            HostMetricSources.PlatformLocal);
+
+        store.Latest("node-a")!.NetworkRxBytesPerSecond.Should().BeNull();
+    }
+
+    [Fact]
+    public void Record_WithTwoSamples_ShouldProduceNetworkRate()
+    {
+        var registry = new MetricsRegistry();
+        var store = new HostMetricsStore(registry, TimeProvider.System);
+
+        store.Record(
+            "node-a",
+            FullSample(network: [new NetworkInterfaceSample("eno2", 1000, 2000)]),
+            HostMetricSources.PlatformLocal);
+
+        store.Record(
+            "node-a",
+            FullSample(
+                network: [new NetworkInterfaceSample("eno2", 16000, 42000)],
+                timeSeconds: 1700000015.5),
+            HostMetricSources.PlatformLocal);
+
+        HostMetricsSnapshot? snapshot = store.Latest("node-a");
+
+        snapshot.Should().NotBeNull();
+        // 15 秒内 rx 差 15000 字节 ⇒ 1000 B/s；tx 差 40000 ⇒ 约 2666.67 B/s。
+        snapshot!.NetworkRxBytesPerSecond.Should().BeApproximately(1000d, 0.0001);
+        snapshot.NetworkTxBytesPerSecond.Should().BeApproximately(40000d / 15d, 0.0001);
+    }
+
+    [Fact]
+    public void Record_WithDifferentSources_ShouldKeepBothAndServeTheLatestOne()
+    {
+        // 主机类型可改 ⇒ 同一台机器可能先后被两个来源采集。
+        // 两条来源的数据要各自留存，而对外只给「当前生效」的那一份。
+        var registry = new MetricsRegistry();
+        var time = new TestTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var store = new HostMetricsStore(registry, time);
+
+        store.Record(
+            "node-a",
+            FullSample(network: [new NetworkInterfaceSample("eno2", 100, 200)]),
+            HostMetricSources.AgentDirect);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+
+        store.Record(
+            "node-a",
+            FullSample(network: [new NetworkInterfaceSample("eno2", 300, 400)]),
+            HostMetricSources.PlatformLocal);
+
+        store.Latest("node-a")!.Source.Should().Be(HostMetricSources.PlatformLocal);
+    }
 }
