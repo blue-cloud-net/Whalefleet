@@ -278,4 +278,148 @@ public static class ProcMetricsParser
 
         return builder.ToString();
     }
+
+    /// <summary>
+    /// 解析 <c>/proc/net/dev</c>：各网卡的累计收发字节。
+    /// </summary>
+    /// <param name="netDevText"><c>/proc/net/dev</c> 全文。</param>
+    /// <returns>各网卡的累计收发字节（按文件顺序）。</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="netDevText"/> 为 <see langword="null"/>。</exception>
+    /// <remarks>
+    /// <para><b>格式</b>：两行表头之后每行一个接口，形如
+    /// <c>  eth0: 123456 789 0 0 0 0 0 0  654321 789 0 0 0 0 0 0</c>——
+    /// 冒号前是接口名，冒号后依次是接收侧的 8 个计数与发送侧的 8 个计数，
+    /// 其中<b>第 1 个是字节数</b>，其余是包数与错误数。</para>
+    /// <para><b>为什么给累计量而不是速率</b>：速率要由相邻两份样本相减，
+    /// 而「同来源、同接口集合」这个前提只有采集端知道 ⇒ 这里只报累计量。</para>
+    /// </remarks>
+    public static IReadOnlyList<NetworkInterfaceSample> ParseNetDev(string netDevText)
+    {
+        ArgumentNullException.ThrowIfNull(netDevText);
+
+        var samples = new List<NetworkInterfaceSample>();
+
+        foreach (string rawLine in netDevText.Split('\n'))
+        {
+            string line = rawLine.Trim();
+
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            int separator = line.IndexOf(':', StringComparison.Ordinal);
+
+            // 两行表头没有冒号 ⇒ 天然被跳过。
+            if (separator <= 0)
+            {
+                continue;
+            }
+
+            string name = line[..separator].Trim();
+            if (name.Length == 0)
+            {
+                continue;
+            }
+
+            string[] fields = line[(separator + 1)..]
+                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+            // 接收 8 列 + 发送 8 列；少一列就说明格式不认识，宁可不报。
+            if (fields.Length < 16)
+            {
+                continue;
+            }
+
+            if (!double.TryParse(fields[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double rx)
+                || !double.TryParse(fields[8], NumberStyles.Float, CultureInfo.InvariantCulture, out double tx))
+            {
+                continue;
+            }
+
+            samples.Add(new NetworkInterfaceSample(name, rx, tx));
+        }
+
+        return samples;
+    }
+
+    /// <summary>
+    /// 从解析结果里挑出参与聚合的网卡。
+    /// </summary>
+    /// <param name="all"><see cref="ParseNetDev"/> 的结果。</param>
+    /// <param name="wanted">
+    /// 显式指定的接口名；为空时按「排除回环与虚拟接口」处理。
+    /// </param>
+    /// <param name="missing">指定了但不存在的接口名。</param>
+    /// <returns>参与聚合的网卡（保持文件顺序）。</returns>
+    /// <remarks>
+    /// <para><b>默认排除哪些接口</b>：回环 <c>lo</c>，
+    /// 以及 Docker / CNI / bond 成员等虚拟接口前缀
+    /// （<c>docker</c>、<c>veth</c>、<c>br-</c>、<c>virbr</c>、<c>cni</c>、<c>flannel</c>、<c>tunl</c>、<c>kube</c>）。
+    /// 它们的流量要么是本机回环、要么是同一份流量的另一跳，
+    /// 计进去就是<b>重复计数</b>——那会让网速看起来比实际高一倍。</para>
+    /// <para><b>为什么仍允许显式指定</b>：bond 环境下真实出口是 <c>bond0</c>，
+    /// 而它的成员 <c>bond0.100</c> 等也带虚拟前缀；此时由部署者点名更可靠。</para>
+    /// </remarks>
+    public static IReadOnlyList<NetworkInterfaceSample> SelectNetworkInterfaces(
+        IReadOnlyList<NetworkInterfaceSample> all,
+        IReadOnlyCollection<string>? wanted,
+        out IReadOnlyList<string> missing)
+    {
+        ArgumentNullException.ThrowIfNull(all);
+
+        if (wanted is null || wanted.Count == 0)
+        {
+            missing = Array.Empty<string>();
+
+            return all
+                .Where(sample => !IsExcludedInterface(sample.Name))
+                .ToList();
+        }
+
+        var wantedSet = new HashSet<string>(wanted, StringComparer.Ordinal);
+        var found = new HashSet<string>(StringComparer.Ordinal);
+
+        var selected = new List<NetworkInterfaceSample>();
+
+        foreach (NetworkInterfaceSample sample in all)
+        {
+            if (!wantedSet.Contains(sample.Name))
+            {
+                continue;
+            }
+
+            found.Add(sample.Name);
+            selected.Add(sample);
+        }
+
+        missing = wantedSet.Where(name => !found.Contains(name)).ToList();
+
+        return selected;
+    }
+
+    /// <summary>
+    /// 该接口是否属于「默认排除」的回环或虚拟接口。
+    /// </summary>
+    /// <param name="name">接口名。</param>
+    /// <returns>需要排除时返回 <see langword="true"/>。</returns>
+    private static bool IsExcludedInterface(string name)
+    {
+        if (name == "lo")
+        {
+            return true;
+        }
+
+        string[] prefixes = ["docker", "veth", "br-", "virbr", "cni", "flannel", "tunl", "kube"];
+
+        foreach (string prefix in prefixes)
+        {
+            if (name.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

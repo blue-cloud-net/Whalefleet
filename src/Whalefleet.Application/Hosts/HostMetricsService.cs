@@ -34,6 +34,93 @@ public sealed class HostMetricsService(IHostMetricsStore store)
         DateTimeOffset? lastSeen = this._store.LastSeen(hostId);
         IReadOnlyList<HostMetricsSnapshot> history = this._store.History(hostId);
 
-        return new HostMetricsView(current is not null, lastSeen, current, history);
+        return new HostMetricsView(
+            current is not null,
+            lastSeen,
+            current,
+            history,
+            current?.Source,
+            ScopeOf(current),
+            ItemsOf(current));
+    }
+
+    /// <summary>
+    /// 采集范围：被测磁盘路径与参与聚合的网卡。
+    /// </summary>
+    /// <param name="snapshot">最近一次采样。</param>
+    /// <returns>采集范围；没有采样时为 <see langword="null"/>。</returns>
+    private static HostMetricsScope? ScopeOf(HostMetricsSnapshot? snapshot)
+    {
+        if (snapshot is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<string> interfaces = snapshot.Network is null
+            ? Array.Empty<string>()
+            : snapshot.Network.Select(item => item.Name).ToList();
+
+        return new HostMetricsScope(snapshot.Disk?.Path, interfaces);
+    }
+
+    /// <summary>
+    /// 逐项状态：优先用采集端上报的状态，缺失时按来源推断。
+    /// </summary>
+    /// <param name="snapshot">最近一次采样。</param>
+    /// <returns>五项指标各自的状态；没有采样时为 <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para><b>为什么要推断</b>：旧 Agent 与平台此前的采样里没有逐项状态，
+    /// 而「旧 Agent 不支持磁盘与网络」这件事必须有个说法——
+    /// 否则界面只能显示「—」，用户分不清是「没采到」还是「这台主机压根不支持」。</para>
+    /// <para><b>推断依据只有来源</b>：Agent 来源 ⇒ 缺的多半是<b>旧 Agent 缺能力</b>；
+    /// 平台本地来源 ⇒ 缺的多半是<b>没挂上只读映射</b>。</para>
+    /// </remarks>
+    private static IReadOnlyList<HostMetricsItemStatus>? ItemsOf(HostMetricsSnapshot? snapshot)
+    {
+        if (snapshot is null)
+        {
+            return null;
+        }
+
+        if (snapshot.Items is not null)
+        {
+            return snapshot.Items;
+        }
+
+        string missingReason = snapshot.Source switch
+        {
+            HostMetricSources.AgentDirect or HostMetricSources.AgentEdge => HostMetricReasons.AgentTooOld,
+            HostMetricSources.PlatformLocal => HostMetricReasons.NotMounted,
+            _ => HostMetricReasons.AgentTooOld
+        };
+
+        bool hasCpu = snapshot.Cpu.Count > 0;
+        bool hasMemory = snapshot.Memory.Any(item => item.Key == "MemTotal_bytes");
+
+        return new List<HostMetricsItemStatus>
+        {
+            new(
+                HostMetricItems.Cpu,
+                hasCpu ? HostMetricStates.Ok : HostMetricStates.Missing,
+                hasCpu ? null : HostMetricReasons.ParseFailed),
+            new(
+                HostMetricItems.Memory,
+                hasMemory ? HostMetricStates.Ok : HostMetricStates.Missing,
+                hasMemory ? null : HostMetricReasons.ParseFailed),
+            new(
+                HostMetricItems.Load,
+                HostMetricStates.Ok,
+                null),
+            new(
+                HostMetricItems.Disk,
+                snapshot.Disk is null ? HostMetricStates.Missing : HostMetricStates.Ok,
+                snapshot.Disk is null ? missingReason : null),
+            new(
+                HostMetricItems.Network,
+                snapshot.Network is null || snapshot.Network.Count == 0
+                    ? HostMetricStates.Missing
+                    : HostMetricStates.Ok,
+                snapshot.Network is null || snapshot.Network.Count == 0 ? missingReason : null)
+        };
     }
 }
