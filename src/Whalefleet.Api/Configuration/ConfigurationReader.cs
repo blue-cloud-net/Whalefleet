@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 
 using Whalefleet.Api.Metrics;
+using Whalefleet.Application.Abstractions.Metrics;
 
 namespace Whalefleet.Api.Configuration;
 
@@ -42,6 +43,21 @@ internal static class ConfigurationReader
 
         var options = new MetricsOptions();
         configuration.GetSection(MetricsOptions.SectionName).Bind(options);
+        return options;
+    }
+
+    /// <summary>
+    /// 读取 <c>LocalHostMetrics</c> 配置节。
+    /// </summary>
+    /// <param name="configuration">配置根。</param>
+    /// <returns>本地采集选项；未配置时返回带安全默认值的实例（默认关闭）。</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configuration"/> 为 <see langword="null"/>。</exception>
+    public static LocalHostMetricsOptions ReadLocalHostMetrics(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var options = new LocalHostMetricsOptions();
+        configuration.GetSection(LocalHostMetricsOptions.SectionName).Bind(options);
         return options;
     }
 }

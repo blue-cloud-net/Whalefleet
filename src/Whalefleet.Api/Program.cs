@@ -87,6 +87,16 @@ builder.Services.AddSingleton<MetricsOptions>(static provider =>
 // 池水位是瞬时值，与请求无关 ⇒ 由后台工作器周期写入（否则无请求时看不到这条指标）。
 builder.Services.AddHostedService<MetricsRefreshWorker>();
 
+// 平台本地宿主机指标采集（0.19 阶段二）：配置节 + 采样工作器。
+//
+// 同样**惰性读取**（工厂委托），理由与 MetricsOptions 一致。
+// ⚠️ 与 Metrics:Enabled **无关**：关闭 Prometheus 导出只是不给采集器看，
+// 站内界面照样要有数据，失效的序列也照样要清理。
+builder.Services.AddSingleton<LocalHostMetricsOptions>(static provider =>
+    ConfigurationReader.ReadLocalHostMetrics(provider.GetRequiredService<IConfiguration>()));
+
+builder.Services.AddHostedService<LocalHostMetricsWorker>();
+
 // ASP.NET Core MVC（Controller 风格）
 // 统一 JSON 编码策略（中文原样输出而非 \uXXXX），与错误响应序列化器共用同一套默认值。
 builder.Services

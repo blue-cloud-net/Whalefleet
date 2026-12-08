@@ -89,6 +89,11 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<HostMetricsStore>();
         services.AddSingleton<IHostMetricsStore>(static provider => provider.GetRequiredService<HostMetricsStore>());
 
+        // 平台本地宿主机指标采集器（0.19 阶段二）：读 /proc 与探针目录。
+        // 单例：它本身无状态（每次采集重新读文件），但选项对象是单例，
+        // 所以挂在容器里能避免每次采样都重新解析一遍配置。
+        services.AddSingleton<LocalHostMetricsCollector>();
+
         // 时间源：池用它判定空闲，回收任务用它驱动定时器。测试可覆盖为假时间。
         services.TryAddSingleton(TimeProvider.System);
 

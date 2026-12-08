@@ -63,19 +63,24 @@ internal sealed class MetricsRefreshWorker : BackgroundService
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // 指标端点关闭时不做任何事：没人会读这些值。
-        if (!_options.Enabled)
+        // ⚠️ 清理**不**受 Metrics:Enabled 门控（0.19 阶段二）：
+        // 关掉 Prometheus 导出 ≠ 停止采集。主机指标照样要采、界面照样要看，
+        // 已经下线的机器也照样要从序列里清掉——
+        // 否则 Prometheus 会一直看到一个已经不存在的机器。
+        if (_options.Enabled)
         {
-            return;
+            this.WritePoolSize();
         }
-
-        this.WritePoolSize();
 
         using PeriodicTimer timer = new(Interval);
 
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
         {
-            this.WritePoolSize();
+            if (_options.Enabled)
+            {
+                this.WritePoolSize();
+            }
+
             this.PruneHostMetrics();
         }
     }
