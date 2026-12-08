@@ -29,7 +29,7 @@ const props = withDefaults(
     /** 纵轴上限；`<= 0` 时退化成序列峰值。 */
     max: number
     /** 指标种类：只决定描边色。 */
-    tone?: 'cpu' | 'memory' | 'network'
+    tone?: 'cpu' | 'memory' | 'network' | 'load'
     /**
      * 悬浮提示 / 无障碍文本。
      *
@@ -49,10 +49,13 @@ const props = withDefaults(
  * 早先内存那条用的是 `text-surface-accent`，而 `surface` 色板里**没有** `accent`，
  * 于是那个类静默不生效、曲线一直在吃父元素颜色（看不出是 bug）。
  */
-const TONE_CLASS: Record<'cpu' | 'memory' | 'network', string> = {
+const TONE_CLASS: Record<'cpu' | 'memory' | 'network' | 'load', string> = {
   cpu: 'text-brand-500',
   memory: 'text-status-warn',
-  network: 'text-status-ok'
+  network: 'text-status-ok',
+  // 负载：品牌色的浅一档——它与 CPU 都是「机器压力」，但不是同一件事，
+  // 用同一个满饱和的品牌色会让两张卡看起来像同一个指标。
+  load: 'text-brand-300'
 }
 
 const points = computed(() => toPolyline(props.values, props.max))

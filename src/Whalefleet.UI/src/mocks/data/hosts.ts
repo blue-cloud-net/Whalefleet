@@ -283,6 +283,76 @@ export const MOCK_HOSTS_ALL_OFFLINE: HostOverview[] = MOCK_HOSTS_DEFAULT.map((h)
   status: 'offline' as const
 }))
 
+/**
+ * `agent` 场景：带 **Agent 主机**的数据集（主机性能展示改造 · 第一阶段）。
+ *
+ * ## 为什么需要单独一套
+ * 默认数据集里的三台主机都是 Socket / TCP 连接——**那条路上永远不会有宿主机采样**
+ * （宿主机指标由 Agent 上报，而迁移到 Agent 模式时主机的 `type` 会一并变成 `agent`）。
+ * 于是默认场景下页脚永远显示「宿主机性能指标需要 Agent」，
+ * 趋势曲线、暂停、键盘读点这些真正要做的部分一条都验不到。
+ *
+ * 四台主机各覆盖一种形态：
+ * - `local`（Socket，在线）→ **需要 Agent**：这条路上不会有样本，不该让人干等；
+ * - `agent-01`（Agent 直连，在线）→ **正常采样**：60 点完整序列；
+ * - `edge-01`（Agent Edge，在线）→ **单点采样**：CPU 使用率无从相减，全部留空；
+ * - `agent-stale`（Agent 直连，在线）→ **断采**：序列停在 90 秒前 ⇒「更新中断」。
+ */
+export const MOCK_HOSTS_WITH_AGENT: HostOverview[] = [
+  {
+    ...MOCK_HOSTS_DEFAULT[0]!,
+    // 仍是 Socket 连接：用来验证「宿主机性能指标需要 Agent」
+    id: 'local',
+    name: 'local',
+    type: 'socket'
+  },
+  {
+    id: 'agent-01',
+    name: 'agent-01',
+    type: 'agent',
+    endpoint: 'https://agent-01:9443',
+    enabled: true,
+    status: 'online',
+    groupId: '00000000-0000-0000-0000-0000000000a1',
+    agentMode: 'direct',
+    agentState: 'connected',
+    agentVersion: '0.17.0',
+    version: { ...LOCAL_VERSION },
+    daemon: { ...MOCK_DAEMON },
+    tags: []
+  },
+  {
+    id: 'edge-01',
+    name: 'edge-01',
+    type: 'agent',
+    endpoint: 'edge://edge-01',
+    enabled: true,
+    status: 'online',
+    groupId: '00000000-0000-0000-0000-0000000000a1',
+    agentMode: 'edge',
+    agentState: 'connected',
+    agentVersion: '0.17.0',
+    version: { ...PROD_VERSION },
+    daemon: { ...MOCK_DAEMON, architecture: 'aarch64' },
+    tags: []
+  },
+  {
+    id: 'agent-stale',
+    name: 'agent-stale',
+    type: 'agent',
+    endpoint: 'https://agent-stale:9443',
+    enabled: true,
+    status: 'online',
+    groupId: '00000000-0000-0000-0000-0000000000a2',
+    agentMode: 'direct',
+    agentState: 'connected',
+    agentVersion: '0.17.0',
+    version: { ...LOCAL_VERSION },
+    daemon: { ...MOCK_DAEMON },
+    tags: []
+  }
+]
+
 /** `disabled` 场景：一台被停用的主机，用于验证后端 `1302` 主机已停用分支。 */
 export const MOCK_HOSTS_WITH_DISABLED: HostOverview[] = [
   ...MOCK_HOSTS_DEFAULT,

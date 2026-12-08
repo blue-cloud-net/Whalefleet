@@ -1706,7 +1706,6 @@
     "updatedAt": "Updated {time}"
   },
   "status": {
-    "cpu": "CPU usage",
     "diskUsage": {
       "buildCache": "Build cache",
       "containers": "Containers",
@@ -1719,12 +1718,7 @@
     },
     "events": "Recent events",
     "eventsHint": "Container start/stop events are pushed live over SignalR, the same channel as the realtime metrics.",
-    "eventsPending": "Event stream not connected yet",
-    "memory": "Memory usage",
-    "network": "Network I/O",
-    "realtime": "Realtime metrics",
-    "realtimeHint": "Host-level CPU / memory / network are not supported — the Docker API has no such endpoint; container-level metrics live in the container list. Disk usage comes from system/df.",
-    "unsupported": "Not supported"
+    "eventsPending": "Event stream not connected yet"
   },
   "theme": {
     "color": {
@@ -2218,19 +2212,40 @@
       "1412": "This tag already has an update policy"
     }
   },
-  "sidebar": {
-    "hostCard": {
-      "running": "Running",
-      "cpu": "CPU",
-      "memoryLimit": "Memory limit",
-      "cpuValue": "{count} cores",
-      "viewStatus": "View status"
-    }
-  },
   "statusbar": {
     "mock": "MOCK data",
-    "docker": "Docker",
-    "running": "Running",
-    "cpuValue": "{count} cores"
+    "docker": "Docker"
+  },
+  "hostMetrics": {
+    "cpu": "CPU usage",
+    "cpuTrend": "CPU usage trend",
+    "disk": "Disk",
+    "failed": "Update failed",
+    "load": "Load average",
+    "load1": "1-minute load",
+    "load15": "15-minute load",
+    "load5": "5-minute load",
+    "loadTrend": "Load average trend",
+    "loading": "Loading…",
+    "memory": "Memory",
+    "memoryTrend": "Memory usage trend",
+    "needsAgent": "Host metrics require the Agent",
+    "network": "Network",
+    "noSample": "No samples received yet",
+    "offline": "Host offline",
+    "pause": "Pause",
+    "pendingHint": "Not collected yet",
+    "resume": "Resume",
+    "retry": "Retry",
+    "staleAgo": "Update interrupted · last received {seconds}s ago",
+    "title": "Live performance",
+    "trend": "View trend",
+    "updatedAgo": "Updated {seconds}s ago",
+    "window": "Last 60 samples",
+    "connection": {
+      "agentDirect": "Agent direct",
+      "agentEdge": "Agent Edge",
+      "docker": "Docker direct (Socket / TCP)"
+    }
   }
 }

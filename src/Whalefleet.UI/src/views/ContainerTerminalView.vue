@@ -143,6 +143,9 @@ watch(containerId, load, { immediate: true })
 
 <style scoped>
 .app-terminal-page {
-  --terminal-height: clamp(24rem, calc(100vh - 22rem), 56rem);
+  /* ⚠️ 减去 `--statusbar-h`（底部性能页脚，32px）：页脚是 fixed 定位的，
+     内容区不会把它顶开——不扣这一段，终端的最后一行输入会被压在页脚底下，
+     而「终端输入看不见」恰恰是这一页最不能出的问题。 */
+  --terminal-height: clamp(24rem, calc(100vh - 22rem - var(--statusbar-h)), 56rem);
 }
 </style>

@@ -3,9 +3,11 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useHostStore } from '@/stores/host'
+import { useHostMetricsStatus } from '@/composables/useHostMetricsStatus'
 import { getHostDiskUsage } from '@/api/host'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
+import HostMetricsTrends from '@/components/business/HostMetricsTrends.vue'
 import { formatBytes } from '@/utils/container-status'
 import type { ByteUnits } from '@/utils/container-status'
 import type { HostDiskUsage } from '@/types/api'
@@ -19,6 +21,15 @@ import type { HostDiskUsage } from '@/types/api'
  * 早先这一页把「运行状态 + 四类资源计数 + 运行时长」又抄了一遍，与概览页几乎
  * 逐字重复，用户在侧栏点「状态」看到的还是那四个破折号。这里把那些搬回概览页，
  * 本页只保留真正属于「实时性」的两块。
+ *
+ * ## 实时指标
+ *
+ * 早先这里是三块「不支持」占位，理由是「Docker Engine API 没有宿主机级指标端点」。
+ * 这个理由**曾经成立**，但 0.19 起平台有了 Agent：Agent 采集宿主机 CPU / 内存 / 负载
+ * 并上报，`POST /api/v1/hosts/{hostId}/metrics` 能取到最近 60 个采样。
+ * 于是这一块换成了**真实趋势图**（`HostMetricsTrends`）。
+ *
+ * ⚠️ 三张图（CPU / 内存 / 负载）**共用一条时间轴**：悬停任意一张，三张的读点一起动。
  */
 const route = useRoute()
 const router = useRouter()
@@ -31,23 +42,19 @@ const currentHost = computed(
 )
 
 /**
- * 实时指标磁贴。
+ * 宿主机指标的状态文案（与页脚、概览页同源）。
  *
- * **宿主机级 CPU / 内存 / 网络是「不支持」而不是「还没做」**：Docker Engine API
- * 没有宿主机级指标端点——`/info` 只给 `NCPU` / `MemTotal` 这样的静态上限，
- * `docker stats` 只针对容器。用容器聚合值冒充会让同一页出现两套口径，比不给更糟。
- * 容器级指标在容器列表与详情页。
- *
- * 磁盘用量走 `system/df`，排在 0.6.0，因此仍是虚线占位。
+ * ⚠️ **解构成顶层 ref**：模板只对 setup 返回的**顶层** ref 自动解包。
  */
-const metrics = computed<{ label: string; icon: string; supported: boolean }[]>(
-  () => [
-    { label: t('status.cpu'), icon: 'i-carbon-meter', supported: false },
-    // 早先误写成 `i-carbon-meter--alt`（双连字符），Carbon 里只有 `meter-alt`。
-    { label: t('status.memory'), icon: 'i-carbon-meter-alt', supported: false },
-    { label: t('status.network'), icon: 'i-carbon-network-4', supported: false }
-  ]
-)
+const { text: metricsStatusText } = useHostMetricsStatus()
+
+/**
+ * 趋势图是否暂停滚动。
+ *
+ * ⚠️ **暂停只冻结图表**：页脚的读数继续刷新（设计稿明确要求），
+ * 采集本身也照常进行——暂停的是「看这条曲线」这件事，不是「停止监控」。
+ */
+const paused = ref(false)
 
 /**
  * 磁盘用量（0.6.0）：四类资源的占用与可回收量。
@@ -125,24 +132,28 @@ function goEvents() {
       narrow
     />
 
-    <!-- 实时指标：宿主机级 CPU / 内存 / 网络**不支持**；磁盘待 0.6.0 的 system/df -->
-    <SectionCard :title="t('status.realtime')" :description="t('status.realtimeHint')">
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div
-          v-for="m in metrics"
-          :key="m.label"
-          class="rounded-lg border border-dashed border-line-subtle px-3 py-5 text-center"
-        >
-          <span class="text-xl text-content-faint" :class="m.icon" aria-hidden="true" />
-          <div class="mt-2 text-xs text-content-muted">{{ m.label }}</div>
-          <div
-            class="mt-1 font-semibold leading-none app-tabular"
-            :class="m.supported ? 'text-2xl text-content-faint' : 'text-sm text-content-faint'"
-          >
-            {{ m.supported ? '—' : t('status.unsupported') }}
-          </div>
-        </div>
-      </div>
+    <!--
+      实时性能：CPU / 内存 / 平均负载三条真实趋势（数据来自 Agent 上报的采样）。
+
+      ⚠️ 早先这里是三块「不支持」占位，理由是「Docker Engine API 没有宿主机级端点」。
+      那个理由在 0.19 之后已经不成立——Agent 采集并上报了这些数据。
+    -->
+    <SectionCard class="app-section" :title="t('hostMetrics.title')" :description="metricsStatusText">
+      <template #actions>
+        <!--
+          暂停 / 继续。
+          ⚠️ 图标放在 `#icon` 插槽里（不是默认插槽）：EP 在 `loading` 时会用转圈图标
+          **替换** `icon` 插槽的内容，两个都渲染就成了「转圈 + 图标」。
+        -->
+        <el-button size="small" @click="paused = !paused">
+          <template #icon>
+            <span :class="paused ? 'i-carbon-play' : 'i-carbon-pause'" />
+          </template>
+          {{ paused ? t('hostMetrics.resume') : t('hostMetrics.pause') }}
+        </el-button>
+      </template>
+
+      <HostMetricsTrends :paused="paused" />
     </SectionCard>
 
     <!--

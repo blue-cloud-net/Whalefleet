@@ -4,6 +4,7 @@ import type {
   CreateHostPayload,
   HostDiskUsage,
   HostListFilter,
+  HostMetricsView,
   HostOverview,
   TestHostPayload,
   UpdateHostPayload
@@ -66,6 +67,33 @@ export function getHostDiskUsage(
     url: `/api/v1/hosts/${encodeURIComponent(hostId)}/system/df`,
     method: 'post',
     params: type ? { type } : undefined
+  })
+}
+
+/**
+ * 单台主机的宿主机指标视图（当前采样 + 短环形缓冲 + 可用性与最近接收时刻）。
+ *
+ * ⚠️ **走业务 API 的用户认证**（axios 拦截器注入 `Authorization`），
+ * 不是基础设施端点——`GET /metrics` 那套独立 Bearer Token 只给 Prometheus 用，
+ * 浏览器拿不到也不该拿。
+ *
+ * 失败形态：`1300`/404（主机不存在）、`1501`/403（无权限访问该主机）。
+ *
+ * **返回 `available=false` 不是错误**：主机存在但还没采到数据（没装 Agent、
+ * 首帧还没到、或采集被静默清理）都走这条路，界面据此显示「暂未收到采样」，
+ * 而不是把 `current` 缺省渲染成 0 值指标。
+ *
+ * @param hostId 主机标识（主机名）。
+ * @param signal 中断信号；用于切换主机时取消在途请求。
+ */
+export function getHostMetrics(hostId: string, signal?: AbortSignal): Promise<HostMetricsView> {
+  return request<HostMetricsView>({
+    url: `/api/v1/hosts/${encodeURIComponent(hostId)}/metrics`,
+    method: 'post',
+    signal,
+    // ⚠️ 轮询请求**不弹**全局错误提示：失败时页脚自己显示「更新失败」，
+    // 否则一次主机故障会每 15 秒刷出一条一模一样的错误条。
+    silent: true
   })
 }
 

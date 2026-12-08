@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { siteName } from '@/composables/useSiteName'
-import { computed, provide, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { resourceBreadcrumbKey, type ResourceBreadcrumb } from '@/composables/useResourceBreadcrumb'
 import { useTheme } from '@/composables/useTheme'
 import { useShortcuts } from '@/composables/useShortcuts'
 import { requestCreateContainer, requestPullImage } from '@/composables/useActionBus'
+import { useHostMetricsStore } from '@/stores/host-metrics'
 import { shouldUseMock } from '@/mocks/switch'
 import AppBreadcrumb from '@/layouts/AppBreadcrumb.vue'
 import AppSidebar from '@/layouts/AppSidebar.vue'
@@ -66,6 +67,48 @@ const isMac = /Mac|iP(hone|ad|od)/.test(
 
 const paletteVisible = ref(false)
 const shortcutsVisible = ref(false)
+
+/**
+ * 宿主机指标的**单一查询链**（主机性能展示改造 · 第一阶段）。
+ *
+ * 为什么由外壳驱动：页脚跨页面常驻，而概览页与状态页是路由组件（进出即销毁）。
+ * 若由页面各自发起，同一台主机上会同时存在三条查询链。
+ * 外壳的寿命正好覆盖「主机作用域」——进入主机就开，离开就关。
+ */
+const hostMetrics = useHostMetricsStore()
+
+/**
+ * 当前是否处于主机作用域（`route.meta.scope === 'host'`）。
+ *
+ * 已在上面定义；这里另取一份带主机 id 的，供指标查询链使用。
+ */
+const scopedHostId = computed(() =>
+  isHostScope.value && route.params.hostId !== undefined ? String(route.params.hostId) : ''
+)
+
+/**
+ * 进入主机 → 立即查询并开始 15 秒刷新；离开主机 → 取消请求并清空。
+ *
+ * ⚠️ `immediate: true`：深链直接落在主机页时，watcher 的首次触发必须立刻发生——
+ * 否则首屏要等下一次导航才开始轮询。
+ */
+watch(
+  scopedHostId,
+  (id) => {
+    if (id) {
+      hostMetrics.start(id)
+      return
+    }
+
+    hostMetrics.stop()
+  },
+  { immediate: true }
+)
+
+// 外壳卸载（登出 / 应用关闭）时停掉轮询，别让定时器留在后台
+onBeforeUnmount(() => {
+  hostMetrics.stop()
+})
 
 /** 快捷键注册。返回的 rows 供帮助弹窗渲染——两者共用同一份注册表。 */
 const { rows: shortcutRows } = useShortcuts({
@@ -128,7 +171,10 @@ function goOverview() {
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col bg-surface-page">
+  <div
+    class="min-h-screen flex flex-col bg-surface-page"
+    :class="{ 'statusbar-hidden': scopedHostId === '' }"
+  >
     <!--
       ===== 顶栏 56px（`--header-h`）：毛玻璃 + 细下边线，滚动时内容从下方穿过 =====
 

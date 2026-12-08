@@ -4,10 +4,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { useHostStore } from '@/stores/host'
+import { useHostMetricsStatus } from '@/composables/useHostMetricsStatus'
 import type { HostOverview } from '@/types/api'
 import { formatBytes, type ByteUnits } from '@/utils/container-status'
 import { formatDateTime } from '@/utils/datetime'
 import HostHero from '@/components/business/HostHero.vue'
+import HostPerformanceCards from '@/components/business/HostPerformanceCards.vue'
 import ResourceTile from '@/components/business/ResourceTile.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 
@@ -100,6 +102,21 @@ const containerBreakdown = computed<
     }
   ]
 })
+
+/**
+ * 宿主机性能的状态文案（与页脚、状态页同源）。
+ *
+ * ⚠️ 这一段说明的是**数据的新鲜度**，不是页面的加载状态：
+ * 「更新中断」时读数还在（只是不新了），「暂未收到采样」时压根没有读数。
+ *
+ * ⚠️ **解构成顶层 ref**：模板只对 setup 返回的**顶层** ref 自动解包。
+ */
+const { text: metricsStatusText } = useHostMetricsStatus()
+
+/** 进入趋势页（状态页）。 */
+function goTrends(): void {
+  router.push({ name: 'host-status', params: { hostId: hostId.value } })
+}
 
 /** 字节单位走 i18n：与镜像 / 卷体积的展示口径一致 */
 const byteUnits = computed<ByteUnits>(() => ({
@@ -454,6 +471,33 @@ const infoSections = computed<InfoSection[]>(() => {
 <template>
   <div class="app-stack">
     <HostHero :host="currentHost" :host-id="hostId" @refresh="onRefresh" />
+
+    <!--
+      实时性能（主机性能展示改造 · 第一阶段）：页头与资源卡之间。
+
+      ⚠️ **放在资源卡之前**：资源卡回答「这台机器上有多少东西」，
+      实时性能回答「这台机器现在忙不忙」——后者是进入主机后最常问的第一个问题，
+      埋在四张资源磁贴下面会让人以为这一页没有性能信息。
+
+      三张摘要卡 + 短趋势；完整的时间轴在「状态」页（右上角「查看趋势」）。
+    -->
+    <SectionCard
+      :title="t('hostMetrics.title')"
+      :description="metricsStatusText"
+    >
+      <template #actions>
+        <button
+          type="button"
+          class="flex items-center gap-0.5 text-xs text-brand-600 dark:text-brand-400 hover:underline"
+          @click="goTrends"
+        >
+          {{ t('hostMetrics.trend') }}
+          <span class="i-carbon-arrow-right" aria-hidden="true" />
+        </button>
+      </template>
+
+      <HostPerformanceCards />
+    </SectionCard>
 
     <!-- 四类资源：点击直达对应资源页 -->
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">

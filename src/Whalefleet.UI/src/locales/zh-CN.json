@@ -1706,7 +1706,6 @@
     "updatedAt": "更新于 {time}"
   },
   "status": {
-    "cpu": "CPU 使用率",
     "diskUsage": {
       "buildCache": "构建缓存",
       "containers": "容器",
@@ -1719,12 +1718,7 @@
     },
     "events": "近期事件",
     "eventsHint": "容器启停等操作事件已通过 SignalR 实时推送，与实时指标同一条通道。",
-    "eventsPending": "事件流尚未接入",
-    "memory": "内存使用率",
-    "network": "网络 I/O",
-    "realtime": "实时指标",
-    "realtimeHint": "宿主机级 CPU / 内存 / 网络不在支持范围——Docker API 无此端点；容器级指标请看容器列表。磁盘用量来自 system/df。",
-    "unsupported": "不支持"
+    "eventsPending": "事件流尚未接入"
   },
   "theme": {
     "color": {
@@ -2218,19 +2212,40 @@
       "1412": "这个标签已经有更新策略了"
     }
   },
-  "sidebar": {
-    "hostCard": {
-      "running": "运行",
-      "cpu": "CPU",
-      "memoryLimit": "内存上限",
-      "cpuValue": "{count} 核",
-      "viewStatus": "查看状态"
-    }
-  },
   "statusbar": {
     "mock": "MOCK 数据",
-    "docker": "Docker",
-    "running": "运行",
-    "cpuValue": "{count} 核"
+    "docker": "Docker"
+  },
+  "hostMetrics": {
+    "cpu": "CPU 使用率",
+    "cpuTrend": "CPU 使用率趋势",
+    "disk": "磁盘",
+    "failed": "更新失败",
+    "load": "平均负载",
+    "load1": "1 分钟负载",
+    "load15": "15 分钟负载",
+    "load5": "5 分钟负载",
+    "loadTrend": "平均负载趋势",
+    "loading": "正在读取…",
+    "memory": "内存",
+    "memoryTrend": "内存使用率趋势",
+    "needsAgent": "宿主机性能指标需要 Agent",
+    "network": "网络",
+    "noSample": "暂未收到采样",
+    "offline": "主机离线",
+    "pause": "暂停",
+    "pendingHint": "尚未采集",
+    "resume": "继续",
+    "retry": "重试",
+    "staleAgo": "更新中断 · 最后收到 {seconds} 秒前",
+    "title": "实时性能",
+    "trend": "查看趋势",
+    "updatedAgo": "{seconds} 秒前更新",
+    "window": "近 60 个采样",
+    "connection": {
+      "agentDirect": "Agent 直连",
+      "agentEdge": "Agent Edge",
+      "docker": "Docker 直连（Socket / TCP）"
+    }
   }
 }

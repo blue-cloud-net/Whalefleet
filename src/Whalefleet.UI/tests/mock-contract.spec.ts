@@ -285,6 +285,95 @@ describe('令牌轮换语义（前端最容易写错的地方）', () => {
   })
 })
 
+/**
+ * 宿主机指标端点的契约守卫（主机性能展示改造 · 第一阶段）。
+ *
+ * 重点不是「返回了数据」，而是**语义被复刻了**：
+ * - 主机不存在 → 1300 / 404；
+ * - **Socket / TCP 主机恒为「不可用」**（那条路上永远不会有宿主机采样）；
+ * - Agent 主机才有采样，且 guest 那一族**带着标志位**（前端据此排除它）。
+ */
+describe('宿主机指标端点', () => {
+  it('主机不存在 → 1300 / 404', async () => {
+    const { status, json } = await post('/api/v1/hosts/nope/metrics')
+    expect(status).toBe(404)
+    expect(json.code).toBe(1300)
+  })
+
+  it('Socket 主机恒为不可用（没有 Agent 就没有宿主机采样）', async () => {
+    setMockScenario('agent')
+
+    const { status, json } = await post('/api/v1/hosts/local/metrics')
+    const data = json.data as {
+      available: boolean
+      current: unknown
+      history: unknown[]
+      lastSeenAt: string | null
+    }
+
+    expect(status).toBe(200)
+    expect(data.available).toBe(false)
+    expect(data.current).toBeNull()
+    expect(data.history).toEqual([])
+    expect(data.lastSeenAt).toBeNull()
+  })
+
+  it('Agent 主机返回采样：可用、有历史、guest 那一族带标志位', async () => {
+    setMockScenario('agent')
+
+    const { json } = await post('/api/v1/hosts/agent-01/metrics')
+    const data = json.data as {
+      available: boolean
+      current: { cpu: { cpu: string; mode: string; seconds: number; guest: boolean }[] }
+      history: unknown[]
+      lastSeenAt: string
+    }
+
+    expect(data.available).toBe(true)
+    expect(data.history.length).toBeGreaterThan(1)
+    expect(data.lastSeenAt).toBeTruthy()
+
+    // guest 那一族的 mode 名与普通 mode 重叠（都是 user / nice），
+    // 区分它们的是标志位——这正是 Agent 的口径，前端据此排除虚拟机时间。
+    const guest = data.current.cpu.filter((item) => item.guest)
+    expect(guest.length).toBeGreaterThan(0)
+    expect(guest.every((item) => item.mode === 'user' || item.mode === 'nice')).toBe(true)
+  })
+
+  it('Agent 主机的采样按时间递增，且累计时间单调不减', async () => {
+    setMockScenario('agent')
+
+    const { json } = await post('/api/v1/hosts/agent-01/metrics')
+    const data = json.data as {
+      history: { timeSeconds: number; cpu: { cpu: string; mode: string; seconds: number; guest: boolean }[] }[]
+    }
+
+    const times = data.history.map((snapshot) => snapshot.timeSeconds)
+    for (let i = 1; i < times.length; i += 1) {
+      expect(times[i]!).toBeGreaterThan(times[i - 1]!)
+    }
+
+    // 同一 (核, mode, guest) 的累计秒数必须单调不减
+    const first = data.history[0]!
+    const last = data.history[data.history.length - 1]!
+    const keyOf = (item: { cpu: string; mode: string; guest: boolean }): string =>
+      `${item.cpu}|${item.mode}|${item.guest}`
+
+    const before = new Map(first.cpu.map((item) => [keyOf(item), item.seconds]))
+    for (const item of last.cpu) {
+      expect(item.seconds).toBeGreaterThanOrEqual(before.get(keyOf(item)) ?? 0)
+    }
+  })
+
+  it('error 场景返回 9999 / 500（供「更新失败」态走查）', async () => {
+    setMockScenario('error')
+
+    const { status, json } = await post('/api/v1/hosts/local/metrics')
+    expect(status).toBe(500)
+    expect(json.code).toBe(9999)
+  })
+})
+
 describe('场景切换', () => {
   it('empty 场景返回零主机（供空状态走查）', async () => {
     setMockScenario('empty')

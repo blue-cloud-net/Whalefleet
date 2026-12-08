@@ -448,6 +448,73 @@ export interface HostDiskUsage {
   buildCache: DiskUsageBucket | null
 }
 
+/**
+ * 一次宿主机指标采样（`POST /hosts/{hostId}/metrics` 的 `current` / `history` 元素）。
+ *
+ * 与后端 `Whalefleet.Application.Abstractions.Metrics.HostMetricsSnapshot` 逐字对应。
+ *
+ * ⚠️ **累计量，不是瞬时值**：`cpu[].seconds` 是各 mode 的**累计**秒数，
+ * `memory[].value` 是字段的当前值。用率必须由**相邻两个采样相减**得到
+ * （见 `utils/host-metrics.ts`）——单份采样推不出使用率。
+ */
+export interface HostMetricsSnapshot {
+  /** 1 分钟平均负载 */
+  load1: number
+  /** 5 分钟平均负载 */
+  load5: number
+  /** 15 分钟平均负载 */
+  load15: number
+  /** 启动时间（Unix 秒） */
+  bootTimeSeconds: number
+  /** 采样时刻（Unix 秒，带小数） */
+  timeSeconds: number
+  /** 各 CPU 核、各 mode 的累计时间 */
+  cpu: HostCpuSample[]
+  /** 内存字段（键名带 `_bytes` 后缀者单位为字节） */
+  memory: HostMemorySample[]
+}
+
+/** 单个 CPU 核、某个 mode 的累计时间（秒）。 */
+export interface HostCpuSample {
+  /** CPU 编号（`"0"`、`"1"`…） */
+  cpu: string
+  /** mode 名（`user` / `nice` / `system` / `idle` / `iowait` / `irq` / `softirq` / `steal`） */
+  mode: string
+  /** 累计秒数 */
+  seconds: number
+  /** 是否属于虚拟机时间那一族（那一族不可计入宿主机使用率） */
+  guest: boolean
+}
+
+/** 一个内存字段。 */
+export interface HostMemorySample {
+  /** 字段名（带单位的已含 `_bytes` 后缀） */
+  key: string
+  /** 字段值 */
+  value: number
+}
+
+/**
+ * 单台主机的宿主机指标视图（`POST /hosts/{hostId}/metrics` 的 `data`）。
+ *
+ * 与后端 `Whalefleet.Application.Hosts.HostMetricsView` 逐字对应。
+ *
+ * ⚠️ **`available` 的口径是「现在有没有采到数据」**，不是「这台主机有没有采集能力」：
+ * 平台判不出后者（`host_agents` 表不记录 Agent 版本）。因此
+ * `available=false` 有两种成因——首帧还没到、静默被清理——两者都不该被渲染成
+ * 「负载 0、内存 0」。「不知道」不是「确实是 0」。
+ */
+export interface HostMetricsView {
+  /** 当前是否有可用的宿主机指标 */
+  available: boolean
+  /** 平台最近一次**收到**该主机采样的时刻（接收时刻，不是 Agent 的采样时刻） */
+  lastSeenAt: string | null
+  /** 最近一次采样；从未上报过时为 null */
+  current: HostMetricsSnapshot | null
+  /** 最近的采样序列（由旧到新，最多 60 条） */
+  history: HostMetricsSnapshot[]
+}
+
 /** 当前登录用户 */
 export interface CurrentUser {
   id: string
