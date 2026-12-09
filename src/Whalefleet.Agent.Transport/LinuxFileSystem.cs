@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Whalefleet.Agent.Transport;
 
@@ -53,12 +54,18 @@ public static class LinuxFileSystem
     /// <summary>
     /// 调用 libc 的 <c>statvfs</c>。
     /// </summary>
-    /// <param name="path">被测路径（按 ANSI/UTF-8 封送，Linux 路径本身就是字节序列）。</param>
+    /// <param name="path">被测路径（由调用方按 UTF-8 编码成字节并以 NUL 结尾后传入）。</param>
     /// <param name="buffer">容量口径。</param>
     /// <returns>0 表示成功。</returns>
-    [DllImport("libc", SetLastError = true)]
-    private static extern int statvfs(
-        [MarshalAs(UnmanagedType.LPStr)] string path, out StatVfs buffer);
+    /// <remarks>
+    /// ⚠️ **参数刻意用 <see cref="IntPtr"/> 而不是 <see cref="string"/>**：
+    /// <c>statvfs</c> 要的是「路径的字节序列」，而 <see cref="string"/> 的 P/Invoke 封送
+    /// 由运行时的字符集决定（CA2101 就是管这件事的）——在非 UTF-8 区域设置的 Linux 上，
+    /// 托管字符串可能被按 ANSI 转码后传给内核，**含非 ASCII 字符的路径会指向另一个文件**。
+    /// 自己按 UTF-8 编码成字节再传指针，就没有这层歧义。
+    /// </remarks>
+    [DllImport("libc", EntryPoint = "statvfs", SetLastError = true)]
+    private static extern int statvfs(IntPtr path, out StatVfs buffer);
 
     /// <summary>
     /// 查询指定路径所在文件系统的容量。
@@ -90,9 +97,15 @@ public static class LinuxFileSystem
 
         StatVfs buffer;
 
+        // 路径按 UTF-8 编码成字节并以 NUL 结尾（C 字符串约定），手动分配与释放。
+        byte[] bytes = Encoding.UTF8.GetBytes(path + "\0");
+        IntPtr native = Marshal.AllocHGlobal(bytes.Length);
+
         try
         {
-            if (statvfs(path, out buffer) != 0)
+            Marshal.Copy(bytes, 0, native, bytes.Length);
+
+            if (statvfs(native, out buffer) != 0)
             {
                 // errno：ENOENT ⇒ 路径没挂进来；EACCES ⇒ 挂进来了但读不了。
                 int error = Marshal.GetLastWin32Error();
@@ -109,6 +122,10 @@ public static class LinuxFileSystem
         {
             reason = MetricItemReasons.UnsupportedPlatform;
             return false;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(native);
         }
 
         double unit = buffer.F_frsize > 0 ? buffer.F_frsize : buffer.F_bsize;
