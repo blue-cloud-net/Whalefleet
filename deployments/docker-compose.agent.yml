@@ -9,9 +9,31 @@ services:
       Agent__Mode: edge
       Agent__PlatformUrl: ${AGENT_PLATFORM_URL:-}
       Agent__PairingCode: ${AGENT_PAIRING_CODE:-}
+      # 宿主机磁盘探针目录（容器内路径）。与下面的挂载点配套。
+      Agent__DiskProbePath: ${AGENT_DISK_PROBE_PATH:-/run/host-metrics/disk-probe}
+      # 网卡计数文件（容器内路径）。与下面的挂载点配套：挂的是**目录**。
+      Agent__NetworkDevicePath: ${AGENT_NETWORK_DEVICE_PATH:-/run/host-metrics/net/dev}
+      # 参与统计的网卡名（宿主口径，不是容器里的名字）。留空则按默认规则。
+      Agent__NetworkInterfaces__0: ${AGENT_NIC:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - agent-edge:/app/data
+      # ⚠️ **必须挂「目录」不能挂「文件」**（2026-12-09 实测）：
+      #    挂 /proc/1/net/dev 会直接失败——procfs 的 net 文件不是普通文件
+      #    （大小恒为 0、内容按读取时生成），没法被 bind mount。
+      - type: bind
+        source: /proc/1/net
+        target: /run/host-metrics/net
+        read_only: true
+        bind:
+          create_host_path: false
+      # 磁盘探针目录：宿主上的一个目录，须与 Docker 数据根目录同一文件系统。
+      - type: bind
+        source: "${AGENT_DISK_PROBE:-/var/lib/docker}"
+        target: /run/host-metrics/disk-probe
+        read_only: true
+        bind:
+          create_host_path: false
 
   direct:
     profiles: [direct]
@@ -22,6 +44,12 @@ services:
     environment:
       Agent__Mode: direct
       Agent__DirectCredential: ${AGENT_DIRECT_CREDENTIAL:-}
+      # 宿主机磁盘探针目录（容器内路径）。与下面的挂载点配套。
+      Agent__DiskProbePath: ${AGENT_DISK_PROBE_PATH:-/run/host-metrics/disk-probe}
+      # 网卡计数文件（容器内路径）。与下面的挂载点配套：挂的是**目录**。
+      Agent__NetworkDevicePath: ${AGENT_NETWORK_DEVICE_PATH:-/run/host-metrics/net/dev}
+      # 参与统计的网卡名（宿主口径，不是容器里的名字）。留空则按默认规则。
+      Agent__NetworkInterfaces__0: ${AGENT_NIC:-}
       ASPNETCORE_URLS: https://+:8443
       ASPNETCORE_Kestrel__Certificates__Default__Path: /run/tls/agent.pfx
       ASPNETCORE_Kestrel__Certificates__Default__Password: ${AGENT_CERT_PASSWORD:-}
@@ -31,6 +59,22 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - agent-direct:/app/data
       - ${AGENT_CERT_PATH:-./agent.pfx}:/run/tls/agent.pfx:ro
+      # ⚠️ **必须挂「目录」不能挂「文件」**（2026-12-09 实测）：
+      #    挂 /proc/1/net/dev 会直接失败——procfs 的 net 文件不是普通文件
+      #    （大小恒为 0、内容按读取时生成），没法被 bind mount。
+      - type: bind
+        source: /proc/1/net
+        target: /run/host-metrics/net
+        read_only: true
+        bind:
+          create_host_path: false
+      # 磁盘探针目录：宿主上的一个目录，须与 Docker 数据根目录同一文件系统。
+      - type: bind
+        source: "${AGENT_DISK_PROBE:-/var/lib/docker}"
+        target: /run/host-metrics/disk-probe
+        read_only: true
+        bind:
+          create_host_path: false
 
 volumes:
   agent-edge:

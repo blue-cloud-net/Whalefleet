@@ -27,7 +27,7 @@ if (args.Contains("--identity", StringComparer.Ordinal))
 var collector = new HostMetricsCollector(
     TimeProvider.System,
     settings["DiskProbePath"] ?? "/run/host-metrics/disk-probe",
-    settings["NetworkDevicePath"] ?? "/run/host-metrics/net-dev",
+    settings["NetworkDevicePath"] ?? "/run/host-metrics/net/dev",
     settings.GetSection("NetworkInterfaces").Get<string[]>());
 
 builder.Services.AddSingleton(installation);

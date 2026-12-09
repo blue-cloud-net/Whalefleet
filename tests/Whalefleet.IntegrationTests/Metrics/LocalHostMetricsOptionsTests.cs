@@ -41,7 +41,7 @@ public sealed class LocalHostMetricsOptionsTests
         options.HostName.Should().Be("local");
         options.IntervalSeconds.Should().Be(15);
         options.DiskProbePath.Should().Be("/run/host-metrics/disk-probe");
-        options.NetworkDevicePath.Should().Be("/run/host-metrics/net-dev");
+        options.NetworkDevicePath.Should().Be("/run/host-metrics/net/dev");
         options.NetworkInterfaces.Should().BeEmpty();
     }
 

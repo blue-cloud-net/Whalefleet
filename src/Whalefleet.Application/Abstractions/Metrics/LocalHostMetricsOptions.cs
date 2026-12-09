@@ -84,7 +84,7 @@ public sealed class LocalHostMetricsOptions
     /// 容器自己的 <c>/proc/net/dev</c> 是**容器 netns** 的视图，
     /// 拿它算网速会得到一个与宿主无关的数字。
     /// </remarks>
-    public string NetworkDevicePath { get; set; } = "/run/host-metrics/net-dev";
+    public string NetworkDevicePath { get; set; } = "/run/host-metrics/net/dev";
 
     /// <summary>
     /// 参与聚合的网卡名（留空则按「排除回环与虚拟网卡」的默认规则）。
