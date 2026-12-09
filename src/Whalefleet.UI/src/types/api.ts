@@ -755,6 +755,65 @@ export interface ContainerSummary {
   exitCode: number | null
 }
 
+/**
+ * 单个容器的占用条目（0.19.0 容器使用状态页）。
+ *
+ * ⚠️ **值可以是 `null`**：订阅刚建立时采样泵还没跑出第一帧 ⇒ 该容器确实在跑，
+ * 只是「还没采到数」。界面要显示「采集中」，**不是 0**，也**不是**「—」
+ * （「—」表示「不可采集」）。
+ */
+export interface ContainerUsageEntry {
+  /** 容器完整 ID */
+  containerId: string
+  /** 容器名 */
+  containerName: string
+  /** 镜像名 */
+  image: string
+  /** Docker 原始状态文本 */
+  state: string
+  /**
+   * CPU 占用百分比。
+   *
+   * ⚠️ **以单核 100% 计**，多核可超过 100 ⇒ 它**不是**宿主机的整机百分比，
+   * 两者不可加总、不可相减。首帧为 0（缺前帧），0 **不代表**「没有占用」。
+   */
+  cpuPercent: number | null
+  /** 内存占用字节数；未采到时为 `null` */
+  memoryUsage: number | null
+  /**
+   * 内存上限字节数。
+   *
+   * ⚠️ 守护进程**未设限**时是 `0`（不是 `null`）⇒ 占比不可算，显示「未设限」；
+   * 未采到时才是 `null`。
+   */
+  memoryLimit: number | null
+  /** 接收速率（字节/秒）；首帧为 `null`（需要前后两帧） */
+  networkRxBytesPerSecond: number | null
+  /** 发送速率（字节/秒）；首帧为 `null` */
+  networkTxBytesPerSecond: number | null
+  /** 采样时刻（ISO 8601）；未采到时为 `null` */
+  sampleTimestamp: string | null
+}
+
+/**
+ * 一台主机的容器占用快照（0.19.0 容器使用状态页）。
+ */
+export interface ContainerUsageResult {
+  /** 参与统计的容器条目 */
+  containers: ContainerUsageEntry[]
+  /**
+   * 实际建立采样订阅的容器数。
+   *
+   * ⚠️ 它**可能小于** `runningCount`（每主机有采样上限）⇒ 界面必须标注覆盖率，
+   * 绝不把「采样了 N 个」说成「全机 N 个」。
+   */
+  sampledCount: number
+  /** 当前用户**可见**的运行中容器数（不可见的容器不计入） */
+  runningCount: number
+  /** 是否因为超过每主机采样上限而被截断 */
+  truncated: boolean
+}
+
 /** 容器列表的分页结果 */
 export interface ContainerListResult {
   items: ContainerSummary[]

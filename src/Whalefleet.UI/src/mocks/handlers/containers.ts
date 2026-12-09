@@ -15,7 +15,12 @@ import type {
   ContainerState,
   ContainerSummary
 } from '@/types/api'
-import { countContainerFacets, countContainerProjects, isFailedContainer } from '@/utils/container-status'
+import {
+  countContainerFacets,
+  countContainerProjects,
+  isFailedContainer,
+  isRunningClass
+} from '@/utils/container-status'
 
 /**
  * 绑定地址的排序等级（与后端 `ContainerService.IpRank` 逐条对齐）。
@@ -353,6 +358,52 @@ export function containerHandlers(scenario: () => MockScenario) {
   }
 
   return [
+    // 容器占用聚合（0.19.0 容器使用状态页）。
+    //
+    // ⚠️ **mock 必须复刻后端那些「容易被忽略」的语义**，否则前端分支测不到：
+    // ① 采样覆盖率不足（只采样一部分 ⇒ truncated / sampledCount < runningCount）；
+    // ② 首帧未到（sampleTimestamp = null ⇒ 界面显示「采集中」）；
+    // ③ 首帧的网络速率为 null（需要前后两帧）；
+    // ④ 内存未设限时上限是 **0** 而不是 null；
+    // ⑤ CPU% 的首帧本身就是 0（缺前帧）。
+    http.post('*/api/v1/hosts/:hostId/containers/usage', async () => {
+      await delay(delayFor(scenario()))
+
+      if (scenario() === 'error') {
+        return HttpResponse.json(fail(ErrorCode.InternalError), {
+          status: httpStatusOf(ErrorCode.InternalError)
+        })
+      }
+
+      const running = containersFor(scenario()).filter((item) => isRunningClass(item.state))
+      const sampled = running.slice(0, 3)
+      const now = new Date().toISOString()
+
+      const containers = sampled.map((item, index) => ({
+        containerId: item.id,
+        containerName: item.name,
+        image: item.image,
+        state: item.state,
+        // 首帧的 CPU% 本身就是 0（缺前帧）⇒ 0 不代表「没有占用」
+        cpuPercent: index === 1 ? 0 : 12.5 * (index + 1),
+        memoryUsage: 268435456,
+        // 守护进程未设限时上限是 0，不是 null
+        memoryLimit: index === 2 ? 0 : 536870912,
+        // 网络速率需要前后两帧 ⇒ 首帧为 null
+        networkRxBytesPerSecond: index === 0 ? null : 1024,
+        networkTxBytesPerSecond: index === 0 ? null : 512,
+        // 首帧未到 ⇒ 界面显示「采集中」
+        sampleTimestamp: index === 1 ? null : now
+      }))
+
+      return HttpResponse.json(ok({
+        containers,
+        sampledCount: containers.length,
+        runningCount: running.length,
+        truncated: containers.length < running.length
+      }))
+    }),
+
     http.post('*/api/v1/hosts/:hostId/containers/list', async ({ request }) => {
       await delay(delayFor(scenario()))
 

@@ -1719,7 +1719,33 @@
     },
     "events": "Recent events",
     "eventsHint": "Container start/stop events are pushed live over SignalR, the same channel as the realtime metrics.",
-    "eventsPending": "Event stream not connected yet"
+    "eventsPending": "Event stream not connected yet",
+    "tab": {
+      "containerUsage": "Container usage",
+      "hostMetrics": "Host metrics"
+    },
+    "usage": {
+      "columns": {
+        "cpu": "CPU %",
+        "image": "Image",
+        "memory": "Memory",
+        "name": "Container",
+        "networkRx": "Network in",
+        "networkTx": "Network out",
+        "sampledAt": "Sampled at",
+        "state": "State"
+      },
+      "coverage": "Only {sampled} sampled containers are counted ({running} running in total)",
+      "empty": "No running containers on this host",
+      "failed": "Failed to read container usage",
+      "hint": "Only containers visible to you and currently running are counted. CPU is per core (100% per core) and cannot be added to or subtracted from the host CPU%.",
+      "noLimit": "no limit",
+      "sampling": "Sampling…",
+      "sortCpu": "By CPU",
+      "sortMemory": "By memory",
+      "title": "Container usage",
+      "truncated": "The per-host sampling limit was reached; the remaining containers are not counted"
+    }
   },
   "theme": {
     "color": {
