@@ -116,16 +116,19 @@ public sealed class ContainerUsageAggregator
             var entries = new List<ContainerUsageEntry>(selected.Count);
             foreach (var item in selected)
             {
-                ContainerStatsSample? latest = null;
-                if (state.Containers.TryGetValue(item.Id, out var subscription))
+                if (!state.Containers.TryGetValue(item.Id, out var subscription))
                 {
-                    latest = Volatile.Read(ref subscription.Latest);
+                    // 订阅没建起来（容器刚好消失等）⇒ 该容器本轮**不参与统计**，
+                    // 也不计入 sampledCount——否则「在采样的容器数」会说得比实际多。
+                    continue;
                 }
 
+                var latest = Volatile.Read(ref subscription.Latest);
                 entries.Add(BuildEntry(item, latest));
             }
 
-            result = new ContainerUsageResult(entries, selected.Count, visible.Count, selected.Count < visible.Count);
+            var sampledCount = entries.Count;
+            result = new ContainerUsageResult(entries, sampledCount, visible.Count, sampledCount < visible.Count);
         }
 
         // 释放放在锁外：退订会回调采样器，而采样器有自己的一把锁
@@ -177,6 +180,42 @@ public sealed class ContainerUsageAggregator
         if (released.Count > 0)
         {
             _logger.LogInformation("已释放 {Count} 个空闲容器的占用采样订阅", released.Count);
+        }
+
+        return released.Count;
+    }
+
+    /// <summary>
+    /// 释放全部主机上的采样订阅（进程停止时调用）。
+    /// </summary>
+    /// <returns>释放的订阅数。</returns>
+    /// <remarks>
+    /// <b>为什么要有它</b>：后台任务停止时若不释放，订阅会一直挂着，
+    /// 直到采样器自己的空闲宽限期到期——宽限期是按「最后一个订阅者离开」算的，
+    /// 而这些订阅并没有离开，只是没人再读它们。
+    /// </remarks>
+    public async Task<int> ReleaseAllAsync()
+    {
+        var released = new List<ContainerSubscription>();
+
+        foreach (var pair in _hosts)
+        {
+            var state = pair.Value;
+            lock (state.Gate)
+            {
+                released.AddRange(state.Containers.Values);
+                state.Containers.Clear();
+            }
+        }
+
+        foreach (var subscription in released)
+        {
+            await subscription.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (released.Count > 0)
+        {
+            _logger.LogInformation("进程停止前释放了 {Count} 个容器占用采样订阅", released.Count);
         }
 
         return released.Count;

@@ -20,6 +20,21 @@ public sealed class ContainerUsageReleaseWorker(
     ILogger<ContainerUsageReleaseWorker> logger) : BackgroundService
 {
     /// <inheritdoc />
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            await aggregator.ReleaseAllAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "进程停止时释放容器占用订阅失败");
+        }
+    }
+
+    /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = TimeSpan.FromSeconds(options.Value.ReleaseSweepSeconds);
