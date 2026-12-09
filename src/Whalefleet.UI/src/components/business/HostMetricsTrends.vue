@@ -5,9 +5,13 @@ import { useHostMetricsStore } from '@/stores/host-metrics'
 import {
   MISSING,
   buildCpuSeries,
+  buildDiskSeries,
   buildLoadSeries,
   buildMemorySeries,
+  buildNetworkSeries,
   formatPercent,
+  formatRate,
+  formatRateShort,
   formatSampleTime,
   segmentSeries,
   type HostMetricPoint
@@ -15,17 +19,25 @@ import {
 import type { HostMetricsSnapshot } from '@/types/api'
 
 /**
- * 宿主机性能的**时间趋势**（CPU / 内存 / 平均负载）。
+ * 宿主机性能的**时间趋势**（CPU / 内存 / 平均负载 / 磁盘 / 双向网速）。
  *
  * ## 为什么自己画 SVG 而不是复用 ECharts
  * 容器统计那张图（`MetricsChart.vue`）用 ECharts，因为它要「多指标叠加 + 时间窗切换」；
  * 而这里要的是另外三件事：
- * ① **三张图共用一条时间轴**——悬停任意一张，另外两张的标记也要跟着动；
+ * ① **多张图共用一条时间轴**——悬停任意一张，另外几张的标记也要跟着动；
  * ② **键盘可读点**——Tab 进入后用方向键逐点读出「几点几分、多少」；
  * ③ **漏采处断线**。
  * 这三件事在 ECharts 里要么没有现成做法、要么要绕一大圈，
  * 而自己画只需要一百来行，且**没有 canvas 主题色那套坑**
  * （SVG 认 `currentColor`，明暗主题自动跟随）。
+ *
+ * ## 为什么是「数据驱动的一张模板」而不是五段复制粘贴
+ * 五张图的骨架完全一样（标题行、纵轴刻度、绘图区、读点标记、时间轴两端的时刻），
+ * 差别只有：标题、序列、颜色、纵轴上限、有没有图例。
+ * 早先这里是三段几乎逐字相同的模板，加到第五张时几乎必然出现
+ * 「改了 CPU 的断线逻辑、忘了改磁盘的」这类漂移——
+ * 而漂移出来的不是「样式不一致」，是**同一种缺值在两张图上表现不同**。
+ * 现在骨架只有一份，图表只是一组数据。
  *
  * ## 坐标为什么用百分比而不是像素
  * SVG 用 `viewBox="0 0 100 100"` + `preserveAspectRatio="none"`：
@@ -71,6 +83,9 @@ const memorySeries = computed(() => buildMemorySeries(history.value))
 const load1Series = computed(() => buildLoadSeries(history.value, 'load1'))
 const load5Series = computed(() => buildLoadSeries(history.value, 'load5'))
 const load15Series = computed(() => buildLoadSeries(history.value, 'load15'))
+const diskSeries = computed(() => buildDiskSeries(history.value))
+const networkRxSeries = computed(() => buildNetworkSeries(history.value, 'rx'))
+const networkTxSeries = computed(() => buildNetworkSeries(history.value, 'tx'))
 
 /** 一个只含有效值的点（图上只画得出这种点）。 */
 interface ChartPoint {
@@ -99,8 +114,11 @@ const memorySegments = computed(() => solidSegments(memorySeries.value))
 const load1Segments = computed(() => solidSegments(load1Series.value))
 const load5Segments = computed(() => solidSegments(load5Series.value))
 const load15Segments = computed(() => solidSegments(load15Series.value))
+const diskSegments = computed(() => solidSegments(diskSeries.value))
+const networkRxSegments = computed(() => solidSegments(networkRxSeries.value))
+const networkTxSegments = computed(() => solidSegments(networkTxSeries.value))
 
-// ===== 时间轴（三张图共用） =====
+// ===== 时间轴（所有图共用） =====
 
 /** 时间轴范围：采样覆盖的实际区间（不是「现在往前 15 分钟」）。 */
 const timeRange = computed(() => {
@@ -140,6 +158,24 @@ const loadMax = computed(() => {
   let peak = 0
 
   for (const series of [load1Series.value, load5Series.value, load15Series.value]) {
+    for (const point of series) {
+      if (point.value !== null && point.value > peak) peak = point.value
+    }
+  }
+
+  return Math.max(peak, 1)
+})
+
+/**
+ * 网速的纵轴上限。
+ *
+ * ⚠️ **收发共用一个刻度**：两条线各用各的峰值时，
+ * 「下行 1 MiB/s」与「上行 1 KiB/s」会画得一样高——那张图就彻底骗人了。
+ */
+const networkMax = computed(() => {
+  let peak = 0
+
+  for (const series of [networkRxSeries.value, networkTxSeries.value]) {
     for (const point of series) {
       if (point.value !== null && point.value > peak) peak = point.value
     }
@@ -264,6 +300,181 @@ const memoryReadout = computed(() => readoutOf(memorySeries.value, formatPercent
 const load1Readout = computed(() => readoutOf(load1Series.value, (value) => value.toFixed(2)))
 const load5Readout = computed(() => readoutOf(load5Series.value, (value) => value.toFixed(2)))
 const load15Readout = computed(() => readoutOf(load15Series.value, (value) => value.toFixed(2)))
+const diskReadout = computed(() => readoutOf(diskSeries.value, formatPercent))
+const networkRxReadout = computed(() => readoutOf(networkRxSeries.value, formatRate))
+const networkTxReadout = computed(() => readoutOf(networkTxSeries.value, formatRate))
+
+// ===== 图表定义 =====
+
+/** 一条曲线。 */
+interface ChartSeries {
+  /** 稳定 key（同一张图里唯一）。 */
+  key: string
+  /** 已切好的分段。 */
+  segments: ChartPoint[][]
+  /** 描边色（语义色类名）。 */
+  colorClass: string
+  /** 虚线样式（`stroke-dasharray`）。 */
+  dasharray?: string
+  /** 线宽。 */
+  width?: number
+}
+
+/** 图例条目。 */
+interface ChartLegend {
+  key: string
+  /** 文字（i18n 后的成品）。 */
+  label: string
+  /** 该条目在读点处的值。 */
+  value: string
+  /** 图例里那段线的样式类。 */
+  legendClass: string
+}
+
+/** 一张图。 */
+interface ChartDef {
+  key: string
+  /** 标题。 */
+  title: string
+  /** 无障碍文本（aria-label）。 */
+  ariaLabel: string
+  /** 右上角读数。 */
+  readout: string
+  /** 纵轴上限。 */
+  max: number
+  /** 纵轴上限的刻度文本。 */
+  maxLabel: string
+  /** 曲线。 */
+  series: ChartSeries[]
+  /** 图例（可选）。 */
+  legend?: ChartLegend[]
+}
+
+/**
+ * 五张图。
+ *
+ * ⚠️ **绘制顺序即叠放顺序**：后画的压在上面。
+ * 负载那三条要按「细的先画、粗的后画」，否则 15 分钟那条会把 1 分钟那条盖掉。
+ */
+const charts = computed<ChartDef[]>(() => [
+  {
+    key: 'cpu',
+    title: t('hostMetrics.cpu'),
+    ariaLabel: t('hostMetrics.cpuTrend'),
+    readout: cpuReadout.value,
+    max: 100,
+    maxLabel: '100',
+    series: [
+      { key: 'cpu', segments: cpuSegments.value, colorClass: 'text-brand-500', width: 1.5 }
+    ]
+  },
+  {
+    key: 'memory',
+    title: t('hostMetrics.memory'),
+    ariaLabel: t('hostMetrics.memoryTrend'),
+    readout: memoryReadout.value,
+    max: 100,
+    maxLabel: '100',
+    series: [
+      { key: 'memory', segments: memorySegments.value, colorClass: 'text-status-warn', width: 1.5 }
+    ]
+  },
+  {
+    key: 'load',
+    title: t('hostMetrics.load'),
+    ariaLabel: t('hostMetrics.loadTrend'),
+    readout: load1Readout.value,
+    max: loadMax.value,
+    maxLabel: loadMax.value.toFixed(1),
+    series: [
+      {
+        key: 'load15',
+        segments: load15Segments.value,
+        colorClass: 'text-brand-300',
+        dasharray: '2 3',
+        width: 1
+      },
+      {
+        key: 'load5',
+        segments: load5Segments.value,
+        colorClass: 'text-brand-400',
+        dasharray: '6 3',
+        width: 1.25
+      },
+      { key: 'load1', segments: load1Segments.value, colorClass: 'text-brand-500', width: 1.5 }
+    ],
+    legend: [
+      {
+        key: 'load1',
+        label: t('hostMetrics.load1'),
+        value: load1Readout.value,
+        legendClass: 'border-brand-500'
+      },
+      {
+        key: 'load5',
+        label: t('hostMetrics.load5'),
+        value: load5Readout.value,
+        legendClass: 'border-dashed border-brand-400'
+      },
+      {
+        key: 'load15',
+        label: t('hostMetrics.load15'),
+        value: load15Readout.value,
+        legendClass: 'border-dotted border-brand-300'
+      }
+    ]
+  },
+  {
+    key: 'disk',
+    title: t('hostMetrics.disk'),
+    ariaLabel: t('hostMetrics.diskTrend'),
+    readout: diskReadout.value,
+    max: 100,
+    maxLabel: '100',
+    series: [
+      { key: 'disk', segments: diskSegments.value, colorClass: 'text-status-warn', width: 1.5 }
+    ]
+  },
+  {
+    key: 'network',
+    title: t('hostMetrics.network'),
+    ariaLabel: t('hostMetrics.networkTrend'),
+    readout: networkRxReadout.value,
+    max: networkMax.value,
+    // ⚠️ 刻度用**短**文本（「1.2M」）：纵轴只有 36px 宽，
+    //    带单位的「1.2 MiB/s」塞进去会把绘图区挤窄。
+    maxLabel: formatRateShort(networkMax.value),
+    series: [
+      {
+        key: 'rx',
+        segments: networkRxSegments.value,
+        colorClass: 'text-status-ok',
+        width: 1.5
+      },
+      {
+        key: 'tx',
+        segments: networkTxSegments.value,
+        colorClass: 'text-brand-400',
+        dasharray: '6 3',
+        width: 1.25
+      }
+    ],
+    legend: [
+      {
+        key: 'rx',
+        label: t('hostMetrics.networkRx'),
+        value: networkRxReadout.value,
+        legendClass: 'border-status-ok'
+      },
+      {
+        key: 'tx',
+        label: t('hostMetrics.networkTx'),
+        value: networkTxReadout.value,
+        legendClass: 'border-dashed border-brand-400'
+      }
+    ]
+  }
+])
 
 /** 读点标记的横坐标（百分比）；没有读点时为 `null`。 */
 const markerLeft = computed(() => {
@@ -284,16 +495,29 @@ const empty = computed(() => history.value.length === 0)
 <template>
   <div class="space-y-3">
     <!--
-      ⚠️ 三张图**共用一条时间轴**：悬停任意一张，三张的读点标记同时移动。
+      ⚠️ 所有图**共用一条时间轴**：悬停任意一张，其余几张的读点标记同时移动。
       每张图各画各的刻度会让「同一时刻」这件事变得要靠眼力对齐。
     -->
-
-    <!-- CPU -->
-    <div class="rounded-lg border border-line-subtle px-3 py-3">
+    <div
+      v-for="chart in charts"
+      :key="chart.key"
+      class="rounded-lg border border-line-subtle px-3 py-3"
+    >
       <div class="flex items-baseline justify-between gap-2">
-        <span class="text-xs font-medium text-content-muted">{{ t('hostMetrics.cpu') }}</span>
+        <span class="text-xs font-medium text-content-muted">{{ chart.title }}</span>
         <span class="text-xs app-tabular text-content-faint">
-          {{ activeTimeText }} · {{ cpuReadout }}
+          {{ activeTimeText }} · {{ chart.readout }}
+        </span>
+      </div>
+
+      <!-- 图例：多条线时用**标签 + 线型**区分（颜色相近时靠线型也能认出来） -->
+      <div
+        v-if="chart.legend"
+        class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-content-faint"
+      >
+        <span v-for="item in chart.legend" :key="item.key" class="flex items-center gap-1">
+          <span class="inline-block w-4 border-t-2" :class="item.legendClass" aria-hidden="true" />
+          {{ item.label }} {{ item.value }}
         </span>
       </div>
 
@@ -303,7 +527,9 @@ const empty = computed(() => history.value.length === 0)
 
       <div v-else class="mt-2 flex gap-2">
         <div class="relative w-9 shrink-0 h-24">
-          <span class="absolute right-0 top-0 text-[10px] leading-none text-content-faint">100</span>
+          <span class="absolute right-0 top-0 text-[10px] leading-none text-content-faint">
+            {{ chart.maxLabel }}
+          </span>
           <span class="absolute right-0 bottom-0 text-[10px] leading-none text-content-faint">0</span>
         </div>
 
@@ -311,159 +537,7 @@ const empty = computed(() => history.value.length === 0)
           class="relative h-24 flex-1 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
           tabindex="0"
           role="img"
-          :aria-label="t('hostMetrics.cpuTrend')"
-          @mousemove="onMove"
-          @mouseleave="onLeave"
-          @keydown="onKeydown"
-        >
-          <svg
-            class="absolute inset-0 w-full h-full"
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <line x1="0" y1="0" x2="100" y2="0" stroke="currentColor" stroke-width="1"
-              vector-effect="non-scaling-stroke" class="text-line-subtle" />
-            <line x1="0" y1="100" x2="100" y2="100" stroke="currentColor" stroke-width="1"
-              vector-effect="non-scaling-stroke" class="text-line-subtle" />
-            <polyline
-              v-for="(segment, index) in cpuSegments"
-              :key="index"
-              :points="polylineOf(segment, 100)"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linejoin="round"
-              stroke-linecap="round"
-              vector-effect="non-scaling-stroke"
-              class="text-brand-500"
-            />
-          </svg>
-
-          <div
-            v-if="markerLeft !== null"
-            class="absolute inset-y-0 w-px bg-brand-400"
-            :style="{ left: `${markerLeft}%` }"
-            aria-hidden="true"
-          />
-        </div>
-      </div>
-
-      <div v-if="!empty" class="mt-1 ml-11 flex justify-between text-[10px] text-content-faint">
-        <span>{{ startLabel }}</span>
-        <span>{{ endLabel }}</span>
-      </div>
-    </div>
-
-    <!-- 内存 -->
-    <div class="rounded-lg border border-line-subtle px-3 py-3">
-      <div class="flex items-baseline justify-between gap-2">
-        <span class="text-xs font-medium text-content-muted">{{ t('hostMetrics.memory') }}</span>
-        <span class="text-xs app-tabular text-content-faint">
-          {{ activeTimeText }} · {{ memoryReadout }}
-        </span>
-      </div>
-
-      <div v-if="empty" class="mt-3 h-24 flex items-center justify-center text-xs text-content-faint">
-        {{ t('hostMetrics.noSample') }}
-      </div>
-
-      <div v-else class="mt-2 flex gap-2">
-        <div class="relative w-9 shrink-0 h-24">
-          <span class="absolute right-0 top-0 text-[10px] leading-none text-content-faint">100</span>
-          <span class="absolute right-0 bottom-0 text-[10px] leading-none text-content-faint">0</span>
-        </div>
-
-        <div
-          class="relative h-24 flex-1 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-          tabindex="0"
-          role="img"
-          :aria-label="t('hostMetrics.memoryTrend')"
-          @mousemove="onMove"
-          @mouseleave="onLeave"
-          @keydown="onKeydown"
-        >
-          <svg
-            class="absolute inset-0 w-full h-full"
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <line x1="0" y1="0" x2="100" y2="0" stroke="currentColor" stroke-width="1"
-              vector-effect="non-scaling-stroke" class="text-line-subtle" />
-            <line x1="0" y1="100" x2="100" y2="100" stroke="currentColor" stroke-width="1"
-              vector-effect="non-scaling-stroke" class="text-line-subtle" />
-            <polyline
-              v-for="(segment, index) in memorySegments"
-              :key="index"
-              :points="polylineOf(segment, 100)"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linejoin="round"
-              stroke-linecap="round"
-              vector-effect="non-scaling-stroke"
-              class="text-status-warn"
-            />
-          </svg>
-
-          <div
-            v-if="markerLeft !== null"
-            class="absolute inset-y-0 w-px bg-brand-400"
-            :style="{ left: `${markerLeft}%` }"
-            aria-hidden="true"
-          />
-        </div>
-      </div>
-
-      <div v-if="!empty" class="mt-1 ml-11 flex justify-between text-[10px] text-content-faint">
-        <span>{{ startLabel }}</span>
-        <span>{{ endLabel }}</span>
-      </div>
-    </div>
-
-    <!-- 平均负载（1 / 5 / 15 分钟三条曲线） -->
-    <div class="rounded-lg border border-line-subtle px-3 py-3">
-      <div class="flex items-baseline justify-between gap-2">
-        <span class="text-xs font-medium text-content-muted">{{ t('hostMetrics.load') }}</span>
-        <span class="text-xs app-tabular text-content-faint">
-          {{ activeTimeText }} · {{ load1Readout }}
-        </span>
-      </div>
-
-      <!-- 图例：三条线用**标签 + 线型**区分（颜色相近时靠线型也能认出来） -->
-      <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-content-faint">
-        <span class="flex items-center gap-1">
-          <span class="inline-block w-4 border-t-2 border-brand-500" aria-hidden="true" />
-          {{ t('hostMetrics.load1') }} {{ load1Readout }}
-        </span>
-        <span class="flex items-center gap-1">
-          <span class="inline-block w-4 border-t-2 border-dashed border-brand-400" aria-hidden="true" />
-          {{ t('hostMetrics.load5') }} {{ load5Readout }}
-        </span>
-        <span class="flex items-center gap-1">
-          <span class="inline-block w-4 border-t-2 border-dotted border-brand-300" aria-hidden="true" />
-          {{ t('hostMetrics.load15') }} {{ load15Readout }}
-        </span>
-      </div>
-
-      <div v-if="empty" class="mt-3 h-24 flex items-center justify-center text-xs text-content-faint">
-        {{ t('hostMetrics.noSample') }}
-      </div>
-
-      <div v-else class="mt-2 flex gap-2">
-        <div class="relative w-9 shrink-0 h-24">
-          <span
-            class="absolute right-0 top-0 text-[10px] leading-none text-content-faint app-tabular"
-          >{{ loadMax.toFixed(1) }}</span>
-          <span class="absolute right-0 bottom-0 text-[10px] leading-none text-content-faint">0</span>
-        </div>
-
-        <div
-          class="relative h-24 flex-1 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-          tabindex="0"
-          role="img"
-          :aria-label="t('hostMetrics.loadTrend')"
+          :aria-label="chart.ariaLabel"
           @mousemove="onMove"
           @mouseleave="onLeave"
           @keydown="onKeydown"
@@ -479,42 +553,21 @@ const empty = computed(() => history.value.length === 0)
             <line x1="0" y1="100" x2="100" y2="100" stroke="currentColor" stroke-width="1"
               vector-effect="non-scaling-stroke" class="text-line-subtle" />
 
-            <polyline
-              v-for="(segment, index) in load15Segments"
-              :key="`15-${index}`"
-              :points="polylineOf(segment, loadMax)"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1"
-              stroke-dasharray="2 3"
-              stroke-linejoin="round"
-              vector-effect="non-scaling-stroke"
-              class="text-brand-300"
-            />
-            <polyline
-              v-for="(segment, index) in load5Segments"
-              :key="`5-${index}`"
-              :points="polylineOf(segment, loadMax)"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.25"
-              stroke-dasharray="6 3"
-              stroke-linejoin="round"
-              vector-effect="non-scaling-stroke"
-              class="text-brand-400"
-            />
-            <polyline
-              v-for="(segment, index) in load1Segments"
-              :key="`1-${index}`"
-              :points="polylineOf(segment, loadMax)"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linejoin="round"
-              stroke-linecap="round"
-              vector-effect="non-scaling-stroke"
-              class="text-brand-500"
-            />
+            <template v-for="series in chart.series" :key="series.key">
+              <polyline
+                v-for="(segment, index) in series.segments"
+                :key="`${series.key}-${index}`"
+                :points="polylineOf(segment, chart.max)"
+                fill="none"
+                stroke="currentColor"
+                :stroke-width="series.width ?? 1.5"
+                :stroke-dasharray="series.dasharray"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+                vector-effect="non-scaling-stroke"
+                :class="series.colorClass"
+              />
+            </template>
           </svg>
 
           <div

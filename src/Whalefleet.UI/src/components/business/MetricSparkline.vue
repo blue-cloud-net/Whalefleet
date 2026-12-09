@@ -29,7 +29,7 @@ const props = withDefaults(
     /** 纵轴上限；`<= 0` 时退化成序列峰值。 */
     max: number
     /** 指标种类：只决定描边色。 */
-    tone?: 'cpu' | 'memory' | 'network' | 'load'
+    tone?: 'cpu' | 'memory' | 'network' | 'load' | 'disk'
     /**
      * 悬浮提示 / 无障碍文本。
      *
@@ -48,14 +48,21 @@ const props = withDefaults(
  * 虽然能继承 `currentColor`，但颜色本身仍要落在一个真实存在的工具类上——
  * 早先内存那条用的是 `text-surface-accent`，而 `surface` 色板里**没有** `accent`，
  * 于是那个类静默不生效、曲线一直在吃父元素颜色（看不出是 bug）。
+ *
+ * ## 颜色的语义（0.19.0）
+ * 蓝 = 算力（CPU 深、负载浅）、琥珀 = **占用率**（内存与磁盘同色）、
+ * 绿 = 吞吐（网络）。磁盘与内存同色不是偷懒：它们回答的是同一个问题
+ * （「装了多少」），用户扫一眼卡片就能把它们归成一类。
  */
-const TONE_CLASS: Record<'cpu' | 'memory' | 'network' | 'load', string> = {
+const TONE_CLASS: Record<'cpu' | 'memory' | 'network' | 'load' | 'disk', string> = {
   cpu: 'text-brand-500',
   memory: 'text-status-warn',
   network: 'text-status-ok',
   // 负载：品牌色的浅一档——它与 CPU 都是「机器压力」，但不是同一件事，
   // 用同一个满饱和的品牌色会让两张卡看起来像同一个指标。
-  load: 'text-brand-300'
+  load: 'text-brand-300',
+  // 磁盘：与内存同色（都是「占用率」）。
+  disk: 'text-status-warn'
 }
 
 const points = computed(() => toPolyline(props.values, props.max))
