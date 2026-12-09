@@ -254,6 +254,20 @@ public static class ApplicationServiceCollectionExtensions
         // 告警评估器：后台服务，Singleton；内部自建作用域访问 Scoped 仓储与服务。
         services.AddHostedService<AlertEvaluationWorker>();
 
+        // 容器占用聚合（0.19.0 容器使用状态页）。选项形状在应用层，绑定与校验在 Api 层
+        // （与 RealtimeOptions / FilesOptions 同一处理方式）。
+        services.AddOptions<UsageOptions>();
+
+        // 聚合器：Singleton——它持有采样订阅与「最近一帧」缓存，必须跨请求共享；
+        // 否则每个请求都拿到一份互不相识的实例，订阅会被反复开关、采样永远攒不起来。
+        services.AddSingleton<ContainerUsageAggregator>();
+
+        // 用例：Scoped——依赖 Scoped 的容器列表用例（容器级权限依赖当前请求的用户身份）。
+        services.AddScoped<ContainerUsageService>();
+
+        // 空闲清理：后台服务，Singleton；周期性释放长时间没有查询的主机的订阅。
+        services.AddHostedService<ContainerUsageReleaseWorker>();
+
         
         return services;
     }

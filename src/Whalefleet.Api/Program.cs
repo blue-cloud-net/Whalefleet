@@ -64,6 +64,10 @@ builder.Services.AddApiCors(builder.Configuration);
 // 必须在 AddInfrastructure 之后：Hub 要用主机访问器与权限判定（都由基础设施层注册）。
 builder.Services.AddApiRealtime(builder.Configuration);
 
+// 容器占用聚合（0.19.0 容器使用状态页）的配置绑定与校验。
+// 与 RealtimeOptions / TerminalOptions / FilesOptions 同一处理：绑定是入站适配器的职责。
+builder.Services.AddApiUsage(builder.Configuration);
+
 // 交互式终端（0.8.0）：Terminal 配置节 + 每用户会话计数器。
 // 与实时通道同理，必须在 AddInfrastructure 之后（用例服务依赖主机访问器与权限判定）。
 builder.Services.AddApiTerminal(builder.Configuration);

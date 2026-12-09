@@ -1,0 +1,415 @@
+using System.Collections.Concurrent;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using Whalefleet.Application.Abstractions.Realtime;
+
+namespace Whalefleet.Application.Containers;
+
+/// <summary>
+/// 容器占用聚合器（0.19.0 容器使用状态页的服务端一侧）。
+/// </summary>
+/// <remarks>
+/// <para><b>它解决什么</b>：站内的「容器占用排名」需要**同时**知道几十个容器的实时占用，
+/// 而实时通路上每连接最多只能订阅 20 个容器（<c>Realtime:MaxStatsSubscriptionsPerConnection</c>）。
+/// 前端逐个订阅撑不起一张跨容器的表 ⇒ 聚合必须发生在服务端。</para>
+/// <para><b>它不新开 Docker 流</b>：采样器（<see cref="IContainerStatsSampler"/>）是进程内共享单例，
+/// 一个容器只占一条到守护进程的流。已被列表页或告警评估器订阅的容器，在这里再订阅也**不增加**流。</para>
+/// <para><b>为什么长期持有订阅</b>：采样器在最后一个订阅者离开后有空闲宽限期
+/// （<c>Realtime:StatsSamplerIdleGraceSeconds</c>）才停泵，并**清空环形缓冲**。
+/// 「每次请求订阅→读一帧→释放」会让流反复开关，而且每次都要从零开始攒采样，
+/// 容器 CPU% 永远拿不到有效前帧 ⇒ 页面上的数字要么是空的，要么一直是首帧的 0。</para>
+/// <para><b>为什么每个订阅还要配一个后台消费任务</b>：订阅句柄的 <c>History</c> 是
+/// <b>订阅时刻</b>的环形缓冲快照，**首次订阅时可能是空的**（泵还没跑出第一帧）。
+/// 而实时帧只从订阅的频道里出来，不消费就拿不到 ⇒ 必须有人持续读它并把最新一帧存下来。</para>
+/// </remarks>
+public sealed class ContainerUsageAggregator
+{
+    private readonly ConcurrentDictionary<string, HostState> _hosts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly IContainerStatsSampler _sampler;
+    private readonly IOptions<UsageOptions> _options;
+    private readonly ILogger<ContainerUsageAggregator> _logger;
+
+    /// <summary>
+    /// 初始化聚合器。
+    /// </summary>
+    /// <param name="sampler">共享采样器。</param>
+    /// <param name="options">聚合选项。</param>
+    /// <param name="logger">日志。</param>
+    /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
+    public ContainerUsageAggregator(
+        IContainerStatsSampler sampler,
+        IOptions<UsageOptions> options,
+        ILogger<ContainerUsageAggregator> logger)
+    {
+        ArgumentNullException.ThrowIfNull(sampler);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        _sampler = sampler;
+        _options = options;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// 按可见容器列表同步订阅并组装占用快照。
+    /// </summary>
+    /// <param name="hostId">主机标识（主机名）。</param>
+    /// <param name="visible">
+    /// 当前用户**可见**的运行中容器（调用方已完成容器级权限过滤，且过滤先于计数）。
+    /// </param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>占用快照。</returns>
+    /// <remarks>
+    /// <b>为什么授权不在这里做</b>：容器级权限依赖当前请求的用户身份，
+    /// 而本类是单例、没有请求上下文 ⇒ 可见列表由请求作用域内的用例算好后传进来。
+    /// </remarks>
+    public async Task<ContainerUsageResult> BuildAsync(
+        string hostId,
+        IReadOnlyList<ContainerSummary> visible,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hostId);
+        ArgumentNullException.ThrowIfNull(visible);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var options = _options.Value;
+        var state = _hosts.GetOrAdd(hostId, static _ => new HostState());
+        List<ContainerSubscription> stale = [];
+
+        ContainerUsageResult result;
+        lock (state.Gate)
+        {
+            state.LastQueryAt = DateTimeOffset.UtcNow;
+
+            var selected = SelectContainers(visible, state, options.MaxContainersPerHost);
+
+            // 释放不再需要的订阅：容器已不可见、已停止，或本轮被上限挤出去了
+            foreach (var pair in state.Containers.ToArray())
+            {
+                if (selected.Exists(item => string.Equals(item.Id, pair.Key, StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+
+                stale.Add(pair.Value);
+                state.Containers.Remove(pair.Key);
+            }
+
+            // 补齐本轮要采样的容器
+            foreach (var item in selected)
+            {
+                if (state.Containers.ContainsKey(item.Id))
+                {
+                    continue;
+                }
+
+                var subscription = this.Subscribe(hostId, item.Id);
+                if (subscription is not null)
+                {
+                    state.Containers[item.Id] = subscription;
+                }
+            }
+
+            var entries = new List<ContainerUsageEntry>(selected.Count);
+            foreach (var item in selected)
+            {
+                ContainerStatsSample? latest = null;
+                if (state.Containers.TryGetValue(item.Id, out var subscription))
+                {
+                    latest = Volatile.Read(ref subscription.Latest);
+                }
+
+                entries.Add(BuildEntry(item, latest));
+            }
+
+            result = new ContainerUsageResult(entries, selected.Count, visible.Count, selected.Count < visible.Count);
+        }
+
+        // 释放放在锁外：退订会回调采样器，而采样器有自己的一把锁
+        foreach (var subscription in stale)
+        {
+            await subscription.DisposeAsync().ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// 释放长时间没有查询的主机的采样订阅。
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>释放的订阅数。</returns>
+    /// <remarks>
+    /// <b>为什么必须周期执行</b>：只在查询时判断空闲的话，「查过一次就走」的主机会永久占着
+    /// Docker 流——没人再问它，也没人释放它。
+    /// </remarks>
+    public async Task<int> ReleaseIdleHostsAsync(CancellationToken cancellationToken = default)
+    {
+        var options = _options.Value;
+        var cutoff = DateTimeOffset.UtcNow.AddMinutes(-options.HostIdleReleaseMinutes);
+        var released = new List<ContainerSubscription>();
+
+        foreach (var pair in _hosts)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var state = pair.Value;
+
+            lock (state.Gate)
+            {
+                if (state.LastQueryAt > cutoff)
+                {
+                    continue;
+                }
+
+                released.AddRange(state.Containers.Values);
+                state.Containers.Clear();
+            }
+        }
+
+        foreach (var subscription in released)
+        {
+            await subscription.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (released.Count > 0)
+        {
+            _logger.LogInformation("已释放 {Count} 个空闲容器的占用采样订阅", released.Count);
+        }
+
+        return released.Count;
+    }
+
+    /// <summary>
+    /// 选出本轮要采样的容器。
+    /// </summary>
+    /// <param name="visible">可见容器列表。</param>
+    /// <param name="state">主机状态。</param>
+    /// <param name="max">上限。</param>
+    /// <returns>选中的容器（数量不超过 <paramref name="max"/>）。</returns>
+    /// <remarks>
+    /// <b>为什么「已有订阅的优先」</b>：上限截断时如果每次都按列表顺序取前 N 个，
+    /// 列表顺序一变（容器重启、创建顺序变化）就会换掉一批容器 ⇒ 页面上正在看的数字突然变成另一批容器的。
+    /// 保持已订阅的容器优先 ⇒ 采样对象稳定，只有真正超出上限时才会轮换。
+    /// </remarks>
+    private static List<ContainerSummary> SelectContainers(
+        IReadOnlyList<ContainerSummary> visible,
+        HostState state,
+        int max)
+    {
+        var selected = new List<ContainerSummary>(Math.Min(visible.Count, max));
+        if (max <= 0)
+        {
+            return selected;
+        }
+
+        foreach (var item in visible)
+        {
+            if (selected.Count >= max)
+            {
+                break;
+            }
+
+            if (state.Containers.ContainsKey(item.Id))
+            {
+                selected.Add(item);
+            }
+        }
+
+        foreach (var item in visible)
+        {
+            if (selected.Count >= max)
+            {
+                break;
+            }
+
+            if (state.Containers.ContainsKey(item.Id))
+            {
+                continue;
+            }
+
+            selected.Add(item);
+        }
+
+        return selected;
+    }
+
+    /// <summary>
+    /// 建立一个容器的订阅并启动它的帧消费任务。
+    /// </summary>
+    /// <param name="hostId">主机标识（主机名）。</param>
+    /// <param name="containerId">容器标识。</param>
+    /// <returns>订阅；失败时返回 <see langword="null"/>（该容器本轮不参与统计）。</returns>
+    private ContainerSubscription? Subscribe(string hostId, string containerId)
+    {
+        try
+        {
+            var subscription = _sampler.Subscribe(hostId, containerId);
+            var entry = new ContainerSubscription(containerId, subscription, _logger);
+
+            // 历史缓冲里已经有帧 ⇒ 直接取最新的一帧，不必等实时流推过来
+            if (subscription.History.Count > 0)
+            {
+                Volatile.Write(ref entry.Latest, subscription.History[^1]);
+            }
+
+            entry.Consumer = this.ConsumeAsync(entry);
+            return entry;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "容器 {ContainerId} 的占用采样订阅建立失败", containerId);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 持续消费订阅的实时帧，把最新一帧存进缓存。
+    /// </summary>
+    /// <param name="entry">订阅条目。</param>
+    /// <returns>任务。</returns>
+    private async Task ConsumeAsync(ContainerSubscription entry)
+    {
+        try
+        {
+            await foreach (var sample in entry.Subscription.ReadAllAsync(entry.Cts.Token).ConfigureAwait(false))
+            {
+                Volatile.Write(ref entry.Latest, sample);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 释放订阅时的正常取消
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "容器 {ContainerId} 的占用帧消费中断", entry.ContainerId);
+        }
+    }
+
+    /// <summary>
+    /// 组装单个容器的条目。
+    /// </summary>
+    /// <param name="item">容器列表项。</param>
+    /// <param name="sample">最近一帧；尚未到达时为 <see langword="null"/>。</param>
+    /// <returns>占用条目。</returns>
+    private static ContainerUsageEntry BuildEntry(ContainerSummary item, ContainerStatsSample? sample)
+    {
+        if (sample is null)
+        {
+            return new ContainerUsageEntry(item.Id, item.Name, item.Image, item.State, null, null, null, null, null, null);
+        }
+
+        return new ContainerUsageEntry(
+            item.Id,
+            item.Name,
+            item.Image,
+            item.State,
+            sample.CpuPercent,
+            sample.MemoryUsage,
+            sample.MemoryLimit,
+            sample.NetworkRxBytesPerSecond,
+            sample.NetworkTxBytesPerSecond,
+            sample.Timestamp);
+    }
+
+    /// <summary>
+    /// 一台主机的聚合状态。
+    /// </summary>
+    private sealed class HostState
+    {
+        /// <summary>主机级锁：状态变更都是短临界区。</summary>
+        public object Gate { get; } = new();
+
+        /// <summary>容器标识 → 订阅。</summary>
+        public Dictionary<string, ContainerSubscription> Containers { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>最近一次查询的时刻；用于空闲释放。</summary>
+        public DateTimeOffset LastQueryAt { get; set; }
+    }
+
+    /// <summary>
+    /// 一个容器的订阅条目。
+    /// </summary>
+    private sealed class ContainerSubscription : IAsyncDisposable
+    {
+        private readonly CancellationTokenSource _cts = new();
+        private int _disposed;
+
+        /// <summary>
+        /// 初始化订阅条目。
+        /// </summary>
+        /// <param name="containerId">容器标识。</param>
+        /// <param name="subscription">采样器返回的订阅句柄。</param>
+        /// <param name="logger">日志。</param>
+        public ContainerSubscription(string containerId, ContainerStatsSubscription subscription, ILogger logger)
+        {
+            this.ContainerId = containerId;
+            this.Subscription = subscription;
+            _logger = logger;
+        }
+
+        /// <summary>日志（由外层注入——嵌套类没有外层实例引用）。</summary>
+        private readonly ILogger _logger;
+
+        /// <summary>容器标识（写日志用）。</summary>
+        public string ContainerId { get; }
+
+        /// <summary>采样器返回的订阅句柄。</summary>
+        public ContainerStatsSubscription Subscription { get; }
+
+        /// <summary>帧消费任务的取消源。</summary>
+        public CancellationTokenSource Cts => _cts;
+
+        /// <summary>帧消费任务。</summary>
+        public Task? Consumer { get; set; }
+
+        /// <summary>最近一帧；尚未到达时为 <see langword="null"/>。</summary>
+        public ContainerStatsSample? Latest;
+
+        /// <inheritdoc />
+        public async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                await _cts.CancelAsync().ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException)
+            {
+                // 已经释放过了
+            }
+
+            try
+            {
+                await this.Subscription.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                // 退订失败不影响其它容器
+                _logger.LogWarning(ex, "容器 {ContainerId} 的占用采样订阅释放失败", this.ContainerId);
+            }
+
+            var consumer = this.Consumer;
+            if (consumer is not null)
+            {
+                try
+                {
+                    await consumer.ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "容器 {ContainerId} 的占用帧消费任务结束异常", this.ContainerId);
+                }
+            }
+
+            _cts.Dispose();
+        }
+    }
+}
