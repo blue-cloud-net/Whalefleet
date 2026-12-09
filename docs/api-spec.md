@@ -1150,7 +1150,9 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
   `/info` 只给 `NCPU` / `MemTotal` 这样的静态上限，`docker stats` 只针对容器。
   用容器聚合值冒充宿主机指标，会让同一个页面出现两套口径，比不给更糟。
   经 Agent 采集的 **CPU / 内存 / 负载**三项在 `0.19.0` 交付（见下节「指标与可观测性」）；
-  **网络与磁盘吞吐仍不做**——容器口径与宿主对不上。
+  **磁盘容量与网卡收发字节**在 `0.19.0` 阶段二补齐（同样经 Agent 上报或平台本地采集，
+  不经 Docker API）；
+  **容器口径的吞吐仍不做**——容器与宿主的口径对不上，混进同一张表只会两套数字打架。
 - **一次性 stats API**：`POST /api/v1/hosts/{hostId}/containers/stats`（单次 `docker stats --no-stream`）
   明确不做，实时值走 `0.5.0` 的 Hub。
 - **历史指标持久化**：进程内只留最近 60 点环形缓冲供 sparkline，**不落库**。
@@ -1168,9 +1170,10 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 
 > **一个 GET、一个 POST**：前者是 Prometheus 采集器的约定，后者是本项目「读操作也走 POST」的 RPC 风格。
 >
-> **指标标签**：全站只允许 9 个标签名——`method` / `route`（**路由模板**，不是原始路径）/
+> **指标标签**：全站只允许 10 个标签名——`method` / `route`（**路由模板**，不是原始路径）/
 > `status` / `host`（主机名）/ `operation`（数据库操作）/ `cpu` / `mode`（CPU 模式）/
-> `name`（容器名）/ `image`（镜像名）；**每个指标允许哪几个是逐条声明的**，未登记的标签名直接抛异常。
+> `device`（设备名：被测文件系统的探测路径或网卡名）/ `name`（容器名）/ `image`（镜像名）；
+> **每个指标允许哪几个是逐条声明的**，未登记的标签名直接抛异常。
 > **禁止**把 `containerId` 或原始 URL 路径作为标签——那是高基数，会把采集端撑爆。
 > 404 的 `route` 标签恒为固定值 `unmatched`。
 >
@@ -1178,10 +1181,16 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 > `whalefleet_node_*` = 平台自身；族外的名字一律拒绝登记。
 >
 > **哪些序列什么时候存在**：
-> - **宿主机指标（`node_*`）只有 Agent 主机才有**——Socket / TCP 主机**不产生**这些序列，
->   而不是产出一条值为 0 的序列（不拿 0 冒充「采集不到」）；
+> - **宿主机指标（`node_*`）只在有采集通道的主机上存在**——Agent 主机由 Agent 上报，
+>   本地 Socket 主机可由平台**本地采集**（`LocalHostMetrics:Enabled=true`，默认关闭）；
+>   没有采集通道的主机**不产生**这些序列，而不是产出一条值为 0 的序列（不拿 0 冒充「采集不到」）；
 > - **容器指标（`container_*`）按订阅生成**——复用既有 `ContainerStatsHub` 的订阅式采样，
 >   **有订阅才有序列**，停订后序列被删除（Prometheus 侧收到 stale）。
+>
+> **`Metrics:Enabled` 只管「要不要把指标暴露给采集器」**：它控制 `/metrics` 端点是否注册
+> （关闭 ⇒ 404），**不控制宿主机指标的采集**——采样、站内查询与失效序列的清理始终执行。
+> 关掉导出只是「不给采集器看」，不会让站内界面跟着没数据。
+> 但 Prometheus 要抓到这些序列，`/metrics` 端点就得开着。
 >
 > **`/metrics` 请求本身不计入 HTTP 指标**——否则采集器每抓一次就多一条自指样本。
 >
@@ -1208,6 +1217,110 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 > **history 每一项都是完整快照**（CPU 全量 + 内存全量），不是精简投影：
 > 按 16 核 × 2 个 mode + 30 个内存字段的规模实测，60 点历史的响应体约 200 KB，
 > 集成测试以 400 KB 为上限兜住「history 不再截断」这类回归。
+
+#### 采样快照与指标视图的新增字段（0.19 阶段二）
+
+下列字段是 0.19 阶段二补齐的。**全部是可选成员，且追加在末尾**——老客户端不受影响；
+历史环形缓冲里的旧采样反序列化时它们为 `null`，界面按「这一版采集器不提供」处理，
+而不是把它当成 0。
+
+采样快照（`current` 与 `history` 的每一项）新增：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `disk` | `object?` | 被测文件系统的容量口径；采集不到时为 `null` |
+| `network` | `array?` | 参与聚合的网卡累计收发字节；采集不到时为 `null` |
+| `networkRxBytesPerSecond` | `number?` | 接收速率（字节/秒）；**算不出来时为 `null`，不是 0** |
+| `networkTxBytesPerSecond` | `number?` | 发送速率（字节/秒）；同上 |
+| `items` | `array?` | 逐项状态与原因码 |
+| `source` | `string?` | 采集来源：`platform-local` / `agent-direct` / `agent-edge` |
+
+指标视图（响应的 `data`）新增：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `source` | `string?` | 采集来源；没有采样时为 `null` |
+| `scope` | `object?` | 采集范围（被测磁盘路径与参与聚合的网卡）；没有采样时为 `null` |
+| `items` | `array?` | 逐项状态与原因码；没有采样时为 `null` |
+
+```jsonc
+// POST /api/v1/hosts/{hostId}/metrics  →  Response.data（0.19 阶段二新增的字段）
+{
+  "available": true,
+  "lastSeenAt": "2026-12-01T10:00:00Z",
+  "current": {
+    "load1": 0.42,
+    "cpu": [ { "cpu": "0", "mode": "user", "seconds": 1234.5, "guest": false } ],
+    "memory": [ { "key": "MemTotal_bytes", "value": 17179869184 } ],
+
+    // ↓ 新增：被测文件系统的容量口径
+    "disk": {
+      "path": "/run/host-metrics/disk-probe",  // 被测路径（同一文件系统上的任意路径）
+      "totalBytes": 107374182400,
+      "usedBytes": 42949672960,
+      "availableBytes": 59055800320,          // 非特权用户可用空间，与 df 的 Avail 列同口径
+      "usedPercent": 42.1                     // 已用 / (已用 + 可用)
+    },
+
+    // ↓ 新增：参与聚合的网卡累计收发字节
+    "network": [
+      { "name": "eth0", "rxBytes": 1234567890, "txBytes": 987654321 }
+    ],
+
+    // ↓ 新增：速率（字节/秒）。算不出来时为 null，**不是 0**
+    "networkRxBytesPerSecond": 52428.8,
+    "networkTxBytesPerSecond": 12288.0,
+
+    // ↓ 新增：逐项状态与原因码
+    "items": [
+      { "item": "disk", "state": "ok", "reason": null },
+      { "item": "network", "state": "ok", "reason": null }
+    ],
+
+    // ↓ 新增：采集来源
+    "source": "agent-edge"                    // platform-local | agent-direct | agent-edge
+  },
+  "history": [ /* 同 current 的结构，最多 60 项，由旧到新 */ ],
+
+  // ↓ 新增：采集范围（视图层）
+  "source": "agent-edge",
+  "scope": {
+    "diskPath": "/run/host-metrics/disk-probe",
+    "networkInterfaces": [ "eth0" ]
+  },
+  "items": [ /* 同 current[].items */ ]
+}
+```
+
+> **`item` 的取值**：`cpu` / `memory` / `load` / `disk` / `network`。
+>
+> **`state` 的取值**：`ok`（有可用读数）/ `missing`（这一项没采到）/
+> `unsupported`（当前平台或部署方式不支持）/ `awaiting-sample`（还需要下一份样本）/
+> `disabled`（采集未开启）/ `failed`（采集过程出错）。
+>
+> **`reason` 的取值**（缺值时才有）：`collection-disabled` / `not-mounted`（缺少只读映射）/
+> `permission-denied` / `path-mismatch`（探针目录与 Docker 数据根目录不在同一文件系统）/
+> `interface-missing`（配置的网卡不存在）/ `agent-too-old`（旧 Agent 不具备该能力）/
+> `unsupported-platform` / `awaiting-sample` / `parse-failed`。
+> 状态与原因码都用**字符串**而不是枚举数字：数字在两端版本不一致时含义会漂，
+> 字符串则可以「不认识就当未知」。
+
+> **速率为什么在平台侧算**：速率必须由**相邻两份同来源、同接口集合**的采样相减得到，
+> 而这个前提只有持有完整序列的平台知道。平台算 ⇒ 全站只有一处口径，前端只读不算。
+> 拒绝规则与 CPU 使用率逐条对齐（重启 / 计数回退 / 无有效时间间隔），外加「接口集合变化」；
+> 任一条命中就是 `null`——「算不出来」与「确实没有流量」是两件事。
+
+> **`scope` 为什么必须有**：磁盘使用率离开「测的是哪个文件系统」就没有意义
+> （容器里的 `/` 和宿主机的 `/` 完全是两回事）；网速离开「统计了哪几个网卡」也无法核对。
+
+> **`source` 由平台判定**：同一条通道在平台看来是什么，只有平台知道
+> （Agent 自报的来源只是它自己的视角，平台以自己这条通道为准）。
+> `platform-local` 指平台在自己容器里读宿主视角的 `/proc` 采到的那一份，
+> 只存在于平台侧，不进 Agent 传输契约。
+
+> **`disk.usedPercent` 与 Prometheus 面板的使用率口径不同**：接口给的是
+> `已用 / (已用 + 可用)`（与 `df` 同口径），而外部仪表盘按
+> `1 − 可用 / 总量` 算——两者相差一个「保留块」，因此不会完全相等。
 
 ---
 
