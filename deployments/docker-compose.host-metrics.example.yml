@@ -1,0 +1,116 @@
+# ============================================================================
+# 本地宿主机指标采集 —— 可选 Compose override 示例（0.19.0）
+# ============================================================================
+#
+# ## 这是什么
+# 让**平台自己**采集它所在那台宿主机（Linux 本地 Socket 主机）的性能数据，
+# 写进该主机在平台里的条目——**不需要额外部署 Agent**。
+#
+# 采集到的五项：CPU、内存、负载、磁盘使用率、双向网速。
+#
+# ## 怎么用
+#   docker compose -f docker-compose.yml -f docker-compose.host-metrics.example.yml up -d direct
+#
+# ⚠️ **默认的 `docker compose up` 不会带上这个文件**：
+#    compose 会自动加载同目录的 `docker-compose.override.yml`，
+#    而本文件**刻意不叫那个名字**——否则所有用户的默认启动行为都会变，
+#    且下面这些 bind mount 的源路径在别人机器上通常不存在，
+#    compose 会直接报「源路径不是目录」而**一个容器都起不来**。
+#
+# ⚠️ **只适用于 `direct` 模式**（直挂 Docker socket）：
+#    `proxy` 模式下平台连的是 `tcp://socket-proxy:2375`，
+#    平台**不在**那台宿主机上，它看到的 socket 是代理容器的 ⇒
+#    平台采到的「宿主视角」数据其实来自**代理容器所在的宿主机**，
+#    而条目里的主机却指向 socket-proxy —— **口径完全对不上**。
+#    proxy 模式下请改用 Agent 采集（见 docker-compose.agent.yml）。
+#
+# ============================================================================
+
+services:
+  direct:
+    environment:
+      # 本地采集开关（默认关闭）。
+      # ⚠️ 与 `METRICS__ENABLED` **无关**：后者管「要不要导出给 Prometheus」，
+      #    这个管「站内界面有没有数据」。关掉导出不影响站内采集。
+      LOCALHOSTMETRICS__ENABLED: "true"
+
+      # 目标主机名：平台 `hosts` 表里的主机名（默认种子主机是 `local`）。
+      # ⚠️ 采集服务会**经主机仓储查这一台并校验它是本地 Socket 主机**，
+      #    校验不过就跳过采集——绝不按名字盲写，也绝不批量写。
+      LOCALHOSTMETRICS__HOSTNAME: "${HOST_METRICS_HOST_NAME:-local}"
+
+      # 期望的目标端点（**容器内**看到的 socket 路径）。
+      # 留空则只校验主机类型。填了就会比对主机条目里的端点，
+      # 不一致（条目指向另一台机器）时跳过采集——那时采到的根本不是那台机器的数据。
+      LOCALHOSTMETRICS__EXPECTEDENDPOINT: "${HOST_METRICS_SOCKET:-/var/run/docker.sock}"
+
+      # 采样间隔（秒）。默认 15 秒，与边缘模式的上报周期一致。
+      LOCALHOSTMETRICS__INTERVALSECONDS: "15"
+
+      # 磁盘探针目录（**容器内**路径）。
+      # 部署前先核对它与 Docker 数据根目录在同一文件系统：
+      #   findmnt -T /var/lib/docker   # 或 df -P /var/lib/docker
+      LOCALHOSTMETRICS__DISKPROBEPATH: /run/host-metrics/disk-probe
+
+      # 探针对应的**宿主路径**（用来和引擎自报的 DockerRootDir 核对）。
+      # 两者不一致 ⇒ 磁盘项标为「路径不匹配」而不是给一个「看着像但其实是别的盘」的百分比。
+      # 留空则跳过这项核对。
+      LOCALHOSTMETRICS__DOCKERROOTDIR: "${HOST_METRICS_DOCKER_ROOT:-}"
+
+      # 网卡计数器在哪个文件里（**容器内**路径）。
+      # ⚠️ 与下面那个挂载点配套：目录挂到 /run/host-metrics/net，
+      #    文件就是 /run/host-metrics/net/dev。
+      LOCALHOSTMETRICS__NETWORKDEVICEPATH: /run/host-metrics/net/dev
+
+      # 参与统计的网卡名（留空则按「排除回环与虚拟网卡」的默认规则）。
+      # bond 环境下真实出口是 bond0，而它的成员名带虚拟前缀会被默认规则排除，
+      # 这时由部署者点名更可靠。先用 `ip -br link` 看清有哪些接口。
+      LOCALHOSTMETRICS__NETWORKINTERFACES__0: "${HOST_METRICS_NIC:-}"
+
+    volumes:
+      # ------------------------------------------------------------------
+      # ⚠️ **只有网卡这一项需要挂载**，CPU / 内存 / 负载不需要。
+      #
+      # 原因（实测）：容器内的 `/proc/stat` 与 `/proc/meminfo` **本身就是宿主口径**
+      # （容器与宿主读到的 MemTotal 完全相同，cpu 累计值一致），
+      # 所以那三项直接读容器内的 `/proc` 即可，不必挂。
+      #
+      # 但 `/proc/net/dev` **是容器自己 netns 的视图**（只有 lo 与 eth0），
+      # 拿它算网速会得到一个与宿主无关的数字。
+      # 必须挂宿主 **PID 1 所在网络命名空间**的那份：
+      #   /proc/1/net —— PID 1 的 netns 就是宿主的默认 netns。
+      #
+      # ⚠️⚠️ **必须挂「目录」，不能挂「文件」**（2026-12-09 实测）：
+      #    挂 `/proc/1/net/dev`（单个文件）会直接失败——
+      #      `error mounting "/proc/1/net/dev" ... no such file or directory`
+      #    同一台机器上 `/proc/1/status` 这类普通 proc 文件能挂、
+      #    `/proc/net` 整个目录也能挂，唯独 `net/dev` 这个文件挂不上。
+      #    procfs 的 net 文件不是普通文件（stat 大小恒为 0、内容按读取时生成），
+      #    bind mount 到它上面会失败。
+      #    ⇒ 挂**目录** `/proc/1/net`，采集器去读目录里的 `dev`。
+      #
+      #    暴露面比挂单个文件大一点（同一目录里还有 arp / route / sockstat 等
+      #    宿主网络元数据），但它们都是只读的网络信息，不含凭据。
+      # ------------------------------------------------------------------
+      - type: bind
+        source: /proc/1/net
+        target: /run/host-metrics/net
+        read_only: true
+        # ⚠️ create_host_path: false ⇒ 源路径不存在时**直接报错**，
+        #    而不是让 Docker 悄悄建一个同名目录挂进去。
+        #    后者会让采集读到空文件，表现为「网卡一直缺值」却查不出原因。
+        bind:
+          create_host_path: false
+
+      # 磁盘探针目录：宿主上的一个目录，须与 Docker 数据根目录**同一文件系统**。
+      # 对它做 statvfs 拿到的就是那个文件系统的容量口径（与 `df -P` 同口径）。
+      #
+      # ⚠️ 刻意**不**挂 `/var/lib/docker` 本身：暴露面更大，
+      #    且各发行版路径不同（/var/lib/docker vs /data/docker）。
+      #    用一个同文件系统的普通目录做探针即可。
+      - type: bind
+        source: "${HOST_METRICS_DISK_PROBE:?set the disk probe directory}"
+        target: /run/host-metrics/disk-probe
+        read_only: true
+        bind:
+          create_host_path: false
