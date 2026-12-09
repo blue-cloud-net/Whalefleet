@@ -400,7 +400,10 @@ export function containerHandlers(scenario: () => MockScenario) {
         containers,
         sampledCount: containers.length,
         runningCount: running.length,
-        truncated: containers.length < running.length
+        // ⚠️ 截断只表示「被每主机采样上限（100）挤掉了」；
+        // 这里「只采样 3 个」是**覆盖率不足**（sampledCount < runningCount），不是截断——
+        // 与后端 ContainerUsageAggregator 的口径保持一致，否则界面会误报「已达上限」。
+        truncated: running.length > 100
       }))
     }),
 

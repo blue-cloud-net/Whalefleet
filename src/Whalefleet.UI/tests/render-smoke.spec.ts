@@ -197,8 +197,9 @@ vi.mock('../src/api/container', () => ({
   //
   // ⚠️ 夹具必须复刻后端那些「容易被忽略」的语义：
   // ① 有一条**首帧未到**（各项为 null ⇒ 界面显示「采集中」）；
-  // ② 采样覆盖率不足（sampledCount < runningCount ⇒ 界面要显示覆盖率提示）；
-  // ③ 被上限截断（truncated = true）。
+  // ② 采样覆盖率不足（sampledCount < runningCount ⇒ 界面要显示覆盖率提示）。
+  // ⚠️ 夹具里的 runningCount = 5 远未到每主机上限（100）⇒ truncated 必须是 false：
+  // 「被上限截断」是另一条路径，由单独的用例覆盖（runningCount > 100）。
   getContainerUsage: vi.fn(async () => ({
     containers: [
       {
@@ -228,7 +229,7 @@ vi.mock('../src/api/container', () => ({
     ],
     sampledCount: 2,
     runningCount: 5,
-    truncated: true
+    truncated: false
   }))
 }))
 
@@ -1080,6 +1081,47 @@ describe('0.19.0 容器使用状态页渲染冒烟', () => {
     expect(wrapper.text()).toContain('采集中')
     // ⚠️ 采样覆盖率不足必须说出口，否则「采样了 2 个」会被读成「全机 2 个」
     expect(wrapper.text()).toContain('仅统计已采样的')
+    wrapper.unmount()
+  })
+
+  it('达到每主机采样上限时如实提示「已达上限」', async () => {
+    const { getContainerUsage } = await import('../src/api/container')
+
+    // 可见的运行中容器超过每主机上限（100）⇒ 被上限截断。
+    // ⚠️ 这一条与「覆盖率不足」是**两回事**：截断必须说「已达上限」，
+    // 而不是把「采样了一部分」说成「全机就这些」。
+    vi.mocked(getContainerUsage).mockResolvedValueOnce({
+      containers: [
+        {
+          containerId: 'abc123',
+          containerName: 'web',
+          image: 'nginx:latest',
+          state: 'running',
+          cpuPercent: 12.5,
+          memoryUsage: 268435456,
+          memoryLimit: 536870912,
+          networkRxBytesPerSecond: 1024,
+          networkTxBytesPerSecond: 512,
+          sampleTimestamp: '2026-12-10T00:00:00Z'
+        }
+      ],
+      sampledCount: 1,
+      runningCount: 120,
+      truncated: true
+    })
+
+    const Panel = (await import('../src/components/business/ContainerUsagePanel.vue')).default
+
+    // 用另一台主机：store 对同一主机的重复 start 会短路，不会再发请求
+    const wrapper = await mountSmoke(Panel, { props: { hostId: 'prod-02' } })
+
+    await wrapper.vm.$nextTick()
+    await Promise.resolve()
+    await Promise.resolve()
+    await wrapper.vm.$nextTick()
+
+    expect(templateBugs(), '渲染期告警').toEqual([])
+    expect(wrapper.text()).toContain('已达每主机采样上限')
     wrapper.unmount()
   })
 

@@ -46,7 +46,11 @@ public sealed record ContainerUsageEntry(
 /// <param name="Containers">参与统计的容器条目。</param>
 /// <param name="SampledCount">实际建立采样订阅的容器数。</param>
 /// <param name="RunningCount">当前用户**可见**的运行中容器数。</param>
-/// <param name="Truncated">是否因为超过上限而被截断。</param>
+/// <param name="Truncated">
+/// 是否因为**超过每主机采样上限**而被截断。
+/// ⚠️ **订阅失败不算截断**：那种情况只体现为「<paramref name="SampledCount"/> 小于
+/// <paramref name="RunningCount"/>」——否则界面会在上限远未达到时也提示「已达采样上限」。
+/// </param>
 /// <remarks>
 /// <para><b>为什么两个计数要分开</b>：<paramref name="RunningCount"/> 是可见的运行中容器总数，
 /// <paramref name="SampledCount"/> 是实际在采样的那部分。两者不等说明<b>采样覆盖率不足</b>，

@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Whalefleet.Application.Abstractions;
 using Whalefleet.Application.Common;
+using Whalefleet.Application.Containers;
 using Whalefleet.Core.Permissions;
 using Whalefleet.Core.Users;
 using Whalefleet.IntegrationTests.Infrastructure;
@@ -26,7 +27,7 @@ namespace Whalefleet.IntegrationTests.Endpoints;
 /// 「真实守护进程上的容器能被聚合成占用快照」，且快照的三个计数**互相自洽</b>。</para>
 /// <para><b>为什么不断言具体容器</b>：宿主机上有哪些容器不该是测试的前提。
 /// 这里断言的是「形状与自洽性」——<c>sampledCount</c> 等于实际条目数、
-/// <c>sampledCount ≤ runningCount</c>、<c>truncated</c> 恰好等价于「采样数少于运行中容器数」。</para>
+/// <c>sampledCount ≤ runningCount</c>、<c>truncated</c> 恰好等价于「可见运行中容器数超过每主机采样上限」。</para>
 /// <para><b>为什么不复用容器列表的断言</b>：占用页多了一条**采样覆盖率**的语义——
 /// 采样数少于可见容器数时必须如实标注，否则界面会把「采样了 N 个」说成「全机 N 个」。</para>
 /// </remarks>
@@ -116,8 +117,8 @@ public class ContainerUsageEndpointTests : IAsyncLifetime
         usage.SampledCount.Should().Be(usage.Containers.Count, "采样数就是实际有条目的容器数——订阅失败的容器不计入");
         usage.SampledCount.Should().BeLessThanOrEqualTo(usage.RunningCount, "采样数不可能超过可见的运行中容器数");
         usage.Truncated.Should().Be(
-            usage.SampledCount < usage.RunningCount,
-            "截断标记必须恰好等价于「采样覆盖率不足」，否则界面会把部分采样说成全机");
+            usage.RunningCount > UsageOptions.DefaultMaxContainersPerHost,
+            "截断只表示「被每主机采样上限挤掉了」；订阅失败是覆盖率不足，不是截断");
     }
 
     [DockerFact]

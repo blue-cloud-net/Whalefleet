@@ -69,7 +69,21 @@ public sealed class ContainerUsageAggregatorTests
         result.Containers.Should().ContainSingle().Which.ContainerId.Should().Be("a");
         result.SampledCount.Should().Be(1, "没建起订阅的容器不算「在采样」");
         result.RunningCount.Should().Be(2);
-        result.Truncated.Should().BeTrue("1 < 2 ⇒ 采样覆盖率不足，必须如实标注");
+        result.Truncated.Should().BeFalse("上限是 10、失败的只有 1 个 ⇒ 不是被上限截断，不能说「已达采样上限」");
+        result.SampledCount.Should().BeLessThan(result.RunningCount, "覆盖率不足由「采样数 < 运行中容器数」表达");
+    }
+
+    [Fact]
+    public async Task 超过上限且其中有订阅失败时_仍标记截断但采样数只算成功的()
+    {
+        var sampler = new FakeStatsSampler { Failing = ["b"] };
+        var aggregator = CreateAggregator(sampler, max: 2);
+
+        var result = await aggregator.BuildAsync("local", [Container("a"), Container("b"), Container("c")]);
+
+        result.SampledCount.Should().Be(1, "上限内的 b 订阅失败 ⇒ 只有 a 算采样成功");
+        result.RunningCount.Should().Be(3, "可见的运行中容器数是 3");
+        result.Truncated.Should().BeTrue("可见 3 个 > 上限 2 ⇒ 被上限截断");
     }
 
     [Fact]

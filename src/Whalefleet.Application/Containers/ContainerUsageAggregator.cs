@@ -128,7 +128,13 @@ public sealed class ContainerUsageAggregator
             }
 
             var sampledCount = entries.Count;
-            result = new ContainerUsageResult(entries, sampledCount, visible.Count, sampledCount < visible.Count);
+
+            // ⚠️ **截断只表示「被每主机采样上限挤掉了」**：上限之外的容器压根没进 selected。
+            // 订阅失败（容器刚好消失等）**不是**截断——那是「覆盖率不足」，
+            // 由 sampledCount < runningCount 表达。两者混为一谈的话，
+            // 界面会在上限远未达到时也提示「已达每主机采样上限」，那是**说谎**。
+            var truncated = visible.Count > selected.Count;
+            result = new ContainerUsageResult(entries, sampledCount, visible.Count, truncated);
         }
 
         // 释放放在锁外：退订会回调采样器，而采样器有自己的一把锁

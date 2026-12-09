@@ -1337,7 +1337,7 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 
 | 操作 | 路径 | 角色 | 说明 |
 |------|------|------|------|
-| **容器占用聚合** | `POST /api/v1/hosts/{hostId}/containers/usage` | 任意已登录（需该主机 `host.read`） | 无 Body。返回该主机上**当前用户可见**的运行中容器的占用快照：`containers`（每项含容器 ID / 容器名 / 镜像 / 状态 / `cpuPercent` / `memoryUsage` / `memoryLimit` / `networkRxBytesPerSecond` / `networkTxBytesPerSecond` / `sampleTimestamp`）+ `sampledCount`（已采样数）+ `runningCount`（可见运行中容器数）+ `truncated`（是否因上限被截断）。未认证 → `1100`，主机不存在 → `1300`，主机不可达 → `1301`，无主机权限 → `1501` |
+| **容器占用聚合** | `POST /api/v1/hosts/{hostId}/containers/usage` | 任意已登录（需该主机 `host.read`） | 无 Body。返回该主机上**当前用户可见**的运行中容器的占用快照：`containers`（每项含容器 ID / 容器名 / 镜像 / 状态 / `cpuPercent` / `memoryUsage` / `memoryLimit` / `networkRxBytesPerSecond` / `networkTxBytesPerSecond` / `sampleTimestamp`）+ `sampledCount`（已采样数）+ `runningCount`（可见运行中容器数）+ `truncated`（是否因**每主机采样上限**被截断；⚠️ 订阅失败**不算截断**，只体现为 `sampledCount < runningCount`）。未认证 → `1100`，主机不存在 → `1300`，主机不可达 → `1301`，无主机权限 → `1501` |
 
 **口径**（与上面「指标与可观测性」节的宿主侧指标**不是同一套**，也不混在一张表里）：
 

@@ -20,13 +20,22 @@ public sealed class UsageOptions
     public const string SectionName = "Usage";
 
     /// <summary>
+    /// 单台主机采样上限的**默认值**（100）。
+    /// </summary>
+    /// <remarks>
+    /// 单独提成常量，是为了让「默认上限」在代码与测试里只有一个出处——
+    /// 集成测试要按它断言截断语义（可见运行中容器数超过它才算被截断）。
+    /// </remarks>
+    public const int DefaultMaxContainersPerHost = 100;
+
+    /// <summary>
     /// 单台主机最多同时采样多少个容器。
     /// </summary>
     /// <remarks>
     /// 超出上限时按「可见列表 + 已有订阅优先」的顺序取前 N 个，
     /// 并在响应里标记<b>截断</b>——界面必须如实说明只统计了其中一部分。
     /// </remarks>
-    public int MaxContainersPerHost { get; set; } = 100;
+    public int MaxContainersPerHost { get; set; } = DefaultMaxContainersPerHost;
 
     /// <summary>
     /// 主机空闲多久之后释放它的采样订阅（分钟）。
