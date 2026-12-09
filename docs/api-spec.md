@@ -518,7 +518,7 @@ flowchart LR
 | 镜像自动更新 | `POST /api/v1/hosts/{hostId}/images/auto-update/{get,update,remove,check,check-all}` | 0.15.0 |
 | **平台指标端点** | `GET /metrics`（基础设施端点，独立 Bearer Token，不套 `ApiResult` 信封） | 0.19.0 |
 | **单主机指标查询** | `POST /api/v1/hosts/{hostId}/metrics` | 0.19.0 |
-| **容器占用聚合（规划中）** | `POST /api/v1/hosts/{hostId}/containers/usage` | 0.19.0（规划中） |
+| **容器占用聚合** | `POST /api/v1/hosts/{hostId}/containers/usage` | 0.19.0 |
 
 ### 文件传输（0.14.0）
 
@@ -1154,10 +1154,10 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
   **磁盘容量与网卡收发字节**在 `0.19.0` 阶段二补齐（同样经 Agent 上报或平台本地采集，
   不经 Docker API）；
   **容器口径的吞吐仍不做**——容器与宿主的口径对不上，混进同一张表只会两套数字打架。
-  （0.19.0 规划的「容器占用」页签只展示**容器之间**的排名、不与宿主口径同表，故不受此限。）
+  （0.19.0 的「容器占用」页签只展示**容器之间**的排名、不与宿主口径同表，故不受此限。）
 - **一次性 stats API**：`POST /api/v1/hosts/{hostId}/containers/stats`（单次 `docker stats --no-stream`）
   明确不做，实时值走 `0.5.0` 的 Hub。
-  **容器占用聚合端点不是它**：`POST /api/v1/hosts/{hostId}/containers/usage`（0.19.0 规划中）返回的是
+  **容器占用聚合端点不是它**：`POST /api/v1/hosts/{hostId}/containers/usage`（0.19.0）返回的是
   **复用共享采样器持续采样**得到的最近一帧（每个容器一条订阅，跨容器聚合成排名），**不是** one-shot 快照——
   one-shot 的 `precpu_stats` 不构成有效前帧，CPU% 不可信。
 - **历史指标持久化**：进程内只留最近 60 点环形缓冲供 sparkline，**不落库**。
@@ -1327,16 +1327,17 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 > `已用 / (已用 + 可用)`（与 `df` 同口径），而外部仪表盘按
 > `1 − 可用 / 总量` 算——两者相差一个「保留块」，因此不会完全相等。
 
-#### 容器占用聚合（0.19.0 规划中，尚未实现）
+#### 容器占用聚合（0.19.0）
 
 > 交付方案见 [容器使用状态页专项规划](./v0.19.0-container-usage-plan.md)；验收条目 M16–M19 见
 > [0.19 全版本验收矩阵](./v0.19.0-host-performance-plan.md#019-全版本验收矩阵)。
 >
-> ⚠️ **本节是契约草案**：实现落地前**不存在**该路由，规划文档不等于已有能力。
+> ✅ **已实现**：服务端聚合（`ContainerUsageAggregator`，复用共享采样器，**不新开 Docker 流**），
+> 前端为主机「状态」页内的「容器占用」页签（轮询取数，不走实时通道）。
 
 | 操作 | 路径 | 角色 | 说明 |
 |------|------|------|------|
-| **容器占用聚合** | `POST /api/v1/hosts/{hostId}/containers/usage` | 任意已登录（需该主机 `host.read`） | 无 Body。返回该主机上**当前用户可见**的运行中容器的占用快照：`containers`（每项含容器名 / 镜像 / 状态 / `cpuPercent` / `memoryUsage` / `memoryLimit` / `networkRxBytesPerSecond` / `networkTxBytesPerSecond` / `sampleTimestamp`）+ `sampledCount`（已采样数）+ `runningCount`（可见运行中容器数）+ `truncated`（是否因上限被截断）。未认证 → `1100`，主机不存在 → `1300`，主机不可达 → `1301`，无主机权限 → `1501` |
+| **容器占用聚合** | `POST /api/v1/hosts/{hostId}/containers/usage` | 任意已登录（需该主机 `host.read`） | 无 Body。返回该主机上**当前用户可见**的运行中容器的占用快照：`containers`（每项含容器 ID / 容器名 / 镜像 / 状态 / `cpuPercent` / `memoryUsage` / `memoryLimit` / `networkRxBytesPerSecond` / `networkTxBytesPerSecond` / `sampleTimestamp`）+ `sampledCount`（已采样数）+ `runningCount`（可见运行中容器数）+ `truncated`（是否因上限被截断）。未认证 → `1100`，主机不存在 → `1300`，主机不可达 → `1301`，无主机权限 → `1501` |
 
 **口径**（与上面「指标与可观测性」节的宿主侧指标**不是同一套**，也不混在一张表里）：
 
