@@ -79,7 +79,15 @@ public sealed class HealthzEndpointsTests : IClassFixture<ApiFactory>
         // 之所以在宿主起来之后才删，是因为 SqliteConnectionFactory 在**构造时**
         // 就会建目录——目录压根建不出来的话是启动失败，而不是探针 unhealthy，
         // 那属于另一种故障（且已被另一条用例覆盖）。
-        Directory.Delete(dataDirectory, recursive: true);
+        // ⚠️ **重试到删成功为止**（有上限）：删目录可能撞上**后台 worker 正持有这个库的句柄**
+        //    ——Windows 上 SQLite 的文件句柄不允许被删除，
+        //    症状是 Directory.Delete 抛
+        //    "The process cannot access the file 'whalefleet.db' because it is being used by another process"，
+        //    表现为「这条用例随机失败」，与被测行为（healthz 会不会降级）毫无关系。
+        //    0.19.0 起平台有 15 秒一轮的指标 prune worker 会周期性打开连接，
+        //    撞上的概率被放大 ⇒ 竞态归竞态，断言照旧：
+        //    删成功之后那一步才是真正的被测行为。
+        DeleteDirectoryWithRetry(dataDirectory);
 
         using var response = await client.GetAsync("/healthz");
 
@@ -134,5 +142,36 @@ public sealed class HealthzEndpointsTests : IClassFixture<ApiFactory>
         // 探针仍应正常（该头不影响连通性检查），
         // 关键是它不会导致 400 / 500——被忽略的头不应产生任何副作用。
         response.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+    }
+
+    /// <summary>
+    /// 删除目录；遇到「文件正被别的进程占用」就稍等再试。
+    /// </summary>
+    /// <param name="path">要删除的目录。</param>
+    /// <remarks>
+    /// 只重试 <b>文件系统层面的占用</b>，不吞掉别的异常（那是要暴露的问题）。
+    /// 上限 5 秒：正常情况下第一次就成功，等不到那么久。
+    /// </remarks>
+    private static void DeleteDirectoryWithRetry(string path)
+    {
+        const int maxAttempts = 50;
+
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(path, recursive: true);
+
+                return;
+            }
+            catch (IOException) when (attempt < maxAttempts)
+            {
+                Thread.Sleep(100);
+            }
+            catch (UnauthorizedAccessException) when (attempt < maxAttempts)
+            {
+                Thread.Sleep(100);
+            }
+        }
     }
 }
