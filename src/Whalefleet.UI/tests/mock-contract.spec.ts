@@ -286,11 +286,12 @@ describe('令牌轮换语义（前端最容易写错的地方）', () => {
 })
 
 /**
- * 宿主机指标端点的契约守卫（主机性能展示改造 · 第一阶段）。
+ * 宿主机指标端点的契约守卫（主机性能展示改造 · 第一阶段；0.19.0 起含本地采集）。
  *
  * 重点不是「返回了数据」，而是**语义被复刻了**：
  * - 主机不存在 → 1300 / 404；
- * - **Socket / TCP 主机恒为「不可用」**（那条路上永远不会有宿主机采样）；
+ * - **TCP 主机恒为「不可用」**（平台不在那台机器上，那条路上永远不会有采样）；
+ * - **本地 Socket 主机有「平台本地采集」的采样**（0.19.0：容器自己采宿主机的 /proc）；
  * - Agent 主机才有采样，且 guest 那一族**带着标志位**（前端据此排除它）。
  */
 describe('宿主机指标端点', () => {
@@ -300,10 +301,12 @@ describe('宿主机指标端点', () => {
     expect(json.code).toBe(1300)
   })
 
-  it('Socket 主机恒为不可用（没有 Agent 就没有宿主机采样）', async () => {
-    setMockScenario('agent')
+  it('TCP 主机恒为不可用（平台不在那台机器上，没有采集路径）', async () => {
+    // ⚠️ 用 **default 场景**：agent 场景会把主机清单整体换成
+    //    「local + 三台 Agent」，里面**没有 TCP 主机**（拿别的场景的主机来问会得到 404）。
+    setMockScenario('default')
 
-    const { status, json } = await post('/api/v1/hosts/local/metrics')
+    const { status, json } = await post('/api/v1/hosts/prod-01/metrics')
     const data = json.data as {
       available: boolean
       current: unknown
@@ -316,6 +319,32 @@ describe('宿主机指标端点', () => {
     expect(data.current).toBeNull()
     expect(data.history).toEqual([])
     expect(data.lastSeenAt).toBeNull()
+  })
+
+  it('本地 Socket 主机有平台本地采集的采样（0.19.0）', async () => {
+    setMockScenario('agent')
+
+    const { status, json } = await post('/api/v1/hosts/local/metrics')
+    const data = json.data as {
+      available: boolean
+      source: string | null
+      current: { disk: unknown; network: unknown } | null
+      items: { item: string; state: string; reason: string | null }[] | null
+    }
+
+    expect(status).toBe(200)
+    expect(data.available).toBe(true)
+    // ⚠️ 来源必须是 platform-local：Agent 主机才是 agent-direct / agent-edge。
+    //    来源错了，前端会把「没挂探针」说成「Agent 太旧」——指向完全不同的排查方向。
+    expect(data.source).toBe('platform-local')
+
+    // 逐项状态：磁盘有值（探针挂上了），网速缺值（找不到目标网卡）
+    const disk = data.items?.find((entry) => entry.item === 'disk')
+    const network = data.items?.find((entry) => entry.item === 'network')
+
+    expect(disk?.state).toBe('ok')
+    expect(network?.state).toBe('missing')
+    expect(network?.reason).toBe('interface-missing')
   })
 
   it('Agent 主机返回采样：可用、有历史、guest 那一族带标志位', async () => {

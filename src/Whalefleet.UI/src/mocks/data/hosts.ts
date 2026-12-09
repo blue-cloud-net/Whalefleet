@@ -293,7 +293,8 @@ export const MOCK_HOSTS_ALL_OFFLINE: HostOverview[] = MOCK_HOSTS_DEFAULT.map((h)
  * 趋势曲线、暂停、键盘读点这些真正要做的部分一条都验不到。
  *
  * 四台主机各覆盖一种形态：
- * - `local`（Socket，在线）→ **需要 Agent**：这条路上不会有样本，不该让人干等；
+ * - `local`（Socket，在线）→ **平台本地采集**（0.19.0）：容器自己采宿主机的 /proc，
+ *   不需要 Agent；磁盘有值、网速缺值（找不到目标网卡）；
  * - `agent-01`（Agent 直连，在线）→ **正常采样**：60 点完整序列；
  * - `edge-01`（Agent Edge，在线）→ **单点采样**：CPU 使用率无从相减，全部留空；
  * - `agent-stale`（Agent 直连，在线）→ **断采**：序列停在 90 秒前 ⇒「更新中断」。

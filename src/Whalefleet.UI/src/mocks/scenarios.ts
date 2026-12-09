@@ -50,7 +50,7 @@ export const MOCK_SCENARIO_LABELS: Record<MockScenario, string> = {
   error: '错误态：主机列表返回 9999 / 500',
   unauthorized: '未授权：access token 过期 → 刷新失败（验证 1101 → 1102 链路）',
   disabled: '停用主机：验证后端 1302「主机已停用」分支',
-  agent: 'Agent 主机：验证宿主机性能页脚与趋势（正常采样 / 单点采样 / 断采 / 需要 Agent）'
+  agent: 'Agent 主机：验证宿主机性能页脚与趋势（正常采样 / 单点采样 / 断采 / 平台本地采集）'
 }
 
 const DEFAULT_SCENARIO: MockScenario = 'default'

@@ -407,12 +407,16 @@ export function hostHandlers(scenario: () => MockScenario) {
         })
       }
 
-      // ⚠️ **只有 Agent 主机才有宿主机采样**。
-      // Socket / TCP 连接的主机走的是 Docker 守护进程直连，平台上没有任何组件
-      // 在为它采集 /proc——那条路上永远不会有样本。
+      // ⚠️ **Agent 主机与本地 Socket 主机才有宿主机采样**（0.19.0）。
+      //
+      // - Agent 主机：Agent 采集后上报；
+      // - Socket 主机：**平台自己**采它所在那台宿主机（容器内读 /proc），
+      //   不需要额外装 Agent。
+      //
+      // TCP / 远程主机仍然没有：平台不在那台机器上，那条路上不会有样本。
       // 这里返回「不可用」而不是一套全 0 的读数：界面据此显示「需要 Agent」，
       // 而不是「负载 0、内存 0」（后者是撒谎）。
-      if (host.type !== 'agent') {
+      if (host.type !== 'agent' && host.type !== 'socket') {
         return HttpResponse.json(ok(buildEmptyMetricsView()))
       }
 
