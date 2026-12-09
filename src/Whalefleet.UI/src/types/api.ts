@@ -472,6 +472,18 @@ export interface HostMetricsSnapshot {
   cpu: HostCpuSample[]
   /** 内存字段（键名带 `_bytes` 后缀者单位为字节） */
   memory: HostMemorySample[]
+  /** 被测文件系统的容量口径；采集不到时为 null */
+  disk?: HostDiskSample | null
+  /** 参与聚合的网卡累计收发字节；采集不到时为 null */
+  network?: HostNetworkSample[] | null
+  /** 逐项状态与原因码；旧采样没有这一项时为 null */
+  items?: HostMetricItemStatus[] | null
+  /** 采集来源（`platform-local` / `agent-direct` / `agent-edge`）；旧采样没有时为 null */
+  source?: string | null
+  /** 接收速率（字节/秒）；算不出来时为 null（不是 0） */
+  networkRxBytesPerSecond?: number | null
+  /** 发送速率（字节/秒）；算不出来时为 null（不是 0） */
+  networkTxBytesPerSecond?: number | null
 }
 
 /** 单个 CPU 核、某个 mode 的累计时间（秒）。 */
@@ -494,6 +506,60 @@ export interface HostMemorySample {
   value: number
 }
 
+/** 被测文件系统的容量口径。 */
+export interface HostDiskSample {
+  /** 被测路径（同一文件系统上的任意路径） */
+  path: string
+  /** 文件系统总容量（字节） */
+  totalBytes: number
+  /** 已用空间（字节） */
+  usedBytes: number
+  /** 非特权用户可用的剩余空间（字节），与 `df` 的 `Avail` 列同口径 */
+  availableBytes: number
+  /** 使用率（0–100），按 `已用 / (已用 + 可用)` 计算 */
+  usedPercent: number
+}
+
+/** 一个网卡的累计收发字节。 */
+export interface HostNetworkSample {
+  /** 接口名 */
+  name: string
+  /** 累计接收字节 */
+  rxBytes: number
+  /** 累计发送字节 */
+  txBytes: number
+}
+
+/**
+ * 一项指标的状态与缺值原因。
+ *
+ * ⚠️ **这是「单个指标项」的状态，与整机状态是两个维度**：
+ * 整机可能整体正常，而磁盘这一项因为没挂只读映射而缺值——
+ * 压成一个布尔值的话，界面只能显示同一句「暂无数据」，
+ * 用户既不知道该等还是该动手，也不知道该找谁。
+ */
+export interface HostMetricItemStatus {
+  /** 指标项名（`cpu` / `memory` / `load` / `disk` / `network`） */
+  item: string
+  /** 状态（`ok` / `missing` / `unsupported` / `awaiting-sample` / `disabled` / `failed`） */
+  state: string
+  /** 缺值原因码；无原因时为 null */
+  reason?: string | null
+}
+
+/**
+ * 采集范围：这一批数据是「在哪儿、量的什么」。
+ *
+ * 磁盘使用率离开「测的是哪个文件系统」就没有意义（容器里的 `/` 和宿主机的 `/`
+ * 完全是两回事）；网速离开「统计了哪几个网卡」也无法核对。
+ */
+export interface HostMetricsScope {
+  /** 被测文件系统的路径；没有磁盘指标时为 null */
+  diskPath?: string | null
+  /** 参与聚合的网卡名 */
+  networkInterfaces: string[]
+}
+
 /**
  * 单台主机的宿主机指标视图（`POST /hosts/{hostId}/metrics` 的 `data`）。
  *
@@ -513,6 +579,12 @@ export interface HostMetricsView {
   current: HostMetricsSnapshot | null
   /** 最近的采样序列（由旧到新，最多 60 条） */
   history: HostMetricsSnapshot[]
+  /** 采集来源（`platform-local` / `agent-direct` / `agent-edge`）；旧采样没有时为 null */
+  source?: string | null
+  /** 采集范围；没有采样时为 null */
+  scope?: HostMetricsScope | null
+  /** 逐项状态与原因码；没有采样时为 null */
+  items?: HostMetricItemStatus[] | null
 }
 
 /** 当前登录用户 */

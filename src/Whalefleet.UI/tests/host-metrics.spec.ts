@@ -3,17 +3,31 @@ import {
   MISSING,
   STALE_AFTER_MS,
   buildCpuSeries,
+  buildDiskSeries,
   buildLoadSeries,
   buildMemorySeries,
+  buildNetworkSeries,
   connectionKindOf,
   cpuUsagePercent,
+  diskUsageOf,
   evaluateHostMetrics,
   formatByteRate,
   formatPercent,
+  formatRate,
+  formatRateShort,
   formatSampleTime,
   memoryUsageOf,
+  metricHelpAnchor,
+  metricItemKey,
+  metricItemStatusOf,
+  metricReasonActionKey,
+  metricReasonKey,
+  metricStateKey,
+  networkRxRateOf,
+  networkTxRateOf,
   segmentSeries,
-  timeRangeOf
+  timeRangeOf,
+  type HostDiskUsage
 } from '../src/utils/host-metrics'
 import type { HostMetricsSnapshot, HostMetricsView } from '../src/types/api'
 
@@ -561,5 +575,150 @@ describe('timeRangeOf', () => {
 
   it('空序列返回 null', () => {
     expect(timeRangeOf([])).toEqual({ start: null, end: null })
+  })
+})
+
+/**
+ * 磁盘使用率与网速（0.19.0）。
+ *
+ * 守的是同一条老规矩：**「不知道」必须是 `null`，不能是 0**。
+ * 网速尤其危险——把「算不出速率」写成 0，用户会以为这台机器**没有流量**，
+ * 而真相可能是「网卡计数器刚被重置」。
+ */
+describe('diskUsageOf', () => {
+  it('取出容量口径与使用率', () => {
+    const usage = diskUsageOf(
+      makeSnapshot({
+        disk: {
+          path: '/var/lib/docker',
+          totalBytes: 1000,
+          usedBytes: 400,
+          availableBytes: 600,
+          usedPercent: 40
+        }
+      })
+    )
+
+    expect(usage?.path).toBe('/var/lib/docker')
+    expect(usage?.percent).toBe(40)
+  })
+
+  it('没有磁盘数据时返回 null（不是 0%）', () => {
+    expect(diskUsageOf(makeSnapshot())).toBeNull()
+    expect(diskUsageOf(null)).toBeNull()
+  })
+
+  it('总量非法或使用率非有限值时返回 null（脏数据不显示）', () => {
+    const bad = (disk: HostMetricsSnapshot['disk']): HostDiskUsage | null =>
+      diskUsageOf(makeSnapshot({ disk }))
+
+    expect(
+      bad({ path: '/x', totalBytes: 0, usedBytes: 0, availableBytes: 0, usedPercent: 0 })
+    ).toBeNull()
+    expect(
+      bad({
+        path: '/x',
+        totalBytes: 100,
+        usedBytes: 10,
+        availableBytes: 90,
+        usedPercent: Number.NaN
+      })
+    ).toBeNull()
+  })
+})
+
+describe('networkRxRateOf / networkTxRateOf', () => {
+  it('取平台算好的速率', () => {
+    const snapshot = makeSnapshot({
+      networkRxBytesPerSecond: 1024,
+      networkTxBytesPerSecond: 512
+    })
+
+    expect(networkRxRateOf(snapshot)).toBe(1024)
+    expect(networkTxRateOf(snapshot)).toBe(512)
+  })
+
+  it('算不出速率时返回 null（**不是 0**）', () => {
+    expect(networkRxRateOf(makeSnapshot())).toBeNull()
+    expect(networkTxRateOf(makeSnapshot())).toBeNull()
+    expect(networkRxRateOf(makeSnapshot({ networkRxBytesPerSecond: null }))).toBeNull()
+  })
+})
+
+describe('buildDiskSeries / buildNetworkSeries', () => {
+  it('与采样序列等长，缺项的点为 null（图表据此断线）', () => {
+    const history = [
+      makeSnapshot({
+        timeSeconds: 100,
+        disk: { path: '/x', totalBytes: 100, usedBytes: 10, availableBytes: 90, usedPercent: 10 }
+      }),
+      makeSnapshot({ timeSeconds: 115 }),
+      makeSnapshot({
+        timeSeconds: 130,
+        disk: { path: '/x', totalBytes: 100, usedBytes: 30, availableBytes: 70, usedPercent: 30 },
+        networkRxBytesPerSecond: 2048
+      })
+    ]
+
+    expect(buildDiskSeries(history).map((point) => point.value)).toEqual([10, null, 30])
+    expect(buildNetworkSeries(history, 'rx').map((point) => point.value)).toEqual([null, null, 2048])
+    expect(buildNetworkSeries(history, 'tx').map((point) => point.value)).toEqual([null, null, null])
+  })
+})
+
+describe('逐项状态、原因与帮助定位', () => {
+  it('原因码翻成显式映射的 i18n key，不认识的返回 null（不猜）', () => {
+    expect(metricReasonKey('not-mounted')).toBe('hostMetrics.reason.notMounted')
+    expect(metricReasonKey('nope')).toBeNull()
+    expect(metricReasonKey(null)).toBeNull()
+  })
+
+  it('处理办法与原因分开映射', () => {
+    expect(metricReasonActionKey('agent-too-old')).toBe(
+      'hostMetricsHelp.reasons.agentTooOld.action'
+    )
+    expect(metricReasonActionKey('nope')).toBeNull()
+  })
+
+  it('指标项与状态各自翻成 i18n key', () => {
+    expect(metricItemKey('disk')).toBe('hostMetrics.item.disk')
+    expect(metricItemKey('nope')).toBeNull()
+    expect(metricStateKey('awaiting-sample')).toBe('hostMetrics.state.awaitingSample')
+    expect(metricStateKey('nope')).toBeNull()
+  })
+
+  it('每一项都有对应的帮助章节锚点', () => {
+    expect(metricHelpAnchor('disk')).toBe('#disk')
+    expect(metricHelpAnchor('network')).toBe('#network')
+    expect(metricHelpAnchor('cpu')).toBe('#collection')
+    expect(metricHelpAnchor('nope')).toBeNull()
+  })
+
+  it('按项名取出该项的状态', () => {
+    const items = [
+      { item: 'cpu', state: 'ok', reason: null },
+      { item: 'disk', state: 'missing', reason: 'not-mounted' }
+    ]
+
+    expect(metricItemStatusOf(items, 'disk')?.reason).toBe('not-mounted')
+    expect(metricItemStatusOf(items, 'memory')).toBeNull()
+    expect(metricItemStatusOf(null, 'disk')).toBeNull()
+  })
+})
+
+describe('formatRate / formatRateShort', () => {
+  it('速率按 1024 进制格式化', () => {
+    expect(formatRate(1024)).toBe('1.0 KiB/s')
+  })
+
+  it('算不出来时返回破折号（不是 0 B/s）', () => {
+    expect(formatRate(null)).toBe(MISSING)
+    expect(formatRate(undefined)).toBe(MISSING)
+    expect(formatRate(Number.NaN)).toBe(MISSING)
+  })
+
+  it('短格式用于纵轴刻度', () => {
+    expect(formatRateShort(1024)).toBe('1.0K')
+    expect(formatRateShort(512)).toBe('512B')
   })
 })

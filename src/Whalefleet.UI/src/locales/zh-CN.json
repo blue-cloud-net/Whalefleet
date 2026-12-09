@@ -1139,6 +1139,7 @@
     "groupManage": "管理",
     "groupSettings": "设置",
     "hostDashboard": "概览",
+    "hostMetricsHelp": "宿主机指标帮助",
     "hosts": "主机管理",
     "images": "镜像",
     "networks": "网络",
@@ -2220,6 +2221,7 @@
     "cpu": "CPU 使用率",
     "cpuTrend": "CPU 使用率趋势",
     "disk": "磁盘",
+    "diskTrend": "磁盘使用率趋势",
     "failed": "更新失败",
     "load": "平均负载",
     "load1": "1 分钟负载",
@@ -2229,8 +2231,13 @@
     "loading": "正在读取…",
     "memory": "内存",
     "memoryTrend": "内存使用率趋势",
-    "needsAgent": "宿主机性能指标需要 Agent",
+    "needsAgent": "需要 Agent 或平台本地采集",
     "network": "网络",
+    "networkRx": "下行",
+    "networkRxTrend": "接收速率趋势",
+    "networkTx": "上行",
+    "networkTxTrend": "发送速率趋势",
+    "networkTrend": "网络速率趋势",
     "noSample": "暂未收到采样",
     "offline": "主机离线",
     "pause": "暂停",
@@ -2246,6 +2253,96 @@
       "agentDirect": "Agent 直连",
       "agentEdge": "Agent Edge",
       "docker": "Docker 直连（Socket / TCP）"
+    },
+    "help": {
+      "open": "打开配置帮助"
+    },
+    "item": {
+      "cpu": "CPU",
+      "memory": "内存",
+      "load": "平均负载",
+      "disk": "磁盘",
+      "network": "网络"
+    },
+    "state": {
+      "ok": "正常",
+      "missing": "缺值",
+      "unsupported": "不支持",
+      "awaitingSample": "等待采样",
+      "disabled": "已禁用",
+      "failed": "失败"
+    },
+    "reason": {
+      "collectionDisabled": "采集已关闭",
+      "notMounted": "没有挂上只读探针",
+      "permissionDenied": "权限不足",
+      "pathMismatch": "探测路径与 Docker 数据目录不一致",
+      "interfaceMissing": "找不到目标网卡",
+      "agentTooOld": "Agent 版本太旧，没有这一项",
+      "unsupportedPlatform": "当前平台不支持这一项",
+      "awaitingSample": "尚未收到采样",
+      "parseFailed": "采样解析失败"
+    }
+  },
+  "hostMetricsHelp": {
+    "title": "宿主机指标配置帮助",
+    "subtitle": "页脚与概览页的每一项读数都来自宿主机采样。某一项显示「—」时，往下找到对应章节即可。",
+    "toc": "本页章节",
+    "collection": {
+      "title": "采集方式与开关",
+      "body": "宿主机指标有三条采集路径，平台会自动使用当前主机能走通的那条：\n• 本地 Socket 模式：Whalefleet 容器自己采宿主机的 CPU、内存、负载、磁盘使用率与双向网速，不需要额外安装 Agent。\n• Agent 直连 / Agent Edge：由主机上的 Agent 采集并上报，与平台本地采集共用同一份采样契约；旧版 Agent 不会被断开，只是没有磁盘与网络两项。\n站内采集、查询与过期清理始终执行，与 Prometheus 导出开关无关：METRICS__ENABLED 只决定 /metrics 端点是否对外暴露。"
+    },
+    "disk": {
+      "title": "磁盘使用率",
+      "body": "磁盘使用率测的是「被测路径所在文件系统」的容量口径，因此必须能看到宿主机的那块盘：\n• 把宿主机的探针目录以只读方式挂进 Whalefleet 容器，例如把宿主的一个目录挂到 /run/host-metrics/disk-probe。\n• 容器启动时会用引擎自报的 Docker 数据根目录核对挂载点是否与它属于同一个文件系统；不一致时该项显示「—」，原因写「探测路径与 Docker 数据目录不一致」。\n• 不要把 Docker 数据目录本身挂进去：容器只需要对它做一次 statvfs 拿容量，不需要读写它。\n挂载写法见 deployments/docker-compose.host-metrics.example.yml。"
+    },
+    "network": {
+      "title": "双向网速",
+      "body": "双向网速来自网卡累计收发字节的差分，因此需要看到宿主机的网卡计数器：\n• 把宿主机的 /proc/1/net 目录以只读方式挂进容器，采集器读目录里的 dev 文件。容器内的 /proc/net/dev 是容器自己网络命名空间的视图（只有 lo 与 eth0），拿它算网速会得到一个与宿主无关的数字。\n• ⚠️ 必须挂「目录」而不是单个文件：挂 /proc/1/net/dev 会直接失败并报「no such file or directory」——procfs 的 net 文件不是普通文件（大小恒为 0，内容按读取时生成），没法被 bind mount。\n• 平台按配置的网卡名做聚合，网卡名以宿主机为准（eth0、enp3s0 等），不是容器里的名字。\n• 速率由平台用相邻两次采样相减得到；计数器回退（重启）或两次采样之间网卡集合变化时算不出来，此时显示「—」而不是 0。"
+    },
+    "compose": {
+      "title": "Compose 片段",
+      "body": "把下面这段接到 compose 文件里（只读挂载；create_host_path 不要开，否则源路径不存在时 Docker 会悄悄建一个同名空目录挂进去，表现为「网卡一直缺值」却查不出原因）。完整示例见 deployments/docker-compose.host-metrics.example.yml。"
+    },
+    "compat": {
+      "title": "兼容范围",
+      "body": "本版的兼容范围：\n• 支持：原生 Linux Docker Engine。\n• 待实测：WSL2 发行版内独立运行的 Docker Engine。尚未在真实环境跑通，界面会给出正确的原因码，但不承诺数值口径与原生 Linux 完全一致。\n• 不纳入：Windows Docker Desktop（含 WSL2 后端与 WSL 集成）、Windows 原生宿主机、macOS。\n这些环境下的宿主机指标显示「—」，原因写「当前平台不支持这一项」；容器指标不受影响。"
+    },
+    "reasons": {
+      "title": "缺值原因对照",
+      "intro": "页脚浮层里的原因码与下表一一对应。浮层只说「为什么没有」，改法在这里。",
+      "columns": {
+        "code": "原因码",
+        "meaning": "含义",
+        "action": "怎么办"
+      },
+      "collectionDisabled": {
+        "action": "平台侧的本地采集被关掉了：把 LOCALHOSTMETRICS__ENABLED 设为 true 后重启容器。"
+      },
+      "notMounted": {
+        "action": "本地 Socket 模式要把宿主机的探针目录以只读方式挂进容器；挂载写法见上面「磁盘使用率」一节。"
+      },
+      "permissionDenied": {
+        "action": "容器内的用户读不到被测路径。确认挂的是一个目录（不是单个文件），且该路径对容器内的用户可读。"
+      },
+      "pathMismatch": {
+        "action": "探针挂载点与 Docker 数据根目录不在同一个文件系统，量到的容量会是另一块盘。用 findmnt -T 或 df -P 核对后改挂载源。"
+      },
+      "interfaceMissing": {
+        "action": "配置的网卡名在这台主机上不存在。先用 ip -br link 看清楚接口名（宿主机口径，不是容器里的名字），再改 HOST_METRICS_NIC。"
+      },
+      "agentTooOld": {
+        "action": "这台主机上的 Agent 早于 0.19，没有实现磁盘与网络采集。升级 Agent 即可，其余指标不受影响。"
+      },
+      "unsupportedPlatform": {
+        "action": "本版只支持原生 Linux Docker Engine 与 WSL2 发行版内的独立 Docker Engine；Windows Docker Desktop、Windows 原生宿主机与 macOS 不在本版范围内。"
+      },
+      "awaitingSample": {
+        "action": "采集刚开启，或 Agent 刚连上。等一个采样周期（默认 15 秒）即可。"
+      },
+      "parseFailed": {
+        "action": "宿主机返回的内容与预期格式不符（例如 /proc/stat 缺行）。先在宿主机上确认该文件可读且内容正常。"
+      }
     }
   }
 }

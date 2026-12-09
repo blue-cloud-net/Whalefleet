@@ -5,12 +5,18 @@ import { useHostStore } from '@/stores/host'
 import {
   REFRESH_INTERVAL_MS,
   buildCpuSeries,
+  buildDiskSeries,
   buildLoadSeries,
   buildMemorySeries,
+  buildNetworkSeries,
   connectionKindOf,
   cpuUsagePercent,
+  diskUsageOf,
   evaluateHostMetrics,
   memoryUsageOf,
+  networkRxRateOf,
+  networkTxRateOf,
+  type HostDiskUsage,
   type HostMemoryUsage,
   type HostMetricsFreshness,
   type HostMetricsState
@@ -135,6 +141,33 @@ export const useHostMetricsStore = defineStore('host-metrics', () => {
 
   /** 负载序列（1 分钟）。 */
   const loadSeries = computed(() => buildLoadSeries(history.value, 'load1'))
+
+  /** 磁盘容量口径；没有磁盘数据时为 `null`。 */
+  const disk = computed<HostDiskUsage | null>(() => diskUsageOf(current.value))
+
+  /** 接收速率（字节/秒）；算不出来时为 `null`（**不是 0**）。 */
+  const networkRxRate = computed(() => networkRxRateOf(current.value))
+
+  /** 发送速率（字节/秒）；算不出来时为 `null`（**不是 0**）。 */
+  const networkTxRate = computed(() => networkTxRateOf(current.value))
+
+  /** 磁盘使用率序列。 */
+  const diskSeries = computed(() => buildDiskSeries(history.value))
+
+  /** 接收速率序列。 */
+  const networkRxSeries = computed(() => buildNetworkSeries(history.value, 'rx'))
+
+  /** 发送速率序列。 */
+  const networkTxSeries = computed(() => buildNetworkSeries(history.value, 'tx'))
+
+  /** 逐项状态与原因码（来自后端；旧采样没有时为 `null`）。 */
+  const items = computed(() => view.value?.items ?? null)
+
+  /** 采集来源（`platform-local` / `agent-direct` / `agent-edge`）。 */
+  const source = computed(() => view.value?.source ?? null)
+
+  /** 采集范围（被测磁盘路径与参与聚合的网卡名）。 */
+  const scope = computed(() => view.value?.scope ?? null)
 
   /**
    * 发起一次查询。
@@ -297,6 +330,15 @@ export const useHostMetricsStore = defineStore('host-metrics', () => {
     cpuSeries,
     memorySeries,
     loadSeries,
+    disk,
+    networkRxRate,
+    networkTxRate,
+    diskSeries,
+    networkRxSeries,
+    networkTxSeries,
+    items,
+    source,
+    scope,
     start,
     stop,
     retry

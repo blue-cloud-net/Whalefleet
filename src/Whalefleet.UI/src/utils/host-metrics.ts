@@ -1,4 +1,9 @@
-import type { HostInfo, HostMetricsSnapshot, HostMetricsView } from '@/types/api'
+import type {
+  HostInfo,
+  HostMetricItemStatus,
+  HostMetricsSnapshot,
+  HostMetricsView
+} from '@/types/api'
 
 /**
  * 宿主机性能读数的**纯计算**（主机性能展示改造 · 第一阶段）。
@@ -483,4 +488,315 @@ export function timeRangeOf(
   const times = points.map((point) => point.timeSeconds)
 
   return { start: Math.min(...times), end: Math.max(...times) }
+}
+
+// ===== 磁盘与网络（0.19 阶段二） =====
+
+/**
+ * 磁盘容量口径。
+ */
+export interface HostDiskUsage {
+  /** 被测路径（同一文件系统上的任意路径）。 */
+  path: string
+  /** 总字节。 */
+  totalBytes: number
+  /** 已用字节。 */
+  usedBytes: number
+  /** 非特权用户可用的剩余字节。 */
+  availableBytes: number
+  /** 使用率（0–100）。 */
+  percent: number
+}
+
+/**
+ * 从一次采样里取磁盘容量口径。
+ *
+ * @param snapshot 一次采样。
+ * @returns 磁盘口径；采样没有磁盘数据（或数据不完整）时返回 `null`。
+ */
+export function diskUsageOf(
+  snapshot: HostMetricsSnapshot | null | undefined
+): HostDiskUsage | null {
+  const disk = snapshot?.disk
+  if (!disk) return null
+
+  const { path, totalBytes, usedBytes, availableBytes, usedPercent } = disk
+
+  if (!Number.isFinite(totalBytes) || totalBytes <= 0) return null
+  if (!Number.isFinite(usedBytes) || !Number.isFinite(availableBytes)) return null
+  if (!Number.isFinite(usedPercent)) return null
+
+  return { path, totalBytes, usedBytes, availableBytes, percent: usedPercent }
+}
+
+/**
+ * 取一次采样的接收速率（字节/秒）。
+ *
+ * ⚠️ **速率由平台侧算好后随采样下发**（后端 `HostMetricsStore` 用相邻两份
+ * 同来源、同接口集合的采样差分），前端只读不算——
+ * 「同来源、同接口集合」这个前提只有持有完整序列的一侧知道。
+ *
+ * @param snapshot 一次采样。
+ * @returns 接收速率；算不出来时返回 `null`（**不是 0**）。
+ */
+export function networkRxRateOf(
+  snapshot: HostMetricsSnapshot | null | undefined
+): number | null {
+  const rate = snapshot?.networkRxBytesPerSecond
+  if (rate === null || rate === undefined) return null
+  return Number.isFinite(rate) ? rate : null
+}
+
+/**
+ * 取一次采样的发送速率（字节/秒）。
+ *
+ * @param snapshot 一次采样。
+ * @returns 发送速率；算不出来时返回 `null`（**不是 0**）。
+ */
+export function networkTxRateOf(
+  snapshot: HostMetricsSnapshot | null | undefined
+): number | null {
+  const rate = snapshot?.networkTxBytesPerSecond
+  if (rate === null || rate === undefined) return null
+  return Number.isFinite(rate) ? rate : null
+}
+
+/**
+ * 构造磁盘使用率的趋势序列。
+ *
+ * @param history 采样历史（旧 → 新）。
+ * @returns 与历史等长的序列；没有磁盘数据的点为 `null`（图表据此断线）。
+ */
+export function buildDiskSeries(
+  history: readonly HostMetricsSnapshot[]
+): HostMetricPoint[] {
+  return history.map((snapshot) => ({
+    timeSeconds: snapshot.timeSeconds,
+    value: diskUsageOf(snapshot)?.percent ?? null
+  }))
+}
+
+/**
+ * 构造网速的趋势序列。
+ *
+ * @param history 采样历史（旧 → 新）。
+ * @param direction 取接收还是发送方向。
+ * @returns 与历史等长的序列；算不出速率的点为 `null`（图表据此断线）。
+ */
+export function buildNetworkSeries(
+  history: readonly HostMetricsSnapshot[],
+  direction: 'rx' | 'tx'
+): HostMetricPoint[] {
+  return history.map((snapshot) => ({
+    timeSeconds: snapshot.timeSeconds,
+    value:
+      direction === 'rx'
+        ? networkRxRateOf(snapshot)
+        : networkTxRateOf(snapshot)
+  }))
+}
+
+/**
+ * 逐项缺值原因码 → i18n key 的**显式**映射。
+ *
+ * ⚠️ **不要在模板里拼 i18n key**（`` t(`metric.reason.${code}`) ``）：
+ * key 不存在时 vue-i18n 只告警不报错，界面会直接显示
+ * `metric.reason.not-mounted` 这种原始路径。
+ *
+ * @param reason 后端给的原因码；为空时返回 `null`（没有可解释的原因）。
+ * @returns i18n key；原因码不认识时返回 `null`（**不猜**）。
+ */
+export const METRIC_REASON_KEYS: Record<string, string> = {
+  'collection-disabled': 'hostMetrics.reason.collectionDisabled',
+  'not-mounted': 'hostMetrics.reason.notMounted',
+  'permission-denied': 'hostMetrics.reason.permissionDenied',
+  'path-mismatch': 'hostMetrics.reason.pathMismatch',
+  'interface-missing': 'hostMetrics.reason.interfaceMissing',
+  'agent-too-old': 'hostMetrics.reason.agentTooOld',
+  'unsupported-platform': 'hostMetrics.reason.unsupportedPlatform',
+  'awaiting-sample': 'hostMetrics.reason.awaitingSample',
+  'parse-failed': 'hostMetrics.reason.parseFailed'
+}
+
+/**
+ * 缺值原因码 → **处理办法**的 i18n key。
+ *
+ * 与 `METRIC_REASON_KEYS` 分开：那边是「为什么没有」（一句话，浮层里显示），
+ * 这边是「我该改什么」（两三句，配置帮助页的表格里显示）。
+ * 两者放在同一张表里会让人以为「原因」和「办法」是同一句话。
+ *
+ * @param reason 原因码。
+ * @returns i18n key；不认识时返回 `null`（**不猜**）。
+ */
+export function metricReasonActionKey(reason: string | null | undefined): string | null {
+  if (!reason) return null
+  return METRIC_REASON_ACTION_KEYS[reason] ?? null
+}
+
+/**
+ * 缺值原因码 → 处理办法的 i18n key 表。
+ */
+export const METRIC_REASON_ACTION_KEYS: Record<string, string> = {
+  'collection-disabled': 'hostMetricsHelp.reasons.collectionDisabled.action',
+  'not-mounted': 'hostMetricsHelp.reasons.notMounted.action',
+  'permission-denied': 'hostMetricsHelp.reasons.permissionDenied.action',
+  'path-mismatch': 'hostMetricsHelp.reasons.pathMismatch.action',
+  'interface-missing': 'hostMetricsHelp.reasons.interfaceMissing.action',
+  'agent-too-old': 'hostMetricsHelp.reasons.agentTooOld.action',
+  'unsupported-platform': 'hostMetricsHelp.reasons.unsupportedPlatform.action',
+  'awaiting-sample': 'hostMetricsHelp.reasons.awaitingSample.action',
+  'parse-failed': 'hostMetricsHelp.reasons.parseFailed.action'
+}
+
+/**
+ * 把原因码翻成 i18n key。
+ *
+ * @param reason 原因码。
+ * @returns i18n key；不认识或没有原因时返回 `null`。
+ */
+export function metricReasonKey(reason: string | null | undefined): string | null {
+  if (!reason) return null
+  return METRIC_REASON_KEYS[reason] ?? null
+}
+
+/**
+ * 找出某个指标项的状态。
+ *
+ * @param items 逐项状态列表。
+ * @param item 指标项名（`cpu` / `memory` / `load` / `disk` / `network`）。
+ * @returns 该项的状态；列表里没有这一项时返回 `null`。
+ */
+export function metricItemStatusOf(
+  items: readonly HostMetricItemStatus[] | null | undefined,
+  item: string
+): HostMetricItemStatus | null {
+  if (!items) return null
+  return items.find((entry) => entry.item === item) ?? null
+}
+
+// ===== 逐项状态、缺值原因与帮助定位（0.19 阶段三） =====
+
+/**
+ * 指标项名 → i18n key 的**显式**映射。
+ *
+ * ⚠️ 与 `METRIC_REASON_KEYS` 同理：**不做模板拼接**。
+ * 后端给的是 `cpu` / `network` 这类短码，界面要的是「CPU 使用率」「网络」；
+ * 直接把短码当文案显示，用户看到的是 `network` 而不是「网络」。
+ *
+ * @param item 指标项名。
+ * @returns i18n key；不认识时返回 `null`（**不猜**）。
+ */
+export function metricItemKey(item: string | null | undefined): string | null {
+  if (!item) return null
+  return METRIC_ITEM_KEYS[item] ?? null
+}
+
+/**
+ * 指标项名 → i18n key 的**显式**映射表。
+ */
+export const METRIC_ITEM_KEYS: Record<string, string> = {
+  cpu: 'hostMetrics.item.cpu',
+  memory: 'hostMetrics.item.memory',
+  load: 'hostMetrics.item.load',
+  disk: 'hostMetrics.item.disk',
+  network: 'hostMetrics.item.network'
+}
+
+/**
+ * 逐项状态 → i18n key 的**显式**映射。
+ *
+ * ⚠️ **状态与原因码不是一回事**：
+ * 状态说「这一项现在怎么样」（缺值 / 不支持 / 已禁用 / 失败），
+ * 原因码说「为什么」（没挂载 / 权限不足 / 路径不一致 / Agent 太旧）。
+ * 两者要分开说，合成一句就会出现「缺值：因为旧」这种读起来莫名其妙的话。
+ *
+ * @param state 状态码。
+ * @returns i18n key；不认识时返回 `null`（**不猜**）。
+ */
+export function metricStateKey(state: string | null | undefined): string | null {
+  if (!state) return null
+  return METRIC_STATE_KEYS[state] ?? null
+}
+
+/**
+ * 逐项状态的 i18n key 表。
+ */
+export const METRIC_STATE_KEYS: Record<string, string> = {
+  ok: 'hostMetrics.state.ok',
+  missing: 'hostMetrics.state.missing',
+  unsupported: 'hostMetrics.state.unsupported',
+  'awaiting-sample': 'hostMetrics.state.awaitingSample',
+  disabled: 'hostMetrics.state.disabled',
+  failed: 'hostMetrics.state.failed'
+}
+
+/**
+ * 指标项 → 配置帮助页的**章节锚点**。
+ *
+ * ## 为什么要按项分开
+ * 「打开配置帮助」如果永远指向帮助页开头，用户到了那里还得自己找是哪一节——
+ * 而缺值的原因恰恰是分项的（磁盘缺 ⇒ 看磁盘那节；网络缺 ⇒ 看网络那节）。
+ * 锚点错了比没有锚点更糟：它会让人以为「这节里没有我的问题」。
+ *
+ * @param item 指标项名。
+ * @returns 锚点（形如 `#disk`）；没有对应章节时返回 `null`。
+ */
+export function metricHelpAnchor(item: string | null | undefined): string | null {
+  if (!item) return null
+  return METRIC_HELP_ANCHORS[item] ?? null
+}
+
+/**
+ * 指标项 → 帮助页章节锚点的映射表。
+ */
+export const METRIC_HELP_ANCHORS: Record<string, string> = {
+  cpu: '#collection',
+  memory: '#collection',
+  load: '#collection',
+  disk: '#disk',
+  network: '#network'
+}
+
+/**
+ * 把速率（字节/秒）格式化成展示文本。
+ *
+ * 与 `formatByteRate` 的区别：**缺值返回 `—` 而不是空串**。
+ * 空串会让「磁盘 — · 网络 ↓ ↑」看起来像「网络这一项整个没有」，
+ * 而实际是「两个方向都没采到」——`—` 才能把「不知道」和「没有」分开。
+ *
+ * @param rate 每秒字节数；`null` / `undefined` 表示算不出来。
+ * @returns 形如 `1.2 MiB/s` 的文本；算不出来时返回 `MISSING`。
+ */
+export function formatRate(rate: number | null | undefined): string {
+  if (rate === null || rate === undefined || !Number.isFinite(rate)) return MISSING
+
+  return formatByteRate(rate)
+}
+
+/**
+ * 把速率格式化成**极短**的文本（纵轴刻度用）。
+ *
+ * ## 为什么要有「短」这一档
+ * 纵轴刻度只有 36px 宽（`w-9`），`1.2 MiB/s` 这种带单位的文本塞不进去——
+ * 硬塞的结果是刻度换行、或者把绘图区挤窄。
+ * 而刻度上只需要「多大」这个数量级，单位在图例与读数里已经写明了。
+ *
+ * @param bytesPerSecond 每秒字节数。
+ * @returns 形如 `1.2M` 的文本；入参非法时返回空串。
+ */
+export function formatRateShort(bytesPerSecond: number): string {
+  if (!Number.isFinite(bytesPerSecond)) return ''
+
+  const units = ['B', 'K', 'M', 'G', 'T']
+  let value = bytesPerSecond
+  let unit = 0
+
+  while (Math.abs(value) >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+
+  const rounded = unit === 0 ? String(Math.round(value)) : value.toFixed(1)
+
+  return `${rounded}${units[unit]}`
 }
