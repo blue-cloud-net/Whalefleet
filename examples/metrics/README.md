@@ -6,7 +6,7 @@
 #
 #   prometheus.yml                 采集配置（抓 Whalefleet 的 /metrics）
 #   docker-compose.yml             Prometheus + Grafana 一键起
-#   grafana/provisioning/**         Grafana 的数据源、仪表盘自动装载与仪表盘 JSON（12 个面板）
+#   grafana/provisioning/**         Grafana 的数据源、仪表盘自动装载与仪表盘 JSON（14 个面板）
 #
 # ## 采集端点默认是关闭的
 #
@@ -39,7 +39,7 @@
 # | 指标族 | 谁产生的 | 用途 |
 # |--------|----------|------|
 # | `whalefleet_node_*` | 平台自身 | 请求量、Docker 调用、数据库延迟 |
-# | `node_*` | 被管主机 | CPU、负载、内存（node_exporter 原名） |
+# | `node_*` | 被管主机 | CPU、负载、内存、**磁盘容量**、**网卡收发字节**（node_exporter 原名） |
 # | `container_*` | 被管主机上的容器 | 内存、CPU、网络（cAdvisor 原名） |
 #
 # `node_*` 与 `container_*` **刻意照抄** node_exporter 与 cAdvisor 的原名：
@@ -74,6 +74,65 @@
 #
 # 容器停止后序列会被**移除**——留着旧序列的话，Prometheus 永远收不到 stale marker，
 # 面板上会一直显示一个已经不在的容器。
+#
+# ## 宿主机磁盘与网络指标（0.19 新增）
+#
+# 平台自己采集并以 `node_*` 原名暴露的四条新指标：
+#
+# | 指标 | 类型 | 含义 |
+# |------|------|------|
+# | `node_filesystem_size_bytes` | Gauge | 被测文件系统的总容量 |
+# | `node_filesystem_avail_bytes` | Gauge | 被测文件系统的**非特权用户可用**空间 |
+# | `node_network_receive_bytes_total` | Counter | 网卡累计接收字节 |
+# | `node_network_transmit_bytes_total` | Counter | 网卡累计发送字节 |
+#
+# 这四条与 `whalefleet_node_*`（平台自身）**不是一回事**，来源也不同：
+#
+#   * `whalefleet_node_*` 是平台**自己**的埋点（HTTP 请求、Docker 调用、数据库延迟）；
+#   * `node_filesystem_*` / `node_network_*` 是**被管主机**的资源数据，
+#     由平台从 Agent 上报或从平台本地采集拿到，再以 node_exporter 原名暴露。
+#
+# 因此平台侧**不必**在被管主机上装 node_exporter 就能看到磁盘与网速。
+#
+# ### `device` 标签的含义
+#
+# 四条指标都带 `device` 标签，但它的值有两种含义，**看指标族区分**：
+#
+#   * `node_filesystem_*` 的 `device` = **被测文件系统的探测路径**
+#     （配置里的磁盘探针目录，默认 `/run/host-metrics/disk-probe`）——
+#     它标识的是「量的是哪个文件系统」，同一文件系统上的任意路径都能拿来探测；
+#   * `node_network_*` 的 `device` = **网卡名**（如 `eth0` / `bond0`）。
+#
+# 沿用 node_exporter 的原名与语义，是为了现成的 Grafana 面板与告警规则能直接复用。
+# 标签值的基数由「一台主机上被采集的网卡与文件系统个数」决定，是有界的——
+# **不要**把它换成容器 ID 或原始路径这类高基数标签。
+#
+# ### 这四条指标与 `Metrics__Enabled` 无关
+#
+# ⚠️ **站内采集、查询、过期清理始终执行**：`Metrics__Enabled` 只决定
+# `GET /metrics` **端点是否对外暴露**（关闭时该端点根本不注册 ⇒ 404）。
+#
+#   * 被管主机的采样照常上报、平台本地的采集照常进行；
+#   * `POST /api/v1/hosts/{hostId}/metrics` 照常返回磁盘与网络数据；
+#   * 长时间没上报的主机，其序列照常被清理（否则 Prometheus 会一直看到一个已下线的机器）。
+#
+# 换句话说：关掉导出只是「不给采集器看」，**不会**让站内界面跟着没数据。
+# 但 Prometheus 要抓这四条指标，`/metrics` 端点就得开着——
+# 端点 404 时抓不到的不是「这四条指标」，是**整个平台指标**。
+#
+# 平台**本地**采集（无 Agent 的本地 Socket 主机）另有一个独立开关：
+#
+#   LocalHostMetrics__Enabled=true
+#
+# 它默认关闭，且与 `Metrics__Enabled` 无关：要的是「平台自己去读宿主视角的 `/proc`」，
+# 部署时要挂上宿主 `/proc/1/net/dev` 与磁盘探针目录的只读映射。
+# 走 Agent 的主机不需要它——Agent 自己会采集并上报。
+#
+# ### 使用率口径的一点差异
+#
+# 仪表盘的磁盘使用率算的是 `100 × (1 − avail / size)`，而接口返回的 `usedPercent`
+# 算的是 `已用 / (已用 + 可用)`（与 `df` 同口径）。两者相差一个「保留块」，
+# 所以两个数字不会完全相等——这是口径差异，不是 bug。
 #
 # ## 快速起一套
 #
@@ -140,6 +199,8 @@
 # | 主机 CPU 使用率 | `node_cpu_seconds_total`（`mode="idle"`） |
 # | 主机内存使用率 | `node_memory_MemAvailable_bytes` / `node_memory_MemTotal_bytes` |
 # | 主机平均负载 | `node_load1` |
+# | 主机磁盘使用率 | `node_filesystem_size_bytes` / `node_filesystem_avail_bytes`（按 `device` 分组） |
+# | 主机网络速率（双向） | `node_network_receive_bytes_total` / `node_network_transmit_bytes_total`（`rate()` 求速率） |
 # | 容器内存工作集 | `container_memory_working_set_bytes` |
 # | 容器 CPU 使用（核） | `container_cpu_usage_seconds_total` |
 # | 容器网络吞吐 | `container_network_receive_bytes_total` / `container_network_transmit_bytes_total` |
@@ -155,5 +216,7 @@
 # | 主机面板始终为空 | 被管主机还没上报（Agent 未连接，或不是 Linux 主机） |
 # | 容器面板始终为空 | 没有容器被订阅采样（要在详情页开着统计） |
 # | 主机 CPU 面板是负数 | `node_cpu_seconds_total` 是**累计量**，必须用 `rate()`，直接取值会得到累计秒 |
+# | 主机磁盘 / 网速面板始终为空 | 磁盘探针目录或宿主 `/proc/1/net/dev` 的只读映射没挂（容器里的 `/proc/net/dev` 是容器 netns 的视图，量不到宿主）；Agent 侧则是探针路径配错 |
+# | 主机网速面板是 0 而不是空 | 采集端只报了累计值、还没拿到第二份样本⇒平台算不出速率，此时速率是 `null`（不是 0） |
 # | 面板全部 No data，但 Prometheus 里查得到数据 | Grafana 访问 Prometheus 被**代理**拦了（容器名 `prometheus` 解析不到）⇒ Grafana 日志里有 `logger=tsdb.prometheus status=502`。compose 里已把 `prometheus` 与 `host.docker.internal` 加进 `NO_PROXY`；自定义编排时别漏 |
 #

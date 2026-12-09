@@ -71,6 +71,10 @@ public sealed class MetricsExamplesGuardTests
         "node_cpu_seconds_total",
         "node_memory_MemTotal_bytes",
         "node_load1",
+        "node_filesystem_size_bytes",
+        "node_filesystem_avail_bytes",
+        "node_network_receive_bytes_total",
+        "node_network_transmit_bytes_total",
         "container_memory_working_set_bytes",
         "container_cpu_usage_seconds_total",
         "container_network_receive_bytes_total",
@@ -88,7 +92,7 @@ public sealed class MetricsExamplesGuardTests
         root.GetProperty("title").GetString().Should().NotBeNullOrWhiteSpace();
         root.GetProperty("uid").GetString().Should().NotBeNullOrWhiteSpace();
         root.GetProperty("schemaVersion").GetInt32().Should().BeGreaterThan(0);
-        root.GetProperty("panels").GetArrayLength().Should().BeGreaterThanOrEqualTo(12);
+        root.GetProperty("panels").GetArrayLength().Should().BeGreaterThanOrEqualTo(14);
     }
 
     [Fact]
