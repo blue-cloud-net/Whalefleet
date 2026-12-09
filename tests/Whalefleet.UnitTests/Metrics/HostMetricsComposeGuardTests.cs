@@ -51,6 +51,7 @@ public sealed class HostMetricsComposeGuardTests
     public static TheoryData<string> BaseComposeFiles => new()
     {
         "docker-compose.yml",
+        "docker-compose.dev.yml",
         "docker-compose.agent.yml",
     };
 
