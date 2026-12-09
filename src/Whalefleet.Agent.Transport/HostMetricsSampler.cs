@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace Whalefleet.Agent.Transport;
 
 /// <summary>
@@ -44,7 +46,39 @@ public sealed class HostMetricsSampler
         _time = time;
         _diskProbePath = diskProbePath ?? string.Empty;
         _networkDevicePath = networkDevicePath ?? string.Empty;
-        _networkInterfaces = networkInterfaces ?? [];
+
+        _networkInterfaces = NormalizeNetworkInterfaces(networkInterfaces);
+    }
+
+    /// <summary>
+    /// 归一化「参与聚合的网卡名」列表。
+    /// </summary>
+    /// <param name="networkInterfaces">配置里读到的网卡名；可为 <see langword="null"/>。</param>
+    /// <returns>去掉空白项并去首尾空格后的列表。</returns>
+    /// <remarks>
+    /// <para><b>为什么必须过滤空白项</b>：环境变量留空时，配置绑定出来的是
+    /// <b>长度 1 的空串数组</b>（<c>FOO__0=""</c> ⇒ <c>[""]</c>），<b>不是空数组</b>。
+    /// 而「点名了空串」在网卡匹配里等价于「点名了一个叫空串的网卡」——
+    /// 它当然找不到，于是整个网络项报 <c>interface-missing</c>，
+    /// 而部署者<b>明明什么都没配</b>。</para>
+    /// <para>症状因此极其费解：compose 里 <c>NIC: "${HOST_METRICS_NIC:-}"</c> 留空，
+    /// 界面却报「找不到目标网卡」，而查配置的人怎么也想不明白
+    /// 「没配」怎么会变成「配了个不存在的网卡」。</para>
+    /// <para>放在这里（而不是平台侧或 Agent 侧各自过滤）是因为<b>两边共用这一份采样器</b>——
+    /// 过滤规则只有一处，才不会出现「平台不滤、Agent 滤」这种漂移。</para>
+    /// </remarks>
+    public static IReadOnlyList<string> NormalizeNetworkInterfaces(
+        IReadOnlyList<string>? networkInterfaces)
+    {
+        if (networkInterfaces is null || networkInterfaces.Count == 0)
+        {
+            return [];
+        }
+
+        return networkInterfaces
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name.Trim())
+            .ToArray();
     }
 
     /// <summary>

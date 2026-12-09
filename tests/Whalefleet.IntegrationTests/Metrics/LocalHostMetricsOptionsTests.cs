@@ -77,4 +77,22 @@ public sealed class LocalHostMetricsOptionsTests
         options.NetworkInterfaces[0].Should().Be("eno2");
         options.NetworkInterfaces[1].Should().Be("bond0");
     }
+
+    [Fact]
+    public void ReadLocalHostMetrics_WhenNetworkInterfaceEntryIsEmpty_ShouldBindEmptyString()
+    {
+        // ⚠️ 这条守的是一个**真实踩过的坑**：环境变量留空时
+        // （compose 里 `NIC: "${HOST_METRICS_NIC:-}"`），绑定出来的是
+        // **长度 1 的空串数组**，不是空数组。
+        // 配置层如实反映绑定结果（这是它该做的事），
+        // 但「空串」必须在采集侧被过滤掉——否则它等价于
+        // 「点名了一个叫空串的网卡」，界面上就报「找不到目标网卡」，
+        // 而部署者明明什么都没配。
+        // 过滤发生在 HostMetricsSampler 的构造里（平台与 Agent 共用那一处）。
+        LocalHostMetricsOptions options = ConfigurationReader.ReadLocalHostMetrics(Build(
+            ("LocalHostMetrics:NetworkInterfaces:0", "")));
+
+        options.NetworkInterfaces.Should().HaveCount(1);
+        options.NetworkInterfaces[0].Should().BeEmpty();
+    }
 }
