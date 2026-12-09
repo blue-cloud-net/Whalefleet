@@ -192,7 +192,44 @@ vi.mock('../src/api/container', () => ({
   killContainer: vi.fn(),
   pauseContainer: vi.fn(),
   resumeContainer: vi.fn(),
-  recreateContainer: vi.fn()
+  recreateContainer: vi.fn(),
+  // 容器占用聚合（0.19.0 容器使用状态页）。
+  //
+  // ⚠️ 夹具必须复刻后端那些「容易被忽略」的语义：
+  // ① 有一条**首帧未到**（各项为 null ⇒ 界面显示「采集中」）；
+  // ② 采样覆盖率不足（sampledCount < runningCount ⇒ 界面要显示覆盖率提示）；
+  // ③ 被上限截断（truncated = true）。
+  getContainerUsage: vi.fn(async () => ({
+    containers: [
+      {
+        containerId: 'abc123',
+        containerName: 'web',
+        image: 'nginx:latest',
+        state: 'running',
+        cpuPercent: 12.5,
+        memoryUsage: 268435456,
+        memoryLimit: 536870912,
+        networkRxBytesPerSecond: 1024,
+        networkTxBytesPerSecond: 512,
+        sampleTimestamp: '2026-12-10T00:00:00Z'
+      },
+      {
+        containerId: 'def456',
+        containerName: 'worker',
+        image: 'redis:7',
+        state: 'running',
+        cpuPercent: null,
+        memoryUsage: null,
+        memoryLimit: null,
+        networkRxBytesPerSecond: null,
+        networkTxBytesPerSecond: null,
+        sampleTimestamp: null
+      }
+    ],
+    sampledCount: 2,
+    runningCount: 5,
+    truncated: true
+  }))
 }))
 
 vi.mock('../src/realtime/connection', () => ({
@@ -244,6 +281,17 @@ vi.mock('../src/api/security-settings', () => ({
     mustChangeOnFirstLogin: true
   })),
   updateSecuritySettings: vi.fn()
+}))
+
+// ===== 0.19.0：主机指标与磁盘用量端点（状态页渲染时会拉） =====
+vi.mock('../src/api/host', () => ({
+  getHostDiskUsage: vi.fn(async () => null),
+  getHostMetrics: vi.fn(async () => ({
+    available: false,
+    lastSeenAt: null,
+    current: null,
+    history: []
+  }))
 }))
 
 // ===== element-plus 的消息组件是副作用调用，桩掉以免污染测试输出 =====
@@ -339,6 +387,11 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/hosts/:hostId/containers',
     name: 'host-containers',
+    component: { template: '<div />' }
+  },
+  {
+    path: '/hosts/:hostId/status',
+    name: 'host-status',
     component: { template: '<div />' }
   },
   {
@@ -1002,6 +1055,48 @@ describe('环境变量与镜像自动更新渲染冒烟（0.15.0）', () => {
     expect(templateBugs(), '渲染期告警').toEqual([])
     expect(wrapper.text()).toContain('自动更新')
     expect(wrapper.text()).toContain('跟踪此标签')
+    wrapper.unmount()
+  })
+})
+
+describe('0.19.0 容器使用状态页渲染冒烟', () => {
+  it('容器占用面板渲染出表头、容器名、「采集中」与覆盖率提示', async () => {
+    const Panel = (await import('../src/components/business/ContainerUsagePanel.vue')).default
+
+    const wrapper = await mountSmoke(Panel, { props: { hostId: 'prod-01' } })
+
+    // 表格是异步渲染的：只 await 一拍拿到的是空字符串
+    await wrapper.vm.$nextTick()
+    await Promise.resolve()
+    await Promise.resolve()
+    await wrapper.vm.$nextTick()
+
+    expect(templateBugs(), '渲染期告警').toEqual([])
+    expect(wrapper.text()).toContain('容器名')
+    expect(wrapper.text()).toContain('CPU %')
+    // 采样到的容器
+    expect(wrapper.text()).toContain('web')
+    // ⚠️ 首帧未到的容器必须显示「采集中」而不是 0% 或 —
+    expect(wrapper.text()).toContain('采集中')
+    // ⚠️ 采样覆盖率不足必须说出口，否则「采样了 2 个」会被读成「全机 2 个」
+    expect(wrapper.text()).toContain('仅统计已采样的')
+    wrapper.unmount()
+  })
+
+  it('主机状态页渲染出两个页签', async () => {
+    const HostStatusView = (await import('../src/views/HostStatusView.vue')).default
+
+    const wrapper = await mountSmoke(HostStatusView, { path: '/hosts/prod-01/status' })
+
+    await wrapper.vm.$nextTick()
+    await Promise.resolve()
+    await Promise.resolve()
+    await wrapper.vm.$nextTick()
+
+    expect(templateBugs(), '渲染期告警').toEqual([])
+    // 两个页签都要在：宿主侧与容器侧的口径不同，必须分开摆
+    expect(wrapper.text()).toContain('主机指标')
+    expect(wrapper.text()).toContain('容器占用')
     wrapper.unmount()
   })
 })

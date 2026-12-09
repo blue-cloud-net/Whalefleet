@@ -357,6 +357,11 @@ public sealed class ContainerUsageAggregator
     /// <summary>
     /// 一台主机的聚合状态。
     /// </summary>
+    /// <remarks>
+    /// <para><b>这些状态对象不会自动消失</b>：空闲清理只清空它的订阅，不删这个对象本身。
+    /// 它们的数量上界是「曾经查询过的主机数」，每个对象只有一个空字典，代价可忽略；
+    /// 而删掉它反而会引入竞态（查询线程可能正拿着它往里加订阅）。</para>
+    /// </remarks>
     private sealed class HostState
     {
         /// <summary>主机级锁：状态变更都是短临界区。</summary>
