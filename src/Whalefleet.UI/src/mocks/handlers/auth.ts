@@ -1,7 +1,6 @@
 import { http, HttpResponse, delay } from 'msw'
 import { ErrorCode, fail, httpStatusOf, ok } from '../envelope'
 import { delayFor, type MockScenario } from '../scenarios'
-import { MOCK_ROLES_DEFAULT } from '../data/permissions'
 import type { UserPreferences } from '@/api/preferences'
 import {
   accountOf,
@@ -115,7 +114,7 @@ function issueTokens(identity: MockIdentity, mustChangePassword = false) {
   const accessToken = nextToken('access', identity.username)
   const refreshToken = nextToken('refresh', identity.username)
   issuedRefreshTokens.add(refreshToken)
-  accessAccounts.set(accessToken, username)
+  accessAccounts.set(accessToken, identity.username)
   const result: LoginResult = {
     accessToken,
     refreshToken,

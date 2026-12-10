@@ -3,10 +3,13 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useHostStore } from '@/stores/host'
+import { useHostMetricsStatus } from '@/composables/useHostMetricsStatus'
 import { getHostDiskUsage } from '@/api/host'
 import { useMobileLayout } from '@/composables/useMobileLayout'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
+import HostMetricsTrends from '@/components/business/HostMetricsTrends.vue'
+import ContainerUsagePanel from '@/components/business/ContainerUsagePanel.vue'
 import MobileStateBlock from '@/components/common/MobileStateBlock.vue'
 import MobileResourceMenu from '@/components/common/MobileResourceMenu.vue'
 import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
@@ -61,6 +64,22 @@ const { text: metricsStatusText } = useHostMetricsStatus()
  * 采集本身也照常进行——暂停的是「看这条曲线」这件事，不是「停止监控」。
  */
 const paused = ref(false)
+
+/**
+ * 实时指标磁贴（**手机分支**用）。
+ *
+ * ⚠️ 桌面分支已改用真实趋势图（`HostMetricsTrends`，0.19.0 主机性能采集）；
+ * 手机分支暂仍用这份「不支持」占位——手机侧的性能呈现属 0.20.0 移动端适配
+ * 的后续批次（真实趋势图在窄屏下的可读性与触控目标需单独定稿）。
+ */
+const metrics = computed<{ label: string; icon: string; supported: boolean }[]>(
+  () => [
+    { label: t('status.cpu'), icon: 'i-carbon-meter', supported: false },
+    // 早先误写成 `i-carbon-meter--alt`（双连字符），Carbon 里只有 `meter-alt`。
+    { label: t('status.memory'), icon: 'i-carbon-meter-alt', supported: false },
+    { label: t('status.network'), icon: 'i-carbon-network-4', supported: false }
+  ]
+)
 
 /**
  * 磁盘用量（0.6.0）：四类资源的占用与可回收量。

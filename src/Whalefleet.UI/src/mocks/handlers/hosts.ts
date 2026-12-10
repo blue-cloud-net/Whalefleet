@@ -1,7 +1,7 @@
 import { http, HttpResponse, delay } from 'msw'
 import { ErrorCode, fail, httpStatusOf, ok } from '../envelope'
 import { delayFor, hostCountsFor, hostsFor, type MockScenario } from '../scenarios'
-import { MOCK_HOST_GROUPS, MOCK_HOST_COUNTS, MOCK_HOST_TAGS } from '../data/hosts'
+import { MOCK_HOST_GROUPS, MOCK_HOST_TAGS } from '../data/hosts'
 import { buildEmptyMetricsView, buildMockMetricsView } from '../data/host-metrics'
 import { MOCK_CONTAINERS_DEFAULT } from '../data/containers'
 import { MOCK_IMAGES_DEFAULT } from '../data/images'

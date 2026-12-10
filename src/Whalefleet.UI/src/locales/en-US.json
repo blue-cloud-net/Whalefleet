@@ -258,15 +258,16 @@
   },
   "container": {
     "runCommand": {
-      "copied": "Copied to clipboard",
-      "copy": "Copy",
-      "copyFailed": "Copy failed; copy it manually from the text box.",
+      "title": "Generate run command",
+      "subtitleDockerRun": "A docker run command you can execute on the target host. Check the volumes and ports before running it.",
+      "subtitleCompose": "A compose fragment equivalent to this container, for inclusion in a Compose project.",
+      "sensitiveHint": "The command may contain sensitive values such as environment variables. Keep it somewhere safe.",
+      "copied": "Copied to the clipboard",
+      "copyFailed": "Copy failed — select the text and copy it manually",
       "save": "Save as file",
-      "sensitiveHint": "This definition may contain plaintext environment variables (e.g. passwords); check where it goes before copying.",
-      "subtitleCompose": "A snippet you can paste under services: in a Compose file.",
-      "subtitleDockerRun": "A docker run command you can paste straight into a terminal.",
-      "title": "Generate a copyable run definition"
-    },    "imageUpdate": {
+      "copy": "Copy"
+    },
+    "imageUpdate": {
       "title": "Image update",
       "checkAll": "Check all",
       "check": "Check",
@@ -734,16 +735,6 @@
     "view": {
       "group": "Grouped",
       "list": "List"
-    },
-    "runCommand": {
-      "title": "Generate run command",
-      "subtitleDockerRun": "A docker run command you can execute on the target host. Check the volumes and ports before running it.",
-      "subtitleCompose": "A compose fragment equivalent to this container, for inclusion in a Compose project.",
-      "sensitiveHint": "The command may contain sensitive values such as environment variables. Keep it somewhere safe.",
-      "copied": "Copied to the clipboard",
-      "copyFailed": "Copy failed — select the text and copy it manually",
-      "save": "Save as file",
-      "copy": "Copy"
     }
   },
   "host": {
@@ -1563,7 +1554,7 @@
   },
   "page": {
     "alerts": {
-      "subtitle": "Configure alert rules for containers and hosts, graded by severity and delivered through notification channels."
+      "subtitle": "Trigger alerts by condition and bind the channels to notify."
     },
     "containers": {
       "subtitle": "Inspect containers on a host, start / stop / restart / remove them, or create one from an image."
@@ -1600,13 +1591,13 @@
       "note": "Depends on the container and image capabilities; scheduled as a whole for 0.10.0.",
       "title": "Compose projects",
       "subtitle": "Deploy whole service sets from a Compose file; apply, stop and clean up in one click."
-    },
-    "alerts": {
-      "subtitle": "Trigger alerts by condition and bind the channels to notify."
     }
   },
   "permission": {
-    "platform": { "backup": "Backup and restore", "siteSettingsWrite": "Site settings" },
+    "platform": {
+      "backup": "Backup and restore",
+      "siteSettingsWrite": "Site settings"
+    },
     "audit": {
       "read": "View audit log"
     },
@@ -1980,6 +1971,8 @@
       "refreshInterval": "Refresh interval",
       "refreshSeconds": "{seconds}s",
       "sampling": "Sampling…",
+      "sortMemory": "By memory",
+      "sortCpu": "By CPU",
       "scope": "{running} visible running containers, {matched} matched",
       "searchPlaceholder": "Name / image / ID",
       "selectAll": "Select all matching containers",
@@ -1996,7 +1989,13 @@
       "viewChart": "Chart view",
       "viewSwitch": "View switch",
       "viewTable": "Table view"
-    }
+    },
+    "unsupported": "Not supported",
+    "realtimeHint": "Host-level CPU / memory / network are not supported — the Docker API has no such endpoint; container-level metrics live in the container list. Disk usage comes from system/df.",
+    "realtime": "Realtime metrics",
+    "network": "Network I/O",
+    "memory": "Memory usage",
+    "cpu": "CPU usage"
   },
   "theme": {
     "color": {

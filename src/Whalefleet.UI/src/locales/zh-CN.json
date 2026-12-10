@@ -258,15 +258,16 @@
   },
   "container": {
     "runCommand": {
+      "title": "生成启动命令",
+      "subtitleDockerRun": "可直接在目标主机上执行的 docker run 命令。复制后请自行确认卷与端口再运行。",
+      "subtitleCompose": "与本容器等价的 compose 片段，适合纳入编排项目统一管理。",
+      "sensitiveHint": "命令里可能包含环境变量等敏感信息，生成后请妥善保管。",
       "copied": "已复制到剪贴板",
-      "copy": "复制",
-      "copyFailed": "复制失败，请从文本框手动复制。",
-      "save": "保存为文件",
-      "sensitiveHint": "这段定义里可能含明文环境变量（如口令），复制前请确认去处。",
-      "subtitleCompose": "可直接粘进 Compose 文件 services: 之下的片段。",
-      "subtitleDockerRun": "可直接粘进终端的 docker run 命令。",
-      "title": "生成可复制的启动定义"
-    },    "imageUpdate": {
+      "copyFailed": "复制失败，请手动选中后复制",
+      "save": "存为文件",
+      "copy": "复制"
+    },
+    "imageUpdate": {
       "title": "镜像更新",
       "checkAll": "全部检查",
       "check": "检查",
@@ -734,16 +735,6 @@
     "view": {
       "group": "分组",
       "list": "列表"
-    },
-    "runCommand": {
-      "title": "生成启动命令",
-      "subtitleDockerRun": "可直接在目标主机上执行的 docker run 命令。复制后请自行确认卷与端口再运行。",
-      "subtitleCompose": "与本容器等价的 compose 片段，适合纳入编排项目统一管理。",
-      "sensitiveHint": "命令里可能包含环境变量等敏感信息，生成后请妥善保管。",
-      "copied": "已复制到剪贴板",
-      "copyFailed": "复制失败，请手动选中后复制",
-      "save": "存为文件",
-      "copy": "复制"
     }
   },
   "host": {
@@ -1563,7 +1554,7 @@
   },
   "page": {
     "alerts": {
-      "subtitle": "配置容器与主机的告警规则，按严重度分级并通过通知渠道下发。"
+      "subtitle": "按条件触发告警，并绑定要推送到的通知渠道。"
     },
     "containers": {
       "subtitle": "查看主机上的容器，启动 / 停止 / 重启 / 删除，或从镜像新建一个。"
@@ -1600,13 +1591,13 @@
       "note": "依赖容器与镜像能力，整块排在 0.10.0。",
       "title": "编排项目",
       "subtitle": "用 Compose 文件部署整套服务，支持一键应用、停止与清理。"
-    },
-    "alerts": {
-      "subtitle": "按条件触发告警，并绑定要推送到的通知渠道。"
     }
   },
   "permission": {
-    "platform": { "backup": "备份与恢复", "siteSettingsWrite": "站点设置" },
+    "platform": {
+      "backup": "备份与恢复",
+      "siteSettingsWrite": "站点设置"
+    },
     "audit": {
       "read": "查看操作审计"
     },
@@ -1980,6 +1971,8 @@
       "refreshInterval": "刷新频率",
       "refreshSeconds": "{seconds} 秒",
       "sampling": "采集中",
+      "sortMemory": "按内存",
+      "sortCpu": "按 CPU",
       "scope": "共 {running} 个可见运行中容器，匹配 {matched} 个",
       "searchPlaceholder": "容器名 / 镜像 / ID",
       "selectAll": "全选当前结果",
@@ -1996,7 +1989,13 @@
       "viewChart": "图表视图",
       "viewSwitch": "视图切换",
       "viewTable": "表格视图"
-    }
+    },
+    "unsupported": "不支持",
+    "realtimeHint": "宿主机级 CPU / 内存 / 网络不在支持范围——Docker API 无此端点；容器级指标请看容器列表。磁盘用量来自 system/df。",
+    "realtime": "实时指标",
+    "network": "网络 I/O",
+    "memory": "内存使用率",
+    "cpu": "CPU 使用率"
   },
   "theme": {
     "color": {
