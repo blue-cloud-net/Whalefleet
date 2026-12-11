@@ -123,6 +123,7 @@ docker compose -f deployments/docker-compose.yml exec whalefleet cat /app/data/i
 # 💡 或者直接用 Makefile（上面那几步都已经包好了）：
 #    make docker-up              # 构建 → 启动 → 等待健康（默认**直挂 socket**，本机 / 单机用）
 #    make docker-up MODE=proxy   # 走 socket-proxy 中介（对外暴露时用）
+#    make docker-up-metrics      # 同上，但**开启**宿主机性能采集（Linux 本机直挂 socket）
 #    make docker-admin-password
 #    make docker-export           # 离线交付：构建 local 镜像并导出为
 #                                 #   dist/whalefleet-local-<datetime>.tar（目标机器上 docker load 导入）

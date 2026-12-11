@@ -36,18 +36,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Docker client pool size. The endpoint is **disabled by default** (`Metrics:Enabled=false` → not
   registered → 404); when enabled it authenticates with its **own bearer token** rather than a user
   JWT, and it is excluded from the SPA fallback.
-- Host-level metrics for managed hosts — CPU, memory, and load averages — collected by the Agent and
-  reported back to the platform. Edge agents push them, direct agents are polled by the platform; the
-  `Heartbeat` contract is unchanged and **existing agents need no upgrade** (a host without a
-  reporting agent produces no values instead of a misleading `0`).
+- Native Linux host metrics cover CPU, memory, load averages, filesystem capacity usage, and
+  bidirectional network rates. The platform can collect them for a local Docker Socket host without
+  an Agent. Edge Agents push samples, and the platform polls Direct Agents. Existing Agents can
+  keep reporting the fields they support. A separate Compose override enables the host disk and
+  network mounts. Standalone Docker Engine inside WSL2 still awaits testing.
+- `make docker-up-metrics` starts the local Docker Socket host **with** host metric collection
+  enabled. It layers the optional Compose override on demand, derives and validates the disk
+  probe directory — including that it lives on the same filesystem as the Docker data root — and
+  injects the resolved parameters into Compose. `make host-metrics-check` runs the same
+  validation without starting anything. Plain `make docker-up` still starts without collection.
 - Container metrics in cAdvisor-compatible form: CPU time, memory usage / working set / limit, network
   bytes, and start time — labelled with the container **name** and image, never the container ID.
-- `POST /api/v1/hosts/{hostId}/metrics`, returning a **host metrics view**: the current sample, a
-  60-point ring buffer of recent samples, `available` (whether there are usable metrics right now)
-  and `lastSeenAt` (when the platform last received a sample). A host that cannot report metrics
-  gets `available=false` with **no zero-valued metrics**.
-- External consumption artifacts under `examples/metrics/`: a Prometheus scrape configuration, a
-  Prometheus + Grafana Compose setup, a provisioned data source, and a 12-panel Grafana dashboard.
+- `POST /api/v1/hosts/{hostId}/metrics` returns the latest host sample, up to 60 recent samples,
+  the collection source and scope, and the status of each metric. The fixed footer, host overview,
+  and host status page display the data independently of the Prometheus export setting. Configuration
+  help explains missing data and links to setup steps.
+- The host status page adds a **Container usage** tab for CPU, memory, network rates, and disk
+  read/write rates of visible running containers. The tab sorts by CPU or memory and reports
+  sampling coverage. It uses `POST /api/v1/hosts/{hostId}/containers/usage` and shares the existing
+  container sampler.
+- The container usage tab has a **chart view** with six metrics (CPU, memory, network in, network
+  out, disk write, disk read), each drawn as **its own chart** — all six are shown at once, two per
+  row on wide screens and one per row on narrow ones. The short-term trend defaults to **all**
+  containers and switches to the selection when one is made; the server caps the history window
+  with a configurable `Usage:MaxHistoryContainers` and reports truncation instead of silently
+  dropping containers.
+- The container usage tab is **redesigned at the presentation layer**: every chart gets its own
+  card (metric name, peak reading, per-card note) and the axes are **formatted per unit**
+  (memory shows `MiB`/`GiB` instead of raw byte counts, so the ticks no longer overlap on narrow
+  screens). The trend view now uses a **14-colour categorical palette** (stable per container ID,
+  light and dark variants, line style as a second channel) — the previous six tokens repeated on
+  thirteen containers and were read from CSS variables holding raw RGB channels, which is not a
+  valid CSS colour, so every curve rendered in the same pale grey. Refreshes now **ease into the
+  new values** (ECharts interpolation, rolling peak numbers, a pulse on cards whose values changed)
+  and honour `prefers-reduced-motion`. The header is **two rows**: the title, a caliber tooltip
+  and three readout chips (running / sampled / coverage, warning below 100%) on the first, the
+  filters and refresh controls on the second — which also removes the vertically squeezed
+  "refresh interval" label and the two-line filter row. **The data contract is unchanged.**
+- `examples/metrics/` includes a Prometheus scrape configuration, a Prometheus and Grafana Compose
+  setup, a provisioned data source, and a 14-panel Grafana dashboard. The two new panels cover host
+  filesystem capacity and bidirectional network rates.
 
 #### Notes
 

@@ -32,16 +32,34 @@
 - Prometheus `/metrics` 端点，暴露平台自身运行指标：HTTP 请求数与延迟分布、Docker 调用次数 / 失败数 /
   耗时、数据库查询耗时、Docker 客户端池水位。端点**默认关闭**（`Metrics:Enabled=false` → 不注册 →
   404）；开启后走**自己的 Bearer 令牌**而非用户 JWT，且被排除在 SPA 回退之外。
-- 被管主机的宿主机级指标——CPU、内存与负载——由 Agent 采集后回传平台。Edge 模式由 Agent 推送，
-  直连模式由平台拉取；`Heartbeat` 契约不变，**存量 Agent 无需升级**（没有上报 Agent 的主机
-  不产生任何值，而不是产出一条误导性的 `0`）。
+- 原生 Linux 宿主机指标涵盖 CPU、内存、负载、文件系统容量使用率和双向网速。平台可直接采集本地
+  Docker Socket 主机，无需 Agent。Edge Agent 推送采样，直连 Agent 由平台拉取，旧 Agent 可继续
+  上报已有字段。磁盘和网络的宿主机挂载通过可选 Compose override 启用。WSL2 内独立运行的 Docker Engine 待实测。
+- `make docker-up-metrics` 以**开启**宿主机指标采集的方式启动本地 Docker Socket 主机：按需叠加
+  可选 Compose override，推导并校验磁盘探针目录（含「是否与 Docker 数据根目录同一文件系统」），
+  并把解析后的参数注入 compose。`make host-metrics-check` 只做同一套校验而不启动任何容器。
+  不带 `metrics` 的 `make docker-up` 仍是不采集的本地模式。
 - cAdvisor 口径的容器指标：CPU 时间、内存用量 / 工作集 / 上限、网络字节与创建时刻——标签用容器
   **名**与镜像名，不用容器 ID。
-- `POST /api/v1/hosts/{hostId}/metrics`，返回该主机的**宿主机指标视图**：当前采样、最近 60 次采样的
-  短环形缓冲、`available`（当前是否有可用指标）与 `lastSeenAt`（平台最近一次收到采样的时刻）。
-  采集不到指标的主机返回 `available=false`，且**不带任何 0 值指标**。
-- `examples/metrics/` 下的外部消费工件：Prometheus 抓取配置、Prometheus + Grafana 的 Compose 编排、
-  已 provision 的数据源，以及 12 面板的 Grafana 仪表盘。
+- `POST /api/v1/hosts/{hostId}/metrics` 返回主机最新采样、最多 60 次历史采样、采集来源与范围、
+  以及各项指标的状态。固定页脚、主机概览和主机状态页均可展示数据，独立于 Prometheus 导出开关。
+  配置帮助说明缺值原因并提供配置步骤。
+- 主机状态页新增 **「容器占用」** 页签，展示可见运行中容器的 CPU、内存、网络速率与磁盘读写速率，支持按 CPU
+  或内存排序并提示采样覆盖率。页签通过 `POST /api/v1/hosts/{hostId}/containers/usage` 取数，复用共享容器采样器。
+- 容器占用页签的**图表视图**含 6 个指标（CPU、内存、网络收、网络发、磁盘写、磁盘读），**每个指标各画一张图**，
+  6 张图**同时显示**——宽屏每行 2 张，窄屏每行 1 张。短时趋势**默认画全部容器**，有勾选时以选区为准；
+  服务端用可配置的 `Usage:MaxHistoryContainers` 限制历史窗口，截断时如实标注而不是静默丢弃容器。
+- 容器占用页签的**呈现层重设计**：每张图改为独立卡片（指标名、峰值读数、逐卡说明），
+  坐标轴**按单位格式化**（内存轴给 `MiB`／`GiB`，不再显示原始字节数；窄屏上刻度不再互相压字）。
+  趋势图改用 **14 色分类色板**（按容器 ID 稳定取色，明暗两套，线型作第二通道）——
+  改造前的 6 组色在 13 个容器上循环重复，且色值取自 CSS 变量的 RGB 通道三元组
+  （那不是合法的 CSS 颜色），实际渲染成同一种浅灰。刷新时**数值平滑过渡**
+  （ECharts 插值 + 概览数字滚动 + 值变化的卡片高亮脉冲），并尊重 `prefers-reduced-motion`。
+  头部改为**两行**：行 1 是标题、口径说明与三个读数芯片（运行中／已采样／覆盖率，
+  覆盖率不足 100% 时告警），行 2 是筛选与刷新控件——原「刷新频率」文字标签被压成竖排单字、
+  两个筛选框被迫叠成两行的问题一并消除。**取数契约未变**（纯呈现层改造）。
+- `examples/metrics/` 提供 Prometheus 抓取配置、Prometheus 与 Grafana 的 Compose 编排、预置的数据源，
+  以及 14 面板的 Grafana 仪表盘。新增两张面板展示主机文件系统容量和双向网速。
 
 #### 说明
 

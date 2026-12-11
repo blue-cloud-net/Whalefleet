@@ -1323,21 +1323,21 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 > `platform-local` 指平台在自己容器里读宿主视角的 `/proc` 采到的那一份，
 > 只存在于平台侧，不进 Agent 传输契约。
 
-> **`disk.usedPercent` 与 Prometheus 面板的使用率口径不同**：接口给的是
-> `已用 / (已用 + 可用)`（与 `df` 同口径），而外部仪表盘按
-> `1 − 可用 / 总量` 算——两者相差一个「保留块」，因此不会完全相等。
+站内磁盘使用率按 `已用 / (已用 + 可用)` 计算，与 `df` 使用相同口径。Grafana 使用 `1 − 可用 / 总量`，
+因此文件系统保留块会影响两处读数的差异。站内网速基于同来源、同接口集合的相邻样本，
+Grafana 则按网卡计算累计量的 `rate(...[5m])`。
 
 #### 容器占用聚合（0.19.0）
 
-> 交付方案见 [容器使用状态页专项规划](./v0.19.0-container-usage-plan.md)；验收条目 M16–M19 见
-> [0.19 全版本验收矩阵](./v0.19.0-host-performance-plan.md#019-全版本验收矩阵)。
+> 验收见 [M16–M23](./v0.19.0-host-performance-plan.md#019-全版本验收矩阵)。
+> 筛选与短历史的请求扩展已实现，契约见 [本次增强的取数契约](./v0.19.0-container-usage-plan.md#34-本次增强的取数契约已实现)。
 >
-> ✅ **已实现**：服务端聚合（`ContainerUsageAggregator`，复用共享采样器，**不新开 Docker 流**），
-> 前端为主机「状态」页内的「容器占用」页签（轮询取数，不走实时通道）。
+> 服务端聚合复用共享采样器。容器尚无活动采样流时，首次订阅会启动一条 Docker stats 流。
+> 前端在主机「状态」页的「容器占用」页签轮询此端点。订阅上限和释放策略见专项文档。
 
 | 操作 | 路径 | 角色 | 说明 |
 |------|------|------|------|
-| **容器占用聚合** | `POST /api/v1/hosts/{hostId}/containers/usage` | 任意已登录（需该主机 `host.read`） | 无 Body。返回该主机上**当前用户可见**的运行中容器的占用快照：`containers`（每项含容器 ID / 容器名 / 镜像 / 状态 / `cpuPercent` / `memoryUsage` / `memoryLimit` / `networkRxBytesPerSecond` / `networkTxBytesPerSecond` / `sampleTimestamp`）+ `sampledCount`（已采样数）+ `runningCount`（可见运行中容器数）+ `truncated`（是否因**每主机采样上限**被截断；⚠️ 订阅失败**不算截断**，只体现为 `sampledCount < runningCount`）。未认证 → `1100`，主机不存在 → `1300`，主机不可达 → `1301`，无主机权限 → `1501` |
+| **容器占用聚合** | `POST /api/v1/hosts/{hostId}/containers/usage` | 任意已登录（需该主机 `host.read`） | **Body 可选**（不带 Body 仍按原有契约返回快照）。Body 字段：`search`（容器名 / 镜像 / ID 模糊匹配，不区分大小写）、`label`（Docker 标签键或 `键=值`，区分大小写）、`historyContainerIds`（要取短历史的容器 ID，**点名优先于 `historyAllContainers`**）、`historyAllContainers`（`true` 表示要取**当前结果里全部容器**的短历史；服务端按 `Usage:MaxHistoryContainers` 兜底截断，默认 100）。响应 `data`：`containers`（每项含容器 ID / 容器名 / 镜像 / 状态 / `cpuPercent` / `memoryUsage` / `memoryLimit` / `networkRxBytesPerSecond` / `networkTxBytesPerSecond` / `diskReadBytesPerSecond` / `diskWriteBytesPerSecond` / `sampleTimestamp`；**已按筛选条件收敛**，且只含订阅成功的条目）+ `sampledCount`（采样范围内订阅成功的容器数）+ `runningCount`（可见运行中容器数）+ `matchedRunningCount`（命中筛选的可见运行中容器数）+ `truncated`（是否因**每主机采样上限**被截断；⚠️ 订阅失败**不算截断**，只体现为 `sampledCount < runningCount`）+ `history`（短时采样历史，按容器分组，组内按采样时刻升序；字段口径与 `containers` 一致（含磁盘读写速率），**未请求时为空数组**）+ `historyTruncated`（历史是否因**超过单次历史上限**而被截断；⚠️ 被截断时必须如实标注——把「前 N 个」画成「全部」是说谎）。未认证 → `1100`，主机不存在 → `1300`，主机不可达 → `1301`，无主机权限 → `1501` |
 
 **口径**（与上面「指标与可观测性」节的宿主侧指标**不是同一套**，也不混在一张表里）：
 
@@ -1345,7 +1345,16 @@ Edge Agent，成功后返回当前连接状态。资源请求仍按各自权限�
 - 容器 CPU% 的**首帧为 0**（缺前帧时按 0 处理）——**0 不代表「没有占用」**；
 - `memoryLimit = 0` 表示**未设限** ⇒ 内存占比**不可算** ⇒ 返回 `null`，界面显示 `—`，**不显示 0%**；
 - 网络速率需要前后两帧 ⇒ **首帧为 `null`** ⇒ 界面显示 `—`；
-- **不可采集 ≠ 0**。
+- **不可采集 ≠ 0**；
+- **采样范围与展示范围是两回事**：`runningCount` / `sampledCount` 描述**采样范围**
+  （可见运行中全集，**不受筛选影响**），`matchedRunningCount` 与 `containers` 描述**展示范围**
+  （命中筛选的子集）。筛选只收敛展示范围 ⇒ 换筛选条件不会让同一主机的共享采样名额来回分配；
+- **筛选覆盖率看「响应行数 vs `matchedRunningCount`」**：行数少于匹配数 ⇒ 有匹配但**采样未覆盖**
+  （处置是调采样上限）；匹配数为 0 而运行中容器数不为 0 ⇒ **无匹配**（处置是改筛选条件）。
+  两者都表现为「表格里没几行」，但要采取的行动完全不同，合成一句话就等于让用户去猜；
+- **短历史只给当前结果里的容器**：不在 `containers` 里的（未授权 / 未命中筛选 / 未被采样）
+  一律不返回，授权过滤不能因为「换个字段读历史」而漏掉；读取历史**不新建订阅**，
+  只复制共享采样器**已经在跑**的环形缓冲。
 - **订阅刚建立、首帧未到** ⇒ 该容器的各项值为 `null` 并标注「**采集中**」——既不是 0，
   也不是「不可采集」；首帧到达后 CPU% 才是有效值（**首帧的 CPU% 本身就是 0**，因为缺前帧，见下）。
 
@@ -2844,7 +2853,7 @@ nginx: [emerg] …
 
 | 事件 | 数据 | 说明 |
 |------|------|------|
-| `OnStats` | `{ containerId, stats: { containerId, cpuPercent, memoryUsage, memoryLimit, networkRxBytes, networkTxBytes, timestamp } }` | 推送一次统计快照 |
+| `OnStats` | `{ containerId, stats: { containerId, cpuPercent, memoryUsage, memoryLimit, networkRxBytes, networkTxBytes, networkRxBytesPerSecond, networkTxBytesPerSecond, diskReadBytesPerSecond, diskWriteBytesPerSecond, timestamp } }` | 推送一次统计快照 |
 
 > CPU 百分比由**服务端**算好（相邻两帧相减），因此所有客户端口径一致。
 > 采样间隔默认 1 秒（`RealtimeOptions.StatsSampleIntervalMs`）。
@@ -3107,7 +3116,7 @@ sequenceDiagram
 - ❌ `POST /api/v1/hosts/{hostId}/containers/exec`（一次性 exec）
 - ❌ `POST /api/v1/hosts/{hostId}/containers/stats`（一次性 stats）
 - ❌ `POST /api/v1/system/prune`（一次清四类）——**资源级 prune 已在 0.7.0 交付**，不做的是「一键全清」
-- ❌ **宿主机级网络吞吐与磁盘用量指标**——容器内 `/proc/net/dev` 与 `df` 报的是容器口径，与宿主无稳定对应关系（**CPU / 内存 / 负载**三项已排在 `0.19.0`，见「监控与可观测性（0.6.0）」节）
+- ❌ **宿主机磁盘读写吞吐指标**。0.19.0 已实现宿主机网络收发速率及磁盘文件系统容量使用率，见 [0.19.0 性能监控交付方案](./v0.19.0-host-performance-plan.md)
 - ❌ OAuth / OIDC 登录相关 API
 - ❌ 应用模板相关 API、GitOps 从 Git 同步 Compose 项目的 API
 - ❌ 计划任务 / cron 相关 API

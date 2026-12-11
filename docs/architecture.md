@@ -450,8 +450,8 @@ flowchart TD
 |------|--------|--------|
 | 平台自身 HTTP | `MetricsInstrumentationMiddleware` | `whalefleet_node_http_*` |
 | 平台自身 Docker / 数据库 | `DockerErrorTranslator` / `RepositoryBase` | `whalefleet_node_docker_*` / `whalefleet_node_db_*` |
-| 被管主机 | Agent 采集 → `HostMetricsStore`（按主机名索引） | `node_*` |
-| 容器 | `ContainerMetricsWriter`（订阅式采样） | `container_*` |
+| 被管主机 | 平台本地 Socket 或 Agent 直连／Edge 采集 → `HostMetricsStore`（按主机名和采集来源分键） | `node_*` |
+| 容器 | `ContainerMetricsWriter` 消费共享采样器。容器占用页也订阅该采样器，首次订阅时按需启动流 | `container_*` |
 
 > **不落库**：只在进程内保留最近一次采样与 60 点环形缓冲；平台重启后指标归零，
 > 宿主机采样需重新累积。
