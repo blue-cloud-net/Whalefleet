@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { renderNginxServer, renderTraefikLabels } from '@/utils/reverse-proxy'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 
 interface Service {
   name: string
@@ -27,6 +28,14 @@ const output = computed(() => {
     : renderNginxServer({ ...endpoint, upstream: upstream.value.trim() })
 })
 
+/**
+ * 手机布局？
+ *
+ * ⚠️ **只用来给触发按钮补触控高度**（EP 默认 32px < 44px 门槛），
+ * 其余行为两端一致。
+ */
+const mobile = useMobileLayout()
+
 watch([service, format], ([selected]) => {
   port.value = format.value === 'traefik' && selected?.ports.length === 1
     ? String(selected.ports[0]) : ''
@@ -49,7 +58,11 @@ async function copy() {
 </script>
 
 <template>
-  <el-button :disabled="services.length === 0" @click="open">{{ t('proxy.title') }}</el-button>
+  <!--
+    ⚠️ 触发按钮：**手机上补触控高度**（EP 默认 32px，低于 44px 门槛）。
+    桌面端不动。
+  -->
+  <el-button :class="mobile ? '!min-h-11' : ''" :disabled="services.length === 0" @click="open">{{ t('proxy.title') }}</el-button>
   <el-dialog v-model="visible" :title="t('proxy.title')" width="min(36rem, 95vw)">
     <el-form label-position="top">
       <el-form-item v-if="services.length > 1" :label="t('proxy.service')">

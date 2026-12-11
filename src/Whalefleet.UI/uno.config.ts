@@ -354,10 +354,17 @@ export default defineConfig({
         'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ring-1 ring-inset transition-colors duration-200',
 
       // ===== 文本 =====
-      // 标题字号随密度档收窄一档（xl/2xl → lg/xl）：数据密集的控制台里，
-      // 页面标题不是主角，表格才是。
+      // 页面标题 20px（`text-xl`）。
+      //
+      // ⚠️ 原先是 `text-lg sm:text-xl` ⇒ **< 640px 时是 18px**，
+      // 于是手机竖屏下这一族页面（设置页、主机指标帮助页）的标题
+      // 比其它手机页（概览 / 主机管理 / 列表页，统一 `text-xl`）矮一号——
+      // 同一个产品里两种标题高度，看着像另一个层级。
+      //
+      // 改成 `text-xl` **只影响 < 640px**：≥640px 本来就是 `sm:text-xl`（20px），
+      // 桌面端（≥1024px）**零变化**。
       'app-page-title':
-        'flex items-center gap-2.5 text-lg sm:text-xl font-semibold tracking-tight text-content-strong',
+        'flex items-center gap-2.5 text-xl font-semibold tracking-tight text-content-strong',
       'app-page-subtitle': 'mt-1.5 text-sm leading-relaxed text-content-muted',
 
       // ===== 排版辅助 =====

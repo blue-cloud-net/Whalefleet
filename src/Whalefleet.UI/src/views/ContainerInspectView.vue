@@ -1144,6 +1144,15 @@ watch(
       -->
       <div v-else class="flex flex-col gap-4">
         <SectionCard :title="t('container.detail.overview')">
+          <!--
+            **反代配置入口**（0.19.0 · 批次 C3）：与桌面同一个组件、同一位置。
+            ⚠️ 手机端原先**完全不可达**——组件只在桌面标签页里，
+            于是「生成反代配置」这个功能在手机上根本找不到入口。
+            这里只补入口，行为与桌面完全同源（同组件、同 store）。
+          -->
+          <div class="mb-3">
+            <ReverseProxyDialog :key="detail.id" :services="[{ name: detail.name, ports: tcpPorts(detail.ports.map(port => ({ protocol: port.type, containerPort: port.privatePort }))) }]" />
+          </div>
           <dl class="app-facts">
             <div>
               <dt>{{ t('container.col.state') }}</dt>

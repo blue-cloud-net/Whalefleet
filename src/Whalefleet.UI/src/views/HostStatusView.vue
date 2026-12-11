@@ -9,6 +9,8 @@ import { useMobileLayout } from '@/composables/useMobileLayout'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import HostMetricsTrends from '@/components/business/HostMetricsTrends.vue'
+import MobileHostMetrics from '@/components/business/MobileHostMetrics.vue'
+import MobileContainerUsage from '@/components/business/MobileContainerUsage.vue'
 import ContainerUsagePanel from '@/components/business/ContainerUsagePanel.vue'
 import MobileStateBlock from '@/components/common/MobileStateBlock.vue'
 import MobileResourceMenu from '@/components/common/MobileResourceMenu.vue'
@@ -64,22 +66,6 @@ const { text: metricsStatusText } = useHostMetricsStatus()
  * 采集本身也照常进行——暂停的是「看这条曲线」这件事，不是「停止监控」。
  */
 const paused = ref(false)
-
-/**
- * 实时指标磁贴（**手机分支**用）。
- *
- * ⚠️ 桌面分支已改用真实趋势图（`HostMetricsTrends`，0.19.0 主机性能采集）；
- * 手机分支暂仍用这份「不支持」占位——手机侧的性能呈现属 0.20.0 移动端适配
- * 的后续批次（真实趋势图在窄屏下的可读性与触控目标需单独定稿）。
- */
-const metrics = computed<{ label: string; icon: string; supported: boolean }[]>(
-  () => [
-    { label: t('status.cpu'), icon: 'i-carbon-meter', supported: false },
-    // 早先误写成 `i-carbon-meter--alt`（双连字符），Carbon 里只有 `meter-alt`。
-    { label: t('status.memory'), icon: 'i-carbon-meter-alt', supported: false },
-    { label: t('status.network'), icon: 'i-carbon-network-4', supported: false }
-  ]
-)
 
 /**
  * 磁盘用量（0.6.0）：四类资源的占用与可回收量。
@@ -387,7 +373,12 @@ const mobileDiskBuckets = computed(() => {
     <template v-if="isMobile">
       <header class="mb-3 flex items-start justify-between gap-3">
         <div class="min-w-0">
-          <h1 class="text-lg font-semibold text-content-strong app-truncate">
+          <!--
+            标题字号与其它手机页一致（`text-xl`）。
+            ⚠️ 这里原先是 `text-lg`（18px），比概览页 / 列表页矮一号——
+            同一个产品里两种标题高度，看着像另一个层级。
+          -->
+          <h1 class="text-xl font-semibold text-content-strong app-truncate">
             {{ t('nav.status') }}
           </h1>
           <p class="mt-0.5 text-xs text-content-muted app-truncate">
@@ -461,21 +452,31 @@ const mobileDiskBuckets = computed(() => {
           </dl>
         </section>
 
-        <!-- 实时指标：宿主机级 CPU / 内存 / 网络**不支持**（单列列出，别做成磁贴网格） -->
+        <!--
+          实时指标：**真实读数**（0.20.0 移动端适配批次 A1）。
+          ⚠️ 这里原先是「宿主机级 CPU / 内存 / 网络不支持」的占位块——
+          那是在说假话：Agent 采集与平台本地采集早已落地（0.19.0），
+          手机上却还写着「不支持」，用户会以为这台机器采不到性能。
+          现在读的是同一份 `useHostMetricsStore`，与桌面状态页同源同值。
+        -->
         <section class="app-card mt-3 px-4 py-3.5">
-          <h2 class="text-sm font-semibold text-content-strong">{{ t('status.realtime') }}</h2>
-          <p class="mt-0.5 text-xs text-content-muted">{{ t('status.realtimeHint') }}</p>
-          <ul class="mt-3 grid gap-2">
-            <li
-              v-for="m in metrics"
-              :key="m.label"
-              class="flex items-center gap-2.5 rounded-lg border border-dashed border-line-subtle px-3 py-2.5"
-            >
-              <span class="text-base text-content-faint" :class="m.icon" aria-hidden="true" />
-              <span class="min-w-0 flex-1 text-xs text-content-muted">{{ m.label }}</span>
-              <span class="shrink-0 text-xs text-content-faint">{{ t('status.unsupported') }}</span>
-            </li>
-          </ul>
+          <h2 class="text-sm font-semibold text-content-strong">{{ t('hostMetrics.title') }}</h2>
+          <div class="mt-2.5">
+            <MobileHostMetrics />
+          </div>
+        </section>
+
+        <!--
+          容器占用（0.19.0）：**只读**列表。
+          ⚠️ 手机单栏不用页签（页签会把内容横向切走），直接纵向排下来；
+          数据源与桌面**同一个 store** ⇒ 与桌面页签同源同值。
+        -->
+        <section class="app-card mt-3 px-4 py-3.5">
+          <h2 class="text-sm font-semibold text-content-strong">{{ t('status.usage.title') }}</h2>
+          <p class="mt-0.5 text-xs text-content-muted">{{ t('status.usage.hint') }}</p>
+          <div class="mt-2.5">
+            <MobileContainerUsage :host-id="hostId" />
+          </div>
         </section>
 
         <!--

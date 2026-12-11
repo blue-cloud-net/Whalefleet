@@ -176,7 +176,11 @@ async function revoke(row: RoleAssignmentSummary) {
       <el-form-item v-if="!props.containerId" :label="t('containerRbac.container')">
         <el-input v-model="container" />
       </el-form-item>
-      <el-button :loading="busy" :disabled="!user" @click="load">
+      <!--
+        ⚠️ 手机端这两个按钮是**触控目标**：EP 默认 32px < 44px 门槛。
+        用 `mobile:` 变体只抬高手机端，桌面端保持 32px 不变。
+      -->
+      <el-button class="mobile:!min-h-11" :loading="busy" :disabled="!user" @click="load">
         {{ t('containerRbac.load') }}
       </el-button>
       <el-form-item :label="t('containerRbac.role')">
@@ -191,6 +195,7 @@ async function revoke(row: RoleAssignmentSummary) {
       </el-form-item>
       <el-button
         type="primary"
+        class="mobile:!min-h-11"
         :loading="busy"
         :disabled="!auth.hasPermission('role.write') || !user || !host || !container || !role"
         @click="assign"

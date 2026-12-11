@@ -47,21 +47,37 @@ interface HostOfflineSnapshot {
   } | null
 }
 
-const props = defineProps<{
-  host: HostOverview
-  /** 行菜单动作（移动端「主机管理」页用）；不给就只留一个箭头 */
-  actions?: MobileResourceAction[]
-  /** 观测时刻的覆盖值（ISO 8601）：主机管理页用自己的探测时刻 */
-  observedAt?: string | null
-  /** 分组名的覆盖值：主机管理页有自己那份分组列表，不必绕回 store */
-  groupName?: string
-  /** 点卡片主体是否进入该主机的资源入口；主机管理页关掉，改由外部处理 */
-  enterOnActivate?: boolean
-  /** 是否处于批量选择态 */
-  selecting?: boolean
-  /** 批量选择态下是否已选中 */
-  selected?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    host: HostOverview
+    /** 行菜单动作（移动端「主机管理」页用）；不给就只留一个箭头 */
+    actions?: MobileResourceAction[]
+    /** 观测时刻的覆盖值（ISO 8601）：主机管理页用自己的探测时刻 */
+    observedAt?: string | null
+    /** 分组名的覆盖值：主机管理页有自己那份分组列表，不必绕回 store */
+    groupName?: string
+    /** 点卡片主体是否进入该主机的资源入口；主机管理页关掉，改由外部处理 */
+    enterOnActivate?: boolean
+    /** 是否处于批量选择态 */
+    selecting?: boolean
+    /** 批量选择态下是否已选中 */
+    selected?: boolean
+  }>(),
+  {
+    /**
+     * ⚠️ **必须显式给默认值 `true`**。
+     *
+     * Vue 的 **Boolean 缺省转换**：`?: boolean` 的 prop 在**没传**时会被转成 `false`
+     * （不是 `undefined`）。而 `onActivate()` 判的是 `props.enterOnActivate !== false`，
+     * 于是「没传」与「显式传 false」**不可区分** ⇒ 概览页（不传这个 prop）
+     * 的手机主机卡**点了没反应**：既不跳转，也没有 `aria-label`。
+     *
+     * 给了默认值之后：概览页＝进入该主机，主机管理页显式传 `false`＝切选区 / 打开编辑，
+     * 两种语义都恢复成各自本来的意思。
+     */
+    enterOnActivate: true
+  }
+)
 
 const emit = defineEmits<{ activate: [] }>()
 

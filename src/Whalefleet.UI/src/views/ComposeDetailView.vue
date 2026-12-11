@@ -740,6 +740,15 @@ function applyMobileContainerFilter(_: string, value: string) {
 
         <!-- 概览：统计 + 告警 + Compose 原文 -->
         <section v-if="activeTab === 'overview'" class="compose-tab-panel" role="tabpanel">
+          <!--
+            **反代配置入口**（0.19.0 · 批次 C3）：与桌面同一个组件、同一位置。
+            ⚠️ 手机端原先**完全不可达**——组件只在桌面形态里，
+            于是「生成反代配置」在手机的编排详情页上找不到入口。
+          -->
+          <div class="mb-3">
+            <ReverseProxyDialog :services="detail.services.map(service => ({ name: service.name, ports: tcpPorts(service.ports) }))" />
+          </div>
+
           <el-alert v-if="!managed" type="info" :closable="false" show-icon>
             <template #title>{{ t('compose.managed.hint') }}</template>
           </el-alert>

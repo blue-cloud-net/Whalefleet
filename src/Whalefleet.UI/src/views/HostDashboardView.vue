@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { useHostStore } from '@/stores/host'
+import { useHostMetricsStore } from '@/stores/host-metrics'
 import { useHostMetricsStatus } from '@/composables/useHostMetricsStatus'
 import { listContainers } from '@/api/container'
 import type { ContainerSummary, HostOverview } from '@/types/api'
@@ -14,6 +15,7 @@ import HostHero from '@/components/business/HostHero.vue'
 import HostPerformanceCards from '@/components/business/HostPerformanceCards.vue'
 import MobileResourceMenu from '@/components/common/MobileResourceMenu.vue'
 import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import MetricsHelpLink from '@/components/business/MetricsHelpLink.vue'
 import MobileStateBlock from '@/components/common/MobileStateBlock.vue'
 import MobileHostOfflineNotice from '@/components/business/MobileHostOfflineNotice.vue'
 import { clockOf, resolveObservedAt } from '@/components/business/mobile-host-facts'
@@ -123,6 +125,21 @@ const containerBreakdown = computed<
  */
 const { text: metricsStatusText } = useHostMetricsStatus()
 
+/**
+ * 是否拿得到**真实读数**（而不是静态规格）。
+ *
+ * ⚠️ 判据是 store 的 `hasReadings`（新鲜度判定里算出来的），
+ * 不是「state 是不是 ok」：
+ * 「更新中断」（stale）时**旧读数仍然要显示**——那比退回静态规格有用；
+ * 而「还没采到 / 需要 Agent / 查询失败」这三种状态本来就没有读数，
+ * 这时才退回静态规格（核数 / 内存总量）。
+ *
+ * 状态文案由 `useHostMetricsStatus` 给出，七种状态各说各的处境，
+ * 不在这里另写一套。
+ */
+const hostMetrics = useHostMetricsStore()
+const hasRealMetrics = computed(() => hostMetrics.hasReadings)
+
 /** 进入趋势页（状态页）。 */
 function goTrends(): void {
   router.push({ name: 'host-status', params: { hostId: hostId.value } })
@@ -212,17 +229,13 @@ interface InfoSection {
 }
 
 /**
- * 主机信息：**这台机器本身**（操作系统 / 架构 / 内核 / CPU / 内存）。
+ * 宿主机的**规格**三行（操作系统 / 架构 / 内核）。
  *
- * 早先这些字段与存储驱动、运行时、插件混在同一张卡里，看上去像是
- * 「Docker 引擎的配置」——其实它们描述的是**宿主操作系统**。
- * 守护进程只是**恰好知道**这些值（`/info` 顺带返回），并不代表它们属于引擎配置：
- * 把「24 核」「62.5 GiB」放在「引擎信息」里，读者的第一反应是「引擎用了多少核」。
- *
- * 缺失字段用占位符而非跳过整行：离线主机这块直接消失、页面只剩四个破折号，
- * 看起来像加载失败。
+ * ⚠️ 这三行是**规格**，不是性能——它们永远有值（守护进程给不给都是「—」），
+ * 与「当前 CPU 用了多少」不是一回事。所以它们**常驻显示**，
+ * 不参与「真实指标来了就让位」那套取舍。
  */
-const hostRows = computed<InfoRow[]>(() => {
+const hostSpecRows = computed<InfoRow[]>(() => {
   const h = currentHost.value
   if (!h) return []
 
@@ -238,7 +251,24 @@ const hostRows = computed<InfoRow[]>(() => {
   return [
     { label: t('host.info.os'), value: osText || v?.os || MISSING },
     { label: t('host.info.arch'), value: d?.architecture || v?.arch || MISSING },
-    { label: t('host.info.kernel'), value: d?.kernelVersion ?? MISSING },
+    { label: t('host.info.kernel'), value: d?.kernelVersion ?? MISSING }
+  ]
+})
+
+/**
+ * 宿主机的**容量**两行（CPU 核数 / 内存总量）。
+ *
+ * ⚠️ 这两行是**上限**而不是当前占用。
+ * 有真实采样时由性能卡接管（同一台机器出现两个内存数字只会让人怀疑），
+ * 只有在**采不到**真实读数时才作为降级态显示——这时它们仍比「—」有用。
+ */
+const hostCapacityRows = computed<InfoRow[]>(() => {
+  const h = currentHost.value
+  if (!h) return []
+
+  const d = h.daemon
+
+  return [
     {
       label: t('host.info.cpus'),
       value: d && d.cpuCount > 0 ? String(d.cpuCount) : MISSING
@@ -249,6 +279,19 @@ const hostRows = computed<InfoRow[]>(() => {
     }
   ]
 })
+
+/**
+ * 主机信息：**这台机器本身**（操作系统 / 架构 / 内核 / CPU / 内存）。
+ *
+ * 早先这些字段与存储驱动、运行时、插件混在同一张卡里，看上去像是
+ * 「Docker 引擎的配置」——其实它们描述的是**宿主操作系统**。
+ * 守护进程只是**恰好知道**这些值（`/info` 顺带返回），并不代表它们属于引擎配置：
+ * 把「24 核」「62.5 GiB」放在「引擎信息」里，读者的第一反应是「引擎用了多少核」。
+ *
+ * 缺失字段用占位符而非跳过整行：离线主机这块直接消失、页面只剩四个破折号，
+ * 看起来像加载失败。
+ */
+const hostRows = computed<InfoRow[]>(() => [...hostSpecRows.value, ...hostCapacityRows.value])
 
 /**
  * 引擎信息：**Docker 引擎自身**的版本与配置。
@@ -766,17 +809,74 @@ const stateAction = computed(() => {
       </section>
 
       <!--
-        **机器性能**（上半）：这台机器的静态规格。
-        ⚠️ CPU 核数与内存总量是**上限**而不是当前占用——Docker Engine API
-        没有宿主机级实时指标端点，写成「当前 CPU 8%」就是编数据。
+        **机器性能**（上半）：这台机器现在怎么样。
+        ⚠️ 0.19.0 之后这里显示的是**真实读数**（与桌面概览页同组件同数据），
+        不再是只有「核数 / 内存总量」的静态规格——后者在采不到读数时降级显示。
       -->
       <section class="app-card mt-3 px-4 py-3.5">
         <h2 class="text-sm font-semibold text-content-strong">{{ t('mobile.hosts.performance') }}</h2>
-        <p class="mt-0.5 text-xs text-content-muted">{{ t('mobile.hosts.performanceHint') }}</p>
 
+        <!--
+          状态文案（与页脚、状态页同源）：说清这些数字**什么时候**的，
+          以及**为什么是破折号**。
+
+          ⚠️ **两种状态都给它**：有真实读数时是「多久前更新」，
+          没有时是「需要 Agent / 暂未收到采样 / 更新失败」——
+          后者正是降级态缺的那句「为什么」。
+        -->
+        <p class="mt-0.5 text-xs text-content-muted">{{ metricsStatusText }}</p>
+
+        <!--
+          「配置帮助」出口（批次 C2）：状态不正常时才出现，
+          与桌面页脚浮层的 `needsHelp()` 同一口径。
+        -->
+        <MetricsHelpLink class="mt-1" />
+
+        <!--
+          真实读数：与桌面概览页**同一个组件**（`HostPerformanceCards`），
+          手机上是单列。数值与桌面逐项一致。
+        -->
+        <HostPerformanceCards v-if="hasRealMetrics" class="mt-3" />
+
+        <!--
+          降级态：**没有真实读数**时（还没采到 / 需要 Agent / 查询失败），
+          退回静态规格——上限也比一片破折号有用。
+          ⚠️ 显示破折号而不是 0：0 是「确实没有」的意思。
+        -->
+        <dl v-else class="mt-3 grid gap-2">
+          <div
+            v-for="row in hostCapacityRows"
+            :key="row.label"
+            class="flex items-baseline gap-3"
+          >
+            <dt class="w-20 shrink-0 text-xs text-content-muted">{{ row.label }}</dt>
+            <dd
+              class="min-w-0 flex-1 text-[13px] break-all"
+              :class="row.value === MISSING ? 'text-content-faint' : 'text-content-body'"
+            >
+              {{ row.value }}
+            </dd>
+          </div>
+        </dl>
+
+        <!--
+          降级态的补充说明：**这两行是静态规格**，不是实时占用。
+          ⚠️ 措辞不能再说「Docker API 不提供宿主机级实时占用」——
+          0.19 之后平台本地采集与 Agent 都已提供真实读数，
+          那句话会让用户以为这台机器采不到性能（这正是批次 A1 要纠正的「假话」）。
+        -->
+        <p v-if="!hasRealMetrics" class="mt-2 text-xs text-content-faint">
+          {{ t('mobile.hosts.performanceHint') }}
+        </p>
+
+        <!--
+          **规格**三行（操作系统 / 架构 / 内核）：**常驻**。
+          它们描述的是「这台机器是什么」，不是「它现在怎么样」——
+          与有没有采到性能读数无关，所以不参与上面那套取舍。
+        -->
         <dl class="mt-3 grid gap-2">
           <div
-            v-for="row in hostRows"
+            v-for="row in hostSpecRows"
             :key="row.label"
             class="flex items-baseline gap-3"
           >
@@ -870,10 +970,14 @@ const stateAction = computed(() => {
           </dl>
         </div>
 
-        <!-- 全部资源入口：镜像 / 卷 / 网络 / 编排的完整清单在资源页 -->
+        <!--
+          全部资源入口：镜像 / 卷 / 网络 / 编排的完整清单在资源页。
+          ⚠️ `min-w-11`：宽度不足 44px（实测 42×44）——
+          高度达标了，宽度还差一点，于是它在 44px 的尺子上仍然不合格。
+        -->
         <RouterLink
           :to="{ name: 'host-resources', params: { hostId } }"
-          class="mt-3 inline-flex min-h-11 items-center gap-1 text-xs text-brand-600 dark:text-brand-400"
+          class="mt-3 inline-flex min-h-11 min-w-11 items-center gap-1 text-xs text-brand-600 dark:text-brand-400"
         >
           {{ t('mobile.resources') }}
           <span class="i-carbon-chevron-right" aria-hidden="true" />
@@ -913,8 +1017,15 @@ const stateAction = computed(() => {
           {{ t('mobile.hosts.noContainers') }}
         </p>
 
-        <ul v-else class="mt-2 grid gap-1">
-          <li v-for="row in containerRows" :key="row.id">
+        <!--
+          ⚠️ **`grid-cols-1` 不是可省**：单列 `grid` 的隐式轨道是 `auto`，
+          尺寸按 max-content 算 ⇒ 容器名越长，轨道越宽 ⇒
+          里面的 `truncate` 失去作用（`truncate` 要的是**被约束**的宽度），
+          内容于是溢出到卡片外（实测 320 视口：281 > 254，超 27px）。
+          `grid-cols-1` = `minmax(0, 1fr)`，轨道宽度等于容器宽度，`truncate` 才生效。
+        -->
+        <ul v-else class="mt-2 grid grid-cols-1 gap-1">
+          <li v-for="row in containerRows" :key="row.id" class="min-w-0">
             <button
               type="button"
               class="flex min-h-11 w-full flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left hover:bg-surface-card-hover"

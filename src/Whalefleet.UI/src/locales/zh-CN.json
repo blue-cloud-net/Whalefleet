@@ -1214,7 +1214,7 @@
       "manage": "主机管理",
       "summary": "{total} 台主机 · {offline} 台离线",
       "performance": "机器性能",
-      "performanceHint": "CPU 核数与内存总量是静态规格；Docker API 不提供宿主机级实时占用。",
+      "performanceHint": "CPU 核数与内存总量是静态规格，不随采样更新。",
       "docker": "Docker 情况",
       "dockerHint": "引擎版本、存储驱动与四类资源占用。",
       "cpuCores": "{count} 核",
