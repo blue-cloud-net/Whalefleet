@@ -18,21 +18,62 @@ public sealed class ContainerUsageService(
     /// 查询一台主机的容器占用快照。
     /// </summary>
     /// <param name="hostId">主机标识（主机名）。</param>
+    /// <param name="request">查询请求（筛选条件与短历史）；可为空。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>占用快照。</returns>
     public async Task<ContainerUsageResult> GetAsync(
         string hostId,
+        ContainerUsageRequest? request = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostId);
 
         // 复用列表用例的可见口径：它已经在**分页之前**逐容器过滤了 container.read。
         // Unpaged 取全量（列表用例的分页上限是 100，这里要的是整台机器的排名，不是某一页）。
-        var list = await containers.ListAsync(
+        var scope = await containers.ListUsageScopeAsync(
             hostId,
-            new ListContainersRequest { Unpaged = true },
+            request?.Search,
+            request?.Label,
             cancellationToken).ConfigureAwait(false);
 
-        return await aggregator.BuildAsync(hostId, list.Items, cancellationToken).ConfigureAwait(false);
+        var historyIds = NormalizeHistoryIds(request?.HistoryContainerIds);
+        var historyAll = request?.HistoryAllContainers ?? false;
+
+        return await aggregator
+            .BuildAsync(hostId, scope, historyIds, historyAll, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 规整请求里的历史容器标识。
+    /// </summary>
+    /// <param name="ids">原始标识。</param>
+    /// <returns>去空、去重、截断后的标识。</returns>
+    /// <remarks>
+    /// <para><b>这里只去重，不截断</b>：截断交给聚合器按配置执行，
+    /// 因为上限是<b>可配置</b>的（<see cref="UsageOptions.MaxHistoryContainers"/>），
+    /// 而应用服务拿不到配置。</para>
+    /// </remarks>
+    private static List<string>? NormalizeHistoryIds(IReadOnlyList<string>? ids)
+    {
+        if (ids is null || ids.Count == 0)
+        {
+            return null;
+        }
+
+        var normalized = new List<string>(ids.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var id in ids)
+        {
+            if (String.IsNullOrWhiteSpace(id) || !seen.Add(id))
+            {
+                continue;
+            }
+
+            normalized.Add(id);
+        }
+
+        return normalized.Count == 0 ? null : normalized;
     }
 }

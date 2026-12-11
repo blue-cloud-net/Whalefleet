@@ -22,10 +22,21 @@ namespace Whalefleet.Application.Abstractions.Realtime;
 /// 第一帧没有「前一帧」，算出来要么是 0（看着像没流量）要么是天文数字。
 /// </param>
 /// <param name="NetworkTxBytesPerSecond">发送速率（字节/秒）；首帧同样为 <see langword="null"/>。</param>
+/// <param name="DiskReadBytesPerSecond">
+/// 磁盘读取速率（字节/秒）。
+/// **首帧为 <see langword="null"/>**——与网络同理，速率要由相邻两帧相减得到；
+/// 守护进程**没给 blkio**（老版本 / 未开启 io 控制器）时同样是 <see langword="null"/>，
+/// 因为那是「不可采集」，**不是 0**。
+/// </param>
+/// <param name="DiskWriteBytesPerSecond">磁盘写入速率（字节/秒）；首帧同样为 <see langword="null"/>。</param>
 /// <param name="Timestamp">采样时刻（UTC）。</param>
 /// <remarks>
-/// <b>为什么同时保留累计值与速率</b>：详情页的数值卡展示的是「累计收发」（运维关心总量），
-/// 而图表与 sparkline 必须用速率（累计值画出来是一条单调上升的直线，看不出任何突变）。
+/// <para><b>为什么同时保留累计值与速率</b>：详情页的数值卡展示的是「累计收发」（运维关心总量），
+/// 而图表与 sparkline 必须用速率（累计值画出来是一条单调上升的直线，看不出任何突变）。</para>
+/// <para><b>磁盘为什么也只给速率</b>：容器的磁盘 I/O 来自 Docker 的
+/// <c>blkio_stats.io_service_bytes_recursive</c>（按 <c>Read</c> / <c>Write</c> 方向分的累计字节）。
+/// 累计值同样单调上升 ⇒ 画图必须用速率；而累计总量目前**没有任何界面在用**，
+/// 放进采样帧只会让实时通道的载荷白白变大。</para>
 /// </remarks>
 public sealed record ContainerStatsSample(
     string ContainerId,
@@ -36,4 +47,6 @@ public sealed record ContainerStatsSample(
     long NetworkTxBytes,
     double? NetworkRxBytesPerSecond,
     double? NetworkTxBytesPerSecond,
+    double? DiskReadBytesPerSecond,
+    double? DiskWriteBytesPerSecond,
     DateTimeOffset Timestamp);

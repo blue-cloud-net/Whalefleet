@@ -29,6 +29,28 @@ public sealed class UsageOptions
     public const int DefaultMaxContainersPerHost = 100;
 
     /// <summary>
+    /// 单次请求最多能取多少个容器的短时历史的**默认值**（100）。
+    /// </summary>
+    /// <remarks>
+    /// 单独提成常量，是为了让「默认上限」在代码与测试里只有一个出处。
+    /// </remarks>
+    public const int DefaultMaxHistoryContainers = 100;
+
+    /// <summary>
+    /// 单次请求最多能取多少个容器的短时历史。
+    /// </summary>
+    /// <remarks>
+    /// <para><b>为什么从 6 放宽</b>：趋势图的默认口径是「画全部容器」，
+    /// 上限停在 6 会让「默认画全部」变成「默认画前 6 个」——名义与实际不符。</para>
+    /// <para><b>为什么仍然是服务端兜底</b>：前端的约定不是契约，请求体是客户端可控的；
+    /// 不截断就等于允许一次请求拷走整台机器的采样缓冲。</para>
+    /// <para><b>为什么默认取 100</b>：历史只来自**已经被采样**的容器，
+    /// 而每台主机最多采样 <see cref="DefaultMaxContainersPerHost"/> 个，
+    /// 所以默认配置下这道闸几乎不会被触发——但它仍然是一道防滥用的闸。</para>
+    /// </remarks>
+    public int MaxHistoryContainers { get; set; } = DefaultMaxHistoryContainers;
+
+    /// <summary>
     /// 单台主机最多同时采样多少个容器。
     /// </summary>
     /// <remarks>
@@ -58,6 +80,7 @@ public sealed class UsageOptions
     /// <returns>合法返回 <see langword="true"/>。</returns>
     public bool IsValid() =>
         this.MaxContainersPerHost > 0
+        && this.MaxHistoryContainers > 0
         && this.HostIdleReleaseMinutes > 0
         && this.ReleaseSweepSeconds > 0;
 }

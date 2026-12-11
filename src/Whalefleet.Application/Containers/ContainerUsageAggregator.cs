@@ -56,8 +56,15 @@ public sealed class ContainerUsageAggregator
     /// 按可见容器列表同步订阅并组装占用快照。
     /// </summary>
     /// <param name="hostId">主机标识（主机名）。</param>
-    /// <param name="visible">
-    /// 当前用户**可见**的运行中容器（调用方已完成容器级权限过滤，且过滤先于计数）。
+    /// <param name="scope">
+    /// 取数范围：<see cref="ContainerUsageScope.Running"/> 是采样范围（可见运行中全集），
+    /// <see cref="ContainerUsageScope.Matched"/> 是展示范围（命中筛选的子集）。
+    /// </param>
+    /// <param name="historyContainerIds">
+    /// 要取短时历史的容器标识；为空表示不取。
+    /// </param>
+    /// <param name="historyAllContainers">
+    /// 是否要取**当前结果里全部容器**的历史（与 <paramref name="historyContainerIds"/> 二选一）。
     /// </param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>占用快照。</returns>
@@ -67,11 +74,13 @@ public sealed class ContainerUsageAggregator
     /// </remarks>
     public async Task<ContainerUsageResult> BuildAsync(
         string hostId,
-        IReadOnlyList<ContainerSummary> visible,
+        ContainerUsageScope scope,
+        IReadOnlyList<string>? historyContainerIds = null,
+        bool historyAllContainers = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostId);
-        ArgumentNullException.ThrowIfNull(visible);
+        ArgumentNullException.ThrowIfNull(scope);
 
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -84,7 +93,11 @@ public sealed class ContainerUsageAggregator
         {
             state.LastQueryAt = DateTimeOffset.UtcNow;
 
-            var selected = SelectContainers(visible, state, options.MaxContainersPerHost);
+            // ⚠️ **采样范围永远是「可见运行中全集」**，与筛选无关：
+            // 筛选只收敛「返回哪些行」，不改变「谁在被采样」。
+            // 否则换个关键字就会让另一批容器接管 Docker 流，
+            // 正在看的数字会突然变成另一批容器的数字。
+            var selected = SelectContainers(scope.Running, state, options.MaxContainersPerHost);
 
             // 释放不再需要的订阅：容器已不可见、已停止，或本轮被上限挤出去了
             foreach (var pair in state.Containers.ToArray())
@@ -113,7 +126,14 @@ public sealed class ContainerUsageAggregator
                 }
             }
 
-            var entries = new List<ContainerUsageEntry>(selected.Count);
+            var matchedIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in scope.Matched)
+            {
+                matchedIds.Add(item.Id);
+            }
+
+            var entries = new List<ContainerUsageEntry>(scope.Matched.Count);
+            var sampledCount = 0;
             foreach (var item in selected)
             {
                 if (!state.Containers.TryGetValue(item.Id, out var subscription))
@@ -123,18 +143,39 @@ public sealed class ContainerUsageAggregator
                     continue;
                 }
 
+                // sampledCount 是**采样范围**口径：与筛选无关，
+                // 这样「采样覆盖率」不会随筛选条件漂移。
+                sampledCount++;
+
+                if (!matchedIds.Contains(item.Id))
+                {
+                    continue;
+                }
+
                 var latest = Volatile.Read(ref subscription.Latest);
                 entries.Add(BuildEntry(item, latest));
             }
-
-            var sampledCount = entries.Count;
 
             // ⚠️ **截断只表示「被每主机采样上限挤掉了」**：上限之外的容器压根没进 selected。
             // 订阅失败（容器刚好消失等）**不是**截断——那是「覆盖率不足」，
             // 由 sampledCount < runningCount 表达。两者混为一谈的话，
             // 界面会在上限远未达到时也提示「已达每主机采样上限」，那是**说谎**。
-            var truncated = visible.Count > selected.Count;
-            result = new ContainerUsageResult(entries, sampledCount, visible.Count, truncated);
+            var truncated = scope.Running.Count > selected.Count;
+
+            var (history, historyTruncated) = this.BuildHistory(
+                hostId,
+                historyContainerIds,
+                historyAllContainers,
+                entries);
+
+            result = new ContainerUsageResult(
+                entries,
+                sampledCount,
+                scope.RunningCount,
+                scope.MatchedCount,
+                truncated,
+                historyTruncated,
+                history);
         }
 
         // 释放放在锁外：退订会回调采样器，而采样器有自己的一把锁
@@ -226,6 +267,112 @@ public sealed class ContainerUsageAggregator
 
         return released.Count;
     }
+
+    /// <summary>
+    /// 取出指定容器的短时历史。
+    /// </summary>
+    /// <param name="hostId">主机标识（主机名）。</param>
+    /// <param name="requestedIds">请求的容器标识。</param>
+    /// <param name="allContainers">是否取当前结果里的全部容器。</param>
+    /// <param name="entries">本次返回的容器条目。</param>
+    /// <returns>短时历史（按容器分组）与是否被上限截断。</returns>
+    /// <remarks>
+    /// <para><b>三重过滤，缺一不可</b>：
+    /// ① 只认**本次返回的**容器（<paramref name="entries"/>）——
+    /// 它们已经过了授权与筛选；
+    /// ② 历史来自共享采样器的**已有缓冲**，读取本身**不新建订阅**；
+    /// ③ 请求里没点名的一律不返回（不能因为「换个字段」就多给数据）。</para>
+    /// <para><b>截断发生在「已授权」之后</b>：上限防的是**载荷大小**，
+    /// 不是授权——被授权但排在上限外的容器拿不到历史，
+    /// 必须用 <see cref="ContainerUsageResult.HistoryTruncated"/> 如实说出来。</para>
+    /// </remarks>
+    private (List<ContainerUsageHistory> Histories, bool Truncated) BuildHistory(
+        string hostId,
+        IReadOnlyList<string>? requestedIds,
+        bool allContainers,
+        IReadOnlyList<ContainerUsageEntry> entries)
+    {
+        if (!allContainers && (requestedIds is null || requestedIds.Count == 0))
+        {
+            return ([], false);
+        }
+
+        var allowed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            allowed.Add(entry.ContainerId);
+        }
+
+        // 候选顺序：**全部容器**时按结果顺序（稳定 ⇒ 同一批容器每次的次序一样），
+        // 点名时按请求顺序。
+        // ⚠️ **点名优先**：两者都给了也以点名为准——
+        // 「我要看的就是这几个」比「给我全部」更具体，具体的那个赢。
+        var candidates = new List<string>();
+        var named = requestedIds is not null && requestedIds.Count > 0;
+        if (allContainers && !named)
+        {
+            foreach (var entry in entries)
+            {
+                candidates.Add(entry.ContainerId);
+            }
+        }
+        else
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var containerId in requestedIds ?? [])
+            {
+                if (String.IsNullOrWhiteSpace(containerId) || !seen.Add(containerId))
+                {
+                    continue;
+                }
+
+                candidates.Add(containerId);
+            }
+        }
+
+        // 先过授权与筛选，再过上限——顺序不能反：
+        // 反过来的话，被授权但排在上限外的容器会把「被截断」这件事算错。
+        var authorized = new List<string>();
+        foreach (var containerId in candidates)
+        {
+            if (!allowed.Contains(containerId))
+            {
+                // 不在本次结果里 ⇒ 没通过授权 / 没命中筛选 / 没被采样 ⇒ 不给历史
+                continue;
+            }
+
+            authorized.Add(containerId);
+        }
+
+        var limit = _options.Value.MaxHistoryContainers;
+        var truncated = authorized.Count > limit;
+        var taken = truncated ? authorized.GetRange(0, limit) : authorized;
+
+        var histories = new List<ContainerUsageHistory>(taken.Count);
+        foreach (var containerId in taken)
+        {
+            var samples = _sampler.PeekHistory(hostId, containerId);
+            histories.Add(new ContainerUsageHistory(containerId, [.. samples.Select(MapSample)]));
+        }
+
+        return (histories, truncated);
+    }
+
+    /// <summary>
+    /// 把采样帧投影成对外的采样点。
+    /// </summary>
+    /// <param name="sample">采样帧。</param>
+    /// <returns>采样点。</returns>
+    private static ContainerUsageSample MapSample(ContainerStatsSample sample) =>
+        new(
+            sample.Timestamp,
+            sample.CpuPercent,
+            sample.MemoryUsage,
+            sample.MemoryLimit,
+            sample.NetworkRxBytesPerSecond,
+            sample.NetworkTxBytesPerSecond,
+            sample.DiskReadBytesPerSecond,
+            sample.DiskWriteBytesPerSecond);
 
     /// <summary>
     /// 选出本轮要采样的容器。
@@ -344,7 +491,19 @@ public sealed class ContainerUsageAggregator
     {
         if (sample is null)
         {
-            return new ContainerUsageEntry(item.Id, item.Name, item.Image, item.State, null, null, null, null, null, null);
+            return new ContainerUsageEntry(
+                item.Id,
+                item.Name,
+                item.Image,
+                item.State,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
         }
 
         return new ContainerUsageEntry(
@@ -357,6 +516,8 @@ public sealed class ContainerUsageAggregator
             sample.MemoryLimit,
             sample.NetworkRxBytesPerSecond,
             sample.NetworkTxBytesPerSecond,
+            sample.DiskReadBytesPerSecond,
+            sample.DiskWriteBytesPerSecond,
             sample.Timestamp);
     }
 

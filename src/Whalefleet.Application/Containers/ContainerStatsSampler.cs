@@ -106,6 +106,30 @@ public sealed class ContainerStatsSampler : IContainerStatsSampler
         }
     }
 
+    /// <inheritdoc />
+    public IReadOnlyList<ContainerStatsSample> PeekHistory(string hostId, string containerId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hostId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(containerId);
+
+        var key = KeyOf(hostId, containerId);
+
+        lock (_gate)
+        {
+            if (!_entries.TryGetValue(key, out var entry))
+            {
+                // 没有条目 ⇒ 没有缓冲。
+                // ⚠️ **这里绝不建条目、也不起泵**：读历史不该产生任何 Docker 流，
+                // 否则「看一眼趋势」就变成了「开一条流」。
+                return [];
+            }
+
+            // 复制一份：调用方拿到的数组必须与内部缓冲解耦——
+            // 内部缓冲下一帧就会 RemoveAt(0)，直接返回会得到「正在被改的数组」。
+            return entry.Buffer.ToArray();
+        }
+    }
+
     /// <summary>
     /// 退订：从订阅者集合里移除，最后一个离开时安排宽限期停泵。
     /// </summary>

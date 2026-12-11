@@ -103,6 +103,46 @@ public class ContainerUsageEndpointTests : IAsyncLifetime
         (await ReadCodeAsync(response)).Should().Be(ErrorCodes.HostForbidden);
     }
 
+    /// <summary>
+    /// 不带请求体调用**不能**被判成 400。
+    /// </summary>
+    /// <returns>异步任务。</returns>
+    /// <remarks>
+    /// <para>这个端点历史上就是「无 Body 的 POST」，既有调用方（脚本、监控、旧版前端）都在用它。
+    /// 加上筛选能力之后，带请求体的绑定方式很容易把「没有请求体」变成 400——
+    /// 而 400 在调用方看来就是「这个接口坏了」。</para>
+    /// <para>因此这里只断言「不是 400」：有 Docker 时是 200，没有 Docker 时是 502，
+    /// 两者都说明<b>请求本身被正确接收了</b>。</para>
+    /// </remarks>
+    [Fact]
+    public async Task 不带请求体调用_不会因缺少请求体而400()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+
+        using var response = await client.PostAsync($"/api/v1/hosts/{_localHost}/containers/usage", content: null);
+
+        response.StatusCode.Should().NotBe(HttpStatusCode.BadRequest, "缺少请求体不是客户端错误");
+    }
+
+    /// <summary>
+    /// 请求体不是 JSON 时**不能**被判成 400。
+    /// </summary>
+    /// <returns>异步任务。</returns>
+    /// <remarks>
+    /// 这个端点从来没有请求体契约 ⇒ 历史上任何请求体都会被忽略。
+    /// 加上筛选能力后若开始校验请求体，一批正常调用会突然失败。
+    /// </remarks>
+    [Fact]
+    public async Task 请求体不是JSON_不会被判成400()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+
+        using var content = new StringContent("not-json", System.Text.Encoding.UTF8, "text/plain");
+        using var response = await client.PostAsync($"/api/v1/hosts/{_localHost}/containers/usage", content);
+
+        response.StatusCode.Should().NotBe(HttpStatusCode.BadRequest, "请求体不是这个端点的契约，不该因此报错");
+    }
+
     [DockerFact]
     public async Task 本机占用快照_三个计数互相自洽()
     {
@@ -119,6 +159,9 @@ public class ContainerUsageEndpointTests : IAsyncLifetime
         usage.Truncated.Should().Be(
             usage.RunningCount > UsageOptions.DefaultMaxContainersPerHost,
             "截断只表示「被每主机采样上限挤掉了」；订阅失败是覆盖率不足，不是截断");
+        usage.MatchedRunningCount.Should().Be(usage.RunningCount, "不带筛选时匹配数就是可见运行中容器数");
+        usage.History.Should().NotBeNull("历史字段恒在（没有请求历史时是空数组），前端不必区分「没有」与「空」");
+        usage.History.Should().BeEmpty("没请求历史就不该返回历史");
     }
 
     [DockerFact]
@@ -148,6 +191,67 @@ public class ContainerUsageEndpointTests : IAsyncLifetime
                 entry.MemoryLimit.Should().BeGreaterThanOrEqualTo(0);
             }
         }
+    }
+
+    [DockerFact]
+    public async Task 带筛选条件的请求_只返回匹配项且匹配数自洽()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/containers/usage",
+            new { search = "no-such-container-name-zzz" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var usage = await ReadDataAsync<UsagePayload>(response);
+
+        usage.Containers.Should().BeEmpty("没有匹配就是没有匹配");
+        usage.MatchedRunningCount.Should().Be(0, "匹配数必须为 0，界面据此区分「无匹配」与「采样未覆盖」");
+        usage.RunningCount.Should().BeGreaterThanOrEqualTo(0);
+        usage.SampledCount.Should().BeLessThanOrEqualTo(usage.RunningCount);
+    }
+
+    [DockerFact]
+    public async Task 请求历史的容器_只返回当前结果内的容器()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/containers/usage",
+            new { historyContainerIds = new[] { "no-such-container-id-zzz" } });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var usage = await ReadDataAsync<UsagePayload>(response);
+
+        usage.History.Should().BeEmpty("不在当前结果里的容器不给历史——授权与筛选不能因为换个字段读历史而漏掉");
+    }
+
+    [DockerFact]
+    public async Task 请求当前结果内的容器历史_返回该容器的历史条目()
+    {
+        using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+
+        using var snapshot = await client.PostAsync($"/api/v1/hosts/{_localHost}/containers/usage", content: null);
+        snapshot.StatusCode.Should().Be(HttpStatusCode.OK);
+        var usage = await ReadDataAsync<UsagePayload>(snapshot);
+
+        var first = usage.Containers.FirstOrDefault();
+        if (first is null)
+        {
+            // 这台机器上没有运行中的容器 ⇒ 没有可验证的对象，不算失败
+            return;
+        }
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/hosts/{_localHost}/containers/usage",
+            new { historyContainerIds = new[] { first.ContainerId } });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var withHistory = await ReadDataAsync<UsagePayload>(response);
+
+        var history = withHistory.History.Should().ContainSingle().Subject;
+        history.ContainerId.Should().Be(first.ContainerId);
+        history.Samples.Should().NotBeNull();
     }
 
     /// <summary>
@@ -211,12 +315,16 @@ public class ContainerUsageEndpointTests : IAsyncLifetime
     /// <param name="Containers">容器条目。</param>
     /// <param name="SampledCount">采样数。</param>
     /// <param name="RunningCount">可见运行中容器数。</param>
+    /// <param name="MatchedRunningCount">命中筛选的可见运行中容器数。</param>
     /// <param name="Truncated">是否被截断。</param>
+    /// <param name="History">短时历史。</param>
     private sealed record UsagePayload(
         IReadOnlyList<UsageEntryPayload> Containers,
         int SampledCount,
         int RunningCount,
-        bool Truncated);
+        int MatchedRunningCount,
+        bool Truncated,
+        IReadOnlyList<UsageHistoryPayload> History);
 
     /// <summary>
     /// 单个容器的占用条目。
@@ -242,6 +350,32 @@ public class ContainerUsageEndpointTests : IAsyncLifetime
         double? NetworkRxBytesPerSecond,
         double? NetworkTxBytesPerSecond,
         DateTimeOffset? SampleTimestamp);
+
+    /// <summary>
+    /// 单个容器的短时历史。
+    /// </summary>
+    /// <param name="ContainerId">容器标识。</param>
+    /// <param name="Samples">采样点。</param>
+    private sealed record UsageHistoryPayload(
+        string ContainerId,
+        IReadOnlyList<UsageSamplePayload> Samples);
+
+    /// <summary>
+    /// 历史里的一个采样点。
+    /// </summary>
+    /// <param name="Timestamp">采样时刻。</param>
+    /// <param name="CpuPercent">CPU 百分比。</param>
+    /// <param name="MemoryUsage">内存占用。</param>
+    /// <param name="MemoryLimit">内存上限。</param>
+    /// <param name="NetworkRxBytesPerSecond">接收速率。</param>
+    /// <param name="NetworkTxBytesPerSecond">发送速率。</param>
+    private sealed record UsageSamplePayload(
+        DateTimeOffset Timestamp,
+        double? CpuPercent,
+        long? MemoryUsage,
+        long? MemoryLimit,
+        double? NetworkRxBytesPerSecond,
+        double? NetworkTxBytesPerSecond);
 
     /// <summary>
     /// 登录响应。

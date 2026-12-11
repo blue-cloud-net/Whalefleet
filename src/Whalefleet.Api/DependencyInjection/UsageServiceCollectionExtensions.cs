@@ -36,7 +36,7 @@ public static class UsageServiceCollectionExtensions
             .Bind(configuration.GetSection(UsageOptions.SectionName))
             .Validate(
                 static options => options.IsValid(),
-                "Usage 配置非法：每主机采样上限 / 主机空闲释放分钟数 / 清理扫描间隔 必须为正值")
+                "Usage 配置非法：每主机采样上限 / 单次历史容器上限 / 主机空闲释放分钟数 / 清理扫描间隔 必须为正值")
             .ValidateOnStart();
 
         return services;

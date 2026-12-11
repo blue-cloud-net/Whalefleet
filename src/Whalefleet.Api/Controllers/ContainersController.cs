@@ -156,9 +156,10 @@ public sealed class ContainersController : ControllerBase
     /// <param name="hostId">主机标识（主机名）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>
-    /// 统一响应，<c>data</c> 为占用快照：<c>containers</c>（逐容器的 CPU % / 内存 / 网络速率）、
-    /// <c>sampledCount</c>（实际采样的容器数）、<c>runningCount</c>（可见的运行中容器数）、
-    /// <c>truncated</c>（是否因上限被截断）。
+    /// 统一响应，<c>data</c> 为占用快照：<c>containers</c>（逐容器的 CPU % / 内存 / 网络速率，<b>已按筛选条件收敛</b>）、
+    /// <c>sampledCount</c>（实际采样的容器数，采样范围口径）、<c>runningCount</c>（可见的运行中容器数，采样范围口径）、
+    /// <c>matchedRunningCount</c>（命中筛选条件的可见运行中容器数）、
+    /// <c>truncated</c>（是否因上限被截断）、<c>history</c>（短时采样历史，可为空数组）。
     /// </returns>
     /// <response code="200">查询成功。</response>
     /// <response code="401">未认证（<c>1100</c> / <c>1101</c>）。</response>
@@ -184,9 +185,52 @@ public sealed class ContainersController : ControllerBase
         string hostId,
         CancellationToken cancellationToken)
     {
-        var result = await _usage.GetAsync(hostId, cancellationToken).ConfigureAwait(false);
+        var request = await ReadUsageRequestAsync(this.HttpContext, cancellationToken).ConfigureAwait(false);
+
+        var result = await _usage.GetAsync(hostId, request, cancellationToken).ConfigureAwait(false);
 
         return this.Ok(ApiResults.Ok(result));
+    }
+
+    /// <summary>
+    /// 读取容器占用端点的**可选**请求体。
+    /// </summary>
+    /// <param name="context">HTTP 上下文。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>请求体；没有可用请求体时为 <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para><b>为什么不直接用 <c>[FromBody]</c></b>：这个端点历史上就是「无 Body 的 POST」，
+    /// 既有调用方（脚本、监控、旧版前端）都在用它。用框架的 <c>[FromBody]</c> 绑定时，
+    /// <b>没有 <c>Content-Type</c> 的请求会被判为「不支持的内容类型」而直接 400</b>——
+    /// 那会把一批本来正常的调用打断。</para>
+    /// <para><b>因此这里自己读</b>：没有内容、不是 JSON、或者 JSON 解析失败，
+    /// 一律按「没有筛选条件」处理，与这个端点「从来就没有请求体契约」的历史保持一致。</para>
+    /// </remarks>
+    private static async Task<ContainerUsageRequest?> ReadUsageRequestAsync(
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        if (context.Request.ContentLength == 0)
+        {
+            return null;
+        }
+
+        if (!context.Request.HasJsonContentType())
+        {
+            return null;
+        }
+
+        try
+        {
+            return await context.Request
+                .ReadFromJsonAsync<ContainerUsageRequest>(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (JsonException)
+        {
+            // 请求体坏了 ⇒ 当作没有筛选条件，而不是让整个页面 400
+            return null;
+        }
     }
 
     /// <summary>

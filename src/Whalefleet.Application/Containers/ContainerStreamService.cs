@@ -536,6 +536,9 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
         private long? _previousRx;
         private long? _previousTx;
         private DateTimeOffset? _previousAt;
+        private long? _previousDiskRead;
+        private long? _previousDiskWrite;
+        private DateTimeOffset? _previousDiskAt;
 
         /// <summary>
         /// 初始化收集器。
@@ -587,6 +590,12 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
 
             var (rxRate, txRate) = this.CalculateRates(rx, tx, timestamp);
 
+            // 磁盘读写：blkio 的累计字节（Read / Write 两个方向）。
+            // ⚠️ **拿不到就是 null，不是 0**：老守护进程或宿主未启用 io 控制器时
+            // blkio 整段缺失 ⇒ 那是「不可采集」，报 0 会被读成「这个容器完全不碰磁盘」。
+            var (diskRead, diskWrite) = SumBlkio(value.BlkioStats);
+            var (diskReadRate, diskWriteRate) = this.CalculateDiskRates(diskRead, diskWrite, timestamp);
+
             var sample = new ContainerStatsSample(
                 value.ID ?? String.Empty,
                 CalculateCpuPercent(current, previous),
@@ -596,6 +605,8 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
                 tx,
                 rxRate,
                 txRate,
+                diskReadRate,
+                diskWriteRate,
                 timestamp);
 
             _writer.TryWrite(sample);
@@ -663,6 +674,84 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
             var txRate = (tx - previousTx.Value) / seconds;
 
             return (rxRate >= 0 ? rxRate : null, txRate >= 0 ? txRate : null);
+        }
+
+        /// <summary>
+        /// 汇总 blkio 的读写字节（容器级）。
+        /// </summary>
+        /// <param name="blkio">守护进程给的块设备统计；可能为 <see langword="null"/>。</param>
+        /// <returns>读取与写入的累计字节；<b>采集不到时两个都是 <see langword="null"/></b>。</returns>
+        /// <remarks>
+        /// <para><b>为什么 op 要忽略大小写</b>：不同守护进程版本给出的
+        /// <c>io_service_bytes_recursive</c> 方向名大小写不一致（实测见过 <c>Read</c> 与 <c>read</c>），
+        /// 按精确值比较会让某些机器上的磁盘指标恒为空——而且**不报错**，只是永远没数。</para>
+        /// <para><b>为什么空列表也算「采集不到」</b>：列表为空说明守护进程没给 blkio 段，
+        /// 而不是「这个容器确实一次磁盘都没碰」。</para>
+        /// </remarks>
+        private static (long? Read, long? Write) SumBlkio(BlkioStats? blkio)
+        {
+            var entries = blkio?.IoServiceBytesRecursive;
+
+            if (entries is null || entries.Count == 0)
+            {
+                return (null, null);
+            }
+
+            long read = 0;
+            long write = 0;
+
+            foreach (var entry in entries)
+            {
+                if (string.Equals(entry.Op, "read", StringComparison.OrdinalIgnoreCase))
+                {
+                    read += (long)entry.Value;
+                }
+                else if (string.Equals(entry.Op, "write", StringComparison.OrdinalIgnoreCase))
+                {
+                    write += (long)entry.Value;
+                }
+            }
+
+            return (read, write);
+        }
+
+        /// <summary>
+        /// 由相邻两帧计算磁盘读写速率。
+        /// </summary>
+        /// <param name="read">本帧累计读取字节数；采集不到时为 <see langword="null"/>。</param>
+        /// <param name="write">本帧累计写入字节数；采集不到时为 <see langword="null"/>。</param>
+        /// <param name="timestamp">本帧时刻。</param>
+        /// <returns>读写速率（字节/秒）；首帧（或采集不到）时为两个 <see langword="null"/>。</returns>
+        /// <remarks>
+        /// 与网络速率同一套纪律：累计值单调上升，画图只能用速率；
+        /// 容器重建后累计值会回落 ⇒ 负差值说明计数被重置，本帧不给速率（避免出现负值）。
+        /// </remarks>
+        private (double? Read, double? Write) CalculateDiskRates(long? read, long? write, DateTimeOffset timestamp)
+        {
+            var previousRead = _previousDiskRead;
+            var previousWrite = _previousDiskWrite;
+            var previousAt = _previousDiskAt;
+
+            _previousDiskRead = read;
+            _previousDiskWrite = write;
+            _previousDiskAt = timestamp;
+
+            if (read is null || write is null || previousRead is null || previousWrite is null || previousAt is not { } startedAt)
+            {
+                return (null, null);
+            }
+
+            var seconds = (timestamp - startedAt).TotalSeconds;
+
+            if (seconds <= 0)
+            {
+                return (null, null);
+            }
+
+            var readRate = (read.Value - previousRead.Value) / seconds;
+            var writeRate = (write.Value - previousWrite.Value) / seconds;
+
+            return (readRate >= 0 ? readRate : null, writeRate >= 0 ? writeRate : null);
         }
 
         /// <summary>
