@@ -78,6 +78,7 @@ EXPORT_FILE := $(EXPORT_DIR)/whalefleet-local-$(EXPORT_STAMP).tar
 #
 # ⚠️ 用 `origin` 判定来源而不是直接 `?=`：环境变量在 make 里默认**不**优先于
 #    makefile 内的赋值，直接 `:=` 会把 `API_PORT=9090 make dev` 静默吃掉。
+#
 read_port = $(strip $(shell sed -n 's/^$(1)=//p' $(ENV_FILE) 2>/dev/null | head -n1 | tr -d "\"' "))
 ifeq ($(filter command line environment,$(origin API_PORT)),)
 API_PORT := $(call read_port,WHALEFLEET_PORT)
@@ -85,6 +86,7 @@ endif
 ifeq ($(filter command line environment,$(origin UI_PORT)),)
 UI_PORT := $(call read_port,WHALEFLEET_UI_PORT)
 endif
+
 API_PORT := $(if $(API_PORT),$(API_PORT),8080)
 UI_PORT := $(if $(UI_PORT),$(UI_PORT),30123)
 
@@ -97,6 +99,27 @@ ENV_FLAG    := $(if $(wildcard $(ENV_FILE)),--env-file $(ENV_FILE),)
 COMPOSE     := docker compose --project-directory $(DEPLOY_DIR) $(ENV_FLAG)
 COMPOSE_PROD := $(COMPOSE) -f $(DEPLOY_DIR)/docker-compose.yml
 COMPOSE_DEV  := $(COMPOSE) -f $(DEPLOY_DIR)/docker-compose.dev.yml
+
+# ---------- 本地宿主机指标采集（0.19.0） ----------
+# 采集能力的编排片段是**可选 override**：
+#     deployments/docker-compose.host-metrics.example.yml
+# 基础编排里**没有**它 ⇒ `make docker-up` 起的是**不带采集**的本地模式
+# （站内界面看不到宿主机性能数据）。
+#
+# ⚠️ 为什么那份 override 刻意**不叫** docker-compose.override.yml：
+#    compose 会自动加载同目录的 override 文件 ⇒ 入库即改变所有用户的默认启动行为，
+#    且其中的 bind mount 源路径在别人机器上通常不存在 ⇒ compose 直接报错、
+#    一个容器都起不来。要带采集请用 `make docker-up-metrics`（它按需叠加）。
+#
+# ⚠️ 只适用于 direct 模式：proxy 模式下平台**不在**那台宿主机上，
+#    它看到的 socket 是代理容器的 ⇒ 采到的「宿主视角」口径对不上。
+HOST_METRICS_OVERRIDE := $(DEPLOY_DIR)/docker-compose.host-metrics.example.yml
+# ⚠️ 叠加顺序：基础编排在前、override 在后 ⇒ override 覆盖同名项。
+COMPOSE_METRICS := $(COMPOSE_PROD) -f $(HOST_METRICS_OVERRIDE)
+
+# 预检脚本的输入（脚本自己也会回退读 .env，这两份只是让它独立跑时也知道去哪读）。
+export WHALEFLEET_ENV_FILE := $(ENV_FILE)
+export WHALEFLEET_DATA_DIR := $(DATA_DIR)
 
 # ---------- 部署模式（两种互斥） ----------
 #   direct —— 直挂 Docker socket。功能完整，但等价于把宿主机 root 权限交给容器内
@@ -144,6 +167,7 @@ VOLFS_HELPER_IMAGE ?= whalefleet/volfs-helper:0.14.0
         build build-dotnet restore \
         docker-build docker-export docker-up docker-start docker-smoke docker-logs docker-ps \
         docker-shell docker-down docker-clean docker-admin-password backup \
+        docker-up-metrics host-metrics-check \
         volfs-helper \
         test test-unit test-ui lint typecheck format clean
 
@@ -315,6 +339,55 @@ docker-start: check-docker ## 启动生产环境（复用已有镜像，不重�
 	@$(COMPOSE_PROD) rm -f $(OTHER_SERVICES) >/dev/null 2>&1 || true
 	@WHALEFLEET_IMAGE=$(IMAGE) $(COMPOSE_PROD) $(PROFILE_FLAG) up -d $(APP_SERVICES)
 	@echo "✅ 已启动（$(MODE) 模式）：http://localhost:$(API_PORT)"
+
+# ---------- 宿主机性能采集（0.19.0） ----------
+# `docker-up` 起的是**不带采集**的本地模式：采集开关与只读挂载都在那份
+# **可选 override** 里，基础编排不含它 ⇒ 站内界面看不到宿主机性能数据。
+#
+# ⚠️ 为什么 override 刻意**不叫** docker-compose.override.yml：compose 会
+#    自动加载同目录的 override 文件 ⇒ 入库即改变所有用户的默认启动行为，
+#    且其中的 bind mount 源路径在别人机器上通常不存在 ⇒ compose 直接报错、
+#    一个容器都起不来。要带采集请显式用本目标（它按需叠加那份 override）。
+#
+# ⚠️ 只适用 direct 模式：proxy 模式下平台**不在**那台宿主机上，
+#    它看到的 socket 是代理容器的 ⇒ 采到的「宿主视角」口径对不上。
+#
+# 采集参数从 deployments/.env 的 HOST_METRICS_* 读（与端口同一优先级），
+# 缺省时由 scripts/host-metrics-preflight.sh 自动推导并校验。
+docker-up-metrics: deploy-env docker-build ## 生产部署 + 宿主机性能采集（direct 模式；自动预检采集参数）
+	@if [ "$(MODE)" != "direct" ]; then \
+		echo "❌ 宿主机性能采集只适用于 direct 模式（当前 MODE=$(MODE)）"; \
+		echo "   proxy 模式下平台不在那台宿主机上，采到的「宿主视角」其实是"; \
+		echo "   代理容器所在宿主机 ⇒ 口径对不上。proxy 场景请改用 Agent 采集。"; \
+		exit 1; \
+	fi
+	@# 先停掉 proxy 模式：两者共用同一个宿主机端口与数据卷，无法共存
+	@$(COMPOSE_PROD) stop $(OTHER_SERVICES) >/dev/null 2>&1 || true
+	@$(COMPOSE_PROD) rm -f $(OTHER_SERVICES) >/dev/null 2>&1 || true
+	@# 预检并导出采集参数。
+	@# ⚠️ 预检与 compose 必须**同一行**（同一个 shell）：预检脚本 export 的
+	@#    HOST_METRICS_* 靠环境变量传给 compose 插值，跨 recipe 行就丢了。
+	@. "$(ROOT_DIR)/scripts/host-metrics-preflight.sh" && \
+	 WHALEFLEET_IMAGE=$(IMAGE) $(COMPOSE_METRICS) --profile direct up -d direct
+	@echo "⏳ 等待服务就绪 (http://localhost:$(API_PORT)/healthz)..."
+	@READY=0; \
+	for i in $$(seq 1 60); do \
+		if curl -fsS "http://127.0.0.1:$(API_PORT)/healthz" >/dev/null 2>&1; then READY=1; break; fi; \
+		sleep 2; \
+	done; \
+	echo ""; \
+	if [ "$$READY" = "1" ]; then \
+		echo "✅ 部署完成（direct + 宿主机采集）：http://localhost:$(API_PORT)"; \
+		echo "   宿主机性能：主机「状态」页（目标主机名见上方预检输出）"; \
+		echo "   初始管理员密码：make docker-admin-password"; \
+	else \
+		echo "⚠️  服务未在预期时间内就绪，请查看日志：make docker-logs"; \
+		exit 1; \
+	fi
+
+# 只跑采集参数预检（不启动任何容器）：用来确认「这台机器上能不能采」。
+host-metrics-check: check-docker ## 校验宿主机采集参数（探针目录 / 文件系统 / 网卡），不启动容器
+	@. "$(ROOT_DIR)/scripts/host-metrics-preflight.sh" && echo "✅ 采集参数可用"
 
 docker-smoke: check-docker ## 部署后冒烟检查（健康探针 / 容器状态）
 	@curl -fsS "http://127.0.0.1:$(API_PORT)/healthz" >/dev/null \
