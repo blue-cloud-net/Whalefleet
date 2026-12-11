@@ -14,13 +14,23 @@ set -uo pipefail
 ROOT="/workspace/projects/Whalefleet/.worktrees/feat-v0.20.0"
 UI="$ROOT/src/Whalefleet.UI"
 OUT="${OUT:-/tmp/wf-acceptance}"
-DEV="${DEV:-http://127.0.0.1:30130}"
+DEV="${DEV:-http://127.0.0.1:30133}"
 export PATH="$HOME/.nvm/versions/node/v26.13.1/bin:/usr/bin:/bin:$PATH"
 
 mkdir -p "$OUT"
 cd "$UI"
 
 mode="${1:-all}"
+
+# ── 0. 触控目标探针（批次 D3c）──────────────────────────────────────────────
+#
+# ⚠️ **口径在 `scripts/mobile-touch-rules.mjs` 里**（豁免名单 + 祖先规则），
+# 探针从那里生成表达式 ⇒ 口径只有一处，
+# 不会出现「这次按 A 尺子量、下次按 B 尺子量」。
+PROBE=""
+if [ -f "$ROOT/scripts/mobile-touch-probe.mjs" ]; then
+  PROBE="$(node "$ROOT/scripts/mobile-touch-probe.mjs")"
+fi
 
 # ── 1. 静态检查 ────────────────────────────────────────────────────────────
 if [ "$mode" = "all" ] || [ "$mode" = "checks" ]; then
@@ -30,7 +40,8 @@ if [ "$mode" = "all" ] || [ "$mode" = "checks" ]; then
 
   echo "=== vue-tsc（真实类型检查，注意 pnpm typecheck 是空跑）==="
   npx vue-tsc -p tsconfig.app.json --noEmit 2>&1 | grep -E "^src/" | sort > /tmp/tsc-final.txt
-  echo "src 类型错误数: $(wc -l < /tmp/tsc-final.txt)（基线 32）"
+  # 基线：src 21 条既存错误（node_modules 另有 1 条，不计入 src）
+  echo "src 类型错误数: $(wc -l < /tmp/tsc-final.txt)（基线 21）"
   cut -d'(' -f1 /tmp/tsc-final.txt | sort | uniq -c | sort -rn
 
   echo "=== vitest ==="
@@ -49,8 +60,11 @@ if [ "$mode" = "all" ] || [ "$mode" = "shots" ]; then
   cd "$ROOT"
   shoot() { # shoot <文件名> <路径> <宽度> <高度> [额外参数]
     local name="$1" path="$2" w="$3" h="$4"; shift 4
+    # ⚠️ `--probe` 用落盘探针（口径见 scripts/mobile-touch-rules.mjs），
+    # 不要再写临时表达式——每页的触控目标与溢出数字都出自同一把尺子。
     node scripts/mobile-shot.mjs "$DEV$path" "$OUT/$name.png" \
       --width "$w" --height "$h" --mock default --user admin --reset-storage "$@" \
+      ${PROBE:+--probe "$PROBE"} \
       2>&1 | grep -E "^saved|^metrics|Error" | sed "s/^/[$name] /"
   }
 
