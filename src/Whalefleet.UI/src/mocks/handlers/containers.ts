@@ -366,7 +366,7 @@ export function containerHandlers(scenario: () => MockScenario) {
     // ③ 首帧的网络速率为 null（需要前后两帧）；
     // ④ 内存未设限时上限是 **0** 而不是 null；
     // ⑤ CPU% 的首帧本身就是 0（缺前帧）。
-    http.post('*/api/v1/hosts/:hostId/containers/usage', async () => {
+    http.post('*/api/v1/hosts/:hostId/containers/usage', async ({ request }) => {
       await delay(delayFor(scenario()))
 
       if (scenario() === 'error') {
@@ -375,8 +375,52 @@ export function containerHandlers(scenario: () => MockScenario) {
         })
       }
 
+      // ⚠️ **请求体是可选的**：不带请求体（老调用方）与带请求体（新调用方）都要能走通。
+      const body = await readBody(request)
+      const search = String(body.search ?? '').trim().toLowerCase()
+      const label = String(body.label ?? '').trim()
+      const historyIds = Array.isArray(body.historyContainerIds)
+        ? (body.historyContainerIds as unknown[]).filter(
+            (item): item is string => typeof item === 'string'
+          )
+        : []
+
+      // 采样范围 = 可见运行中全集（**不受筛选影响**）——与后端一致。
       const running = containersFor(scenario()).filter((item) => isRunningClass(item.state))
-      const sampled = running.slice(0, 3)
+
+      // 标签只在详情里有（列表项不带标签），与后端从守护进程列表项读标签的口径对应。
+      const labelsById = new Map(
+        detailsFor(scenario()).map((detail) => [detail.id, detail.config.labels ?? {}])
+      )
+
+      const matched = running.filter((item) => {
+        if (search) {
+          const hit =
+            item.name.toLowerCase().includes(search) ||
+            item.image.toLowerCase().includes(search) ||
+            item.id.toLowerCase().includes(search)
+
+          if (!hit) return false
+        }
+
+        if (label) {
+          const parts = label.split('=', 2)
+          const key = parts[0] ?? ''
+          const value = parts[1]
+          const actual = key ? labelsById.get(item.id)?.[key] : undefined
+
+          if (actual === undefined) return false
+          if (value !== undefined && actual !== value) return false
+        }
+
+        return true
+      })
+
+      const matchedIds = new Set(matched.map((item) => item.id))
+
+      // 采样也是从**全集**里取前 3 个（覆盖率不足的场景），返回的才是「匹配 ∩ 采样」。
+      const sampledUniverse = running.slice(0, 3)
+      const sampled = sampledUniverse.filter((item) => matchedIds.has(item.id))
       const now = new Date().toISOString()
 
       const containers = sampled.map((item, index) => ({
@@ -392,18 +436,79 @@ export function containerHandlers(scenario: () => MockScenario) {
         // 网络速率需要前后两帧 ⇒ 首帧为 null
         networkRxBytesPerSecond: index === 0 ? null : 1024,
         networkTxBytesPerSecond: index === 0 ? null : 512,
+        // 磁盘速率同样需要前后两帧 ⇒ 首帧为 null
+        diskReadBytesPerSecond: index === 0 ? null : 2048,
+        diskWriteBytesPerSecond: index === 0 ? null : 4096,
         // 首帧未到 ⇒ 界面显示「采集中」
         sampleTimestamp: index === 1 ? null : now
       }))
 
+      // 短历史：**只给当前结果里的容器**，且复刻「缺样断线」——
+      // 第二个采样点故意缺一个时刻，趋势图上就会出现断线。
+      // ⚠️ **「全部容器」与「点名」两种请求都要复刻**：服务端对两者都只给「当前结果里」的容器。
+      const historyTargets =
+        body.historyAllContainers === true
+          ? containers.map((item) => item.containerId)
+          : historyIds
+
+      const history = historyTargets
+        .filter((id) => containers.some((item) => item.containerId === id))
+        // 上限与后端 `Usage:MaxHistoryContainers` 的默认值一致
+        .slice(0, 100)
+        .map((id) => {
+          const base = Date.now() - 40_000
+
+          return {
+            containerId: id,
+            samples: [
+              {
+                timestamp: new Date(base).toISOString(),
+                cpuPercent: 8,
+                memoryUsage: 268435456,
+                memoryLimit: 536870912,
+                networkRxBytesPerSecond: 1024,
+                networkTxBytesPerSecond: 512,
+                diskReadBytesPerSecond: 2048,
+                diskWriteBytesPerSecond: 4096
+              },
+              {
+                timestamp: new Date(base + 10_000).toISOString(),
+                cpuPercent: 12.5,
+                memoryUsage: 268435456,
+                memoryLimit: 536870912,
+                networkRxBytesPerSecond: 2048,
+                networkTxBytesPerSecond: 512,
+                diskReadBytesPerSecond: 4096,
+                diskWriteBytesPerSecond: 2048
+              },
+              {
+                // ⚠️ **缺一个采样点**：趋势图据此断线
+                timestamp: new Date(base + 30_000).toISOString(),
+                cpuPercent: 18,
+                memoryUsage: 268435456,
+                memoryLimit: 536870912,
+                networkRxBytesPerSecond: null,
+                networkTxBytesPerSecond: null,
+                diskReadBytesPerSecond: null,
+                diskWriteBytesPerSecond: null
+              }
+            ]
+          }
+        })
+
       return HttpResponse.json(ok({
         containers,
-        sampledCount: containers.length,
+        sampledCount: sampledUniverse.length,
         runningCount: running.length,
+        // 匹配数：命中筛选的可见运行中容器数
+        matchedRunningCount: matched.length,
         // ⚠️ 截断只表示「被每主机采样上限（100）挤掉了」；
         // 这里「只采样 3 个」是**覆盖率不足**（sampledCount < runningCount），不是截断——
         // 与后端 ContainerUsageAggregator 的口径保持一致，否则界面会误报「已达上限」。
-        truncated: running.length > 100
+        truncated: running.length > 100,
+        // mock 的历史不会超过上限 ⇒ 不会截断
+        historyTruncated: false,
+        history
       }))
     }),
 

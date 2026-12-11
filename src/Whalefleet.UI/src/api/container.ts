@@ -9,6 +9,7 @@ import type {
   ContainerRenamedResult,
   ContainerTerminalToken,
   ContainerUpdatedResult,
+  ContainerUsageRequest,
   ContainerUsageResult
 } from '@/types/api'
 
@@ -667,11 +668,15 @@ export function addContainerVolumes(
  */
 export function getContainerUsage(
   hostId: string,
+  body?: ContainerUsageRequest,
   signal?: AbortSignal
 ): Promise<ContainerUsageResult> {
   return request<ContainerUsageResult>({
     url: `${base(hostId)}/usage`,
     method: 'post',
+    // ⚠️ **没有筛选条件时不发请求体**：这个端点历史上就是「无 Body 的 POST」，
+    // 空请求体是最常见也最省事的那条路径。
+    data: body,
     // 轮询失败不该弹全局提示：一次主机故障会在页面上刷出几十条一模一样的错误条。
     silent: true,
     signal

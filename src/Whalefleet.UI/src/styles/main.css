@@ -413,6 +413,42 @@ html.dark {
   --el-box-shadow-dark: var(--shadow-lg);
 }
 
+/* ============================================================
+   el-tooltip 的气泡底色（0.19.0 修）
+   ============================================================
+
+   `el-tooltip` 默认 `effect="dark"`，EP 的实现是**反色**气泡：
+   底色取 `--el-popper-bg-color-dark`，而它是 `var(--el-text-color-primary)`；
+   文字再取 `var(--el-bg-color)`（即「气泡底色 = 主色、文字 = 背景色」）。
+
+   亮色下这是对的：主色深 ⇒ 深底浅字，是 EP 的经典 tooltip。
+
+   ⚠️ **暗色下就成了白底深字**：本项目把 `--el-text-color-primary` 桥接成了
+   `rgb(var(--text-strong))`，而暗色主题的 `--text-strong` 是 **226 232 240**
+   （浅色）⇒ 气泡底色 `#e2e8f0`，文字 `--el-bg-color` = `--surface-card`
+   （深色）⇒ **纯白气泡 + 深字**。
+   症状：暗色界面里每一处提示（表格行内动作、工具条、页签……）都炸出一块
+   亮白，与旁边的下拉 / 选择器 / 气泡框（都是 `--surface-elevated` 深底）
+   完全是两套颜色。
+
+   ⇒ 这里把暗色下的 tooltip 拉回「浮层表面 + 正文色」，与其它浮层一致。
+   **只改暗色**：亮色下 EP 的深色气泡本来就是对的，动它反而是回退。 */
+html.dark .el-popper.is-dark {
+  --el-popper-bg-color-dark: var(--surface-elevated);
+
+  color: rgb(var(--text-body));
+  background: var(--surface-elevated);
+  border-color: var(--border-subtle);
+}
+
+/* 气泡箭头是旋转 45° 的小方块：底色跟着气泡走，描边要单独改
+   （EP 的 `is-dark` 箭头描边取的是 `--el-text-color-primary`＝浅色，
+   不改的话箭头上会留一圈亮边）。 */
+html.dark .el-popper.is-dark > .el-popper__arrow::before {
+  border-color: var(--border-subtle);
+  background: var(--surface-elevated);
+}
+
 /* 卡片 / 弹层圆角与令牌对齐 */
 .el-card,
 .el-dialog,

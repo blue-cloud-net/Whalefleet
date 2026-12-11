@@ -791,6 +791,10 @@ export interface ContainerUsageEntry {
   networkRxBytesPerSecond: number | null
   /** 发送速率（字节/秒）；首帧为 `null` */
   networkTxBytesPerSecond: number | null
+  /** 磁盘读取速率（字节/秒）；首帧或守护进程未给 blkio 时为 `null` */
+  diskReadBytesPerSecond: number | null
+  /** 磁盘写入速率（字节/秒）；首帧或守护进程未给 blkio 时为 `null` */
+  diskWriteBytesPerSecond: number | null
   /** 采样时刻（ISO 8601）；未采到时为 `null` */
   sampleTimestamp: string | null
 }
@@ -799,19 +803,96 @@ export interface ContainerUsageEntry {
  * 一台主机的容器占用快照（0.19.0 容器使用状态页）。
  */
 export interface ContainerUsageResult {
-  /** 参与统计的容器条目 */
+  /**
+   * 返回的容器条目——**已按筛选条件收敛**，且只含**订阅成功**的容器。
+   */
   containers: ContainerUsageEntry[]
   /**
-   * 实际建立采样订阅的容器数。
+   * 实际建立采样订阅的容器数（**采样范围**口径，不受筛选影响）。
    *
    * ⚠️ 它**可能小于** `runningCount`（每主机有采样上限）⇒ 界面必须标注覆盖率，
    * 绝不把「采样了 N 个」说成「全机 N 个」。
    */
   sampledCount: number
-  /** 当前用户**可见**的运行中容器数（不可见的容器不计入） */
+  /** 当前用户**可见**的运行中容器数（**采样范围**口径，不受筛选影响） */
   runningCount: number
+  /**
+   * 可见运行中容器里**命中筛选条件**的数量。
+   *
+   * ⚠️ 界面用「响应行数」与它比较来表达筛选覆盖率：
+   * 行数少于它 ⇒ 有匹配但**采样未覆盖**（两者的处置完全不同）。
+   */
+  matchedRunningCount: number
   /** 是否因为超过每主机采样上限而被截断 */
   truncated: boolean
+  /**
+   * 历史是否因为超过单次历史上限而被截断。
+   *
+   * ⚠️ 必须如实标注：客户端请求「全部容器」时若悄悄只给一部分，
+   * 界面会把「前 N 个」画成「全部」——那是说谎。
+   */
+  historyTruncated: boolean
+  /**
+   * 短时采样历史（按容器分组，组内按采样时刻升序）。
+   *
+   * 只有请求带了 `historyContainerIds` 或 `historyAllContainers` 时才有内容。
+   */
+  history: ContainerUsageHistory[]
+}
+
+/**
+ * 一个容器的短时采样历史。
+ */
+export interface ContainerUsageHistory {
+  containerId: string
+  /** 采样点，按采样时刻**升序**（旧 → 新） */
+  samples: ContainerUsageSample[]
+}
+
+/**
+ * 短时历史里的一个采样点。
+ *
+ * ⚠️ **字段口径与 `ContainerUsageEntry` 完全一致**——
+ * 趋势图与当前对比必须能互相印证。
+ */
+export interface ContainerUsageSample {
+  /** 采样时刻（ISO 8601） */
+  timestamp: string
+  /** CPU 占用百分比（单核 100%，多核可超过 100） */
+  cpuPercent: number | null
+  /** 内存占用字节数 */
+  memoryUsage: number | null
+  /** 内存上限字节数；守护进程未设限时为 0 */
+  memoryLimit: number | null
+  /** 接收速率（字节/秒）；首帧为 `null` */
+  networkRxBytesPerSecond: number | null
+  /** 发送速率（字节/秒）；首帧为 `null` */
+  networkTxBytesPerSecond: number | null
+  /** 磁盘读取速率（字节/秒）；首帧为 `null` */
+  diskReadBytesPerSecond: number | null
+  /** 磁盘写入速率（字节/秒）；首帧为 `null` */
+  diskWriteBytesPerSecond: number | null
+}
+
+/**
+ * 容器占用查询请求（**全部字段可选**）。
+ *
+ * ⚠️ 不带任何字段时与「不带请求体」等价——既有调用方式必须仍然可用。
+ */
+export interface ContainerUsageRequest {
+  /** 关键字：按容器名 / 镜像名 / 容器 ID 模糊匹配（不区分大小写） */
+  search?: string
+  /** Docker 标签：键名或 `键=值`（区分大小写） */
+  label?: string
+  /** 要取短时历史的容器标识（点名优先于 `historyAllContainers`） */
+  historyContainerIds?: string[]
+  /**
+   * 是否要取**当前结果里全部容器**的短时历史。
+   *
+   * ⚠️ 趋势图的默认口径是「画全部容器」——前端不该为了画一张图先拼出几十个容器 ID；
+   * 而「不要历史」与「要全部历史」必须能区分开，所以不能用「列表为空」表达后者。
+   */
+  historyAllContainers?: boolean
 }
 
 /** 容器列表的分页结果 */
@@ -1031,6 +1112,10 @@ export interface ContainerStatsSample {
   networkRxBytesPerSecond: number | null
   /** 发送速率（字节/秒）；首帧为 null */
   networkTxBytesPerSecond: number | null
+  /** 磁盘读取速率（字节/秒）；首帧或守护进程未给 blkio 时为 null */
+  diskReadBytesPerSecond: number | null
+  /** 磁盘写入速率（字节/秒）；首帧或守护进程未给 blkio 时为 null */
+  diskWriteBytesPerSecond: number | null
   /** 采样时刻（ISO 8601） */
   timestamp: string
 }

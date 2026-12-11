@@ -229,7 +229,10 @@ vi.mock('../src/api/container', () => ({
     ],
     sampledCount: 2,
     runningCount: 5,
-    truncated: false
+    // 匹配数 = 可见运行中容器数（不带筛选时两者相同）
+    matchedRunningCount: 5,
+    truncated: false,
+    history: []
   }))
 }))
 
@@ -1080,7 +1083,7 @@ describe('0.19.0 容器使用状态页渲染冒烟', () => {
     // ⚠️ 首帧未到的容器必须显示「采集中」而不是 0% 或 —
     expect(wrapper.text()).toContain('采集中')
     // ⚠️ 采样覆盖率不足必须说出口，否则「采样了 2 个」会被读成「全机 2 个」
-    expect(wrapper.text()).toContain('仅统计已采样的')
+    expect(wrapper.text()).toContain('已纳入采样')
     wrapper.unmount()
   })
 
@@ -1107,7 +1110,9 @@ describe('0.19.0 容器使用状态页渲染冒烟', () => {
       ],
       sampledCount: 1,
       runningCount: 120,
-      truncated: true
+      matchedRunningCount: 120,
+      truncated: true,
+      history: []
     })
 
     const Panel = (await import('../src/components/business/ContainerUsagePanel.vue')).default

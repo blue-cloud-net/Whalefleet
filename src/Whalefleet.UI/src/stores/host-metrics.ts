@@ -229,10 +229,7 @@ export const useHostMetricsStore = defineStore('host-metrics', () => {
 
   /** 停止轮询并清空状态（离开主机作用域）。 */
   function stop(): void {
-    if (timer !== null) {
-      clearInterval(timer)
-      timer = null
-    }
+    stopTimer()
 
     if (clockTimer !== null) {
       clearInterval(clockTimer)
@@ -258,22 +255,62 @@ export const useHostMetricsStore = defineStore('host-metrics', () => {
     await fetchOnce(hostId.value)
   }
 
-  /** 标签可见性变化：恢复可见时立即刷新一次。 */
+  /**
+   * 标签可见性变化：恢复可见时立即刷新一次**并重建轮询定时器**。
+   *
+   * ⚠️ **切回前台必须重建定时器**（与容器占用 store 的 M19 修复同一口径）：
+   * 隐藏时我们把定时器清掉了，而**只补一次请求**的话，切回前台之后轮询就
+   * 永远不会恢复——页面停在那一帧的数字上，直到用户手动刷新。
+   * <br/>
+   * 症状极具迷惑性：**页面看上去一切正常**（有数据、不报错、不空白），
+   * 只是数字再也不动了。而页脚的「更新中断 · 最后收到 N 秒前」会随着
+   * 那个自己走动的时钟一路往上涨（N 无上限）——用户看到的就是
+   * 「明明刚切回来，却说 150 秒前收到的数据」。
+   */
   function onVisibilityChange(): void {
     if (typeof document === 'undefined') return
 
     if (document.visibilityState === 'visible') {
-      // 恢复可见 ⇒ 立刻补一次（离开期间的数据可能已经过期）。
+      // 恢复可见 ⇒ 重建定时器（**先重建，再取数**：否则这一次取数就是
+      // 「最后一次」，后面的周期一个都不会来）。
+      startTimer()
+
+      // 再补一次（离开期间的数据可能已经过期）。
       if (hostId.value) void fetchOnce(hostId.value)
 
       return
     }
 
     // 隐藏 ⇒ 停掉轮询；回来时再补。
+    stopTimer()
+  }
+
+  /**
+   * 停掉轮询定时器。
+   */
+  function stopTimer(): void {
     if (timer !== null) {
       clearInterval(timer)
       timer = null
     }
+  }
+
+  /**
+   * 按当前间隔重建轮询定时器。
+   *
+   * ⚠️ **幂等**：已有定时器时直接返回——切回前台可能被触发多次
+   * （`visibilitychange` 与路由进入各一次），重建两次会变成两条轮询链，
+   * 请求频率翻倍。
+   */
+  function startTimer(): void {
+    if (timer !== null) return
+
+    timer = setInterval(() => {
+      // 标签隐藏时不再发请求：后台轮询既没用又费电。
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+
+      if (hostId.value) void fetchOnce(hostId.value)
+    }, REFRESH_INTERVAL_MS)
   }
 
   /**
@@ -294,14 +331,7 @@ export const useHostMetricsStore = defineStore('host-metrics', () => {
       visibilityBound = true
     }
 
-    if (timer === null) {
-      timer = setInterval(() => {
-        // 标签隐藏时不再发请求：后台轮询既没用又费电。
-        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
-
-        if (hostId.value) void fetchOnce(hostId.value)
-      }, REFRESH_INTERVAL_MS)
-    }
+    startTimer()
 
     // 时钟：让「12 秒前更新」与「更新中断」随时间自己走，
     // 而不是只在请求返回的那一刻才算一次。

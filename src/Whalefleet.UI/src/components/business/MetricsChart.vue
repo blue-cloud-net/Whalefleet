@@ -7,6 +7,7 @@ import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/compon
 import { CanvasRenderer } from 'echarts/renderers'
 import { storeToRefs } from 'pinia'
 import { useThemeStore } from '@/stores/theme'
+import { chartTooltipStyle, cssColor, cssVar } from '@/utils/chart-theme'
 import type { ContainerStatsSample } from '@/types/api'
 
 /**
@@ -39,15 +40,6 @@ const { resolvedMode, color } = storeToRefs(theme)
 const host = ref<HTMLDivElement | null>(null)
 let chart: echarts.ECharts | null = null
 
-/** 从 CSS 变量里取颜色（取不到时给一个安全的回退值）。 */
-function cssVar(name: string, fallback: string): string {
-  if (typeof window === 'undefined') return fallback
-
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-
-  return value === '' ? fallback : value
-}
-
 /** 品牌色是「RGB 通道」形式（`64 158 255`），canvas 需要完整的 rgb()。 */
 function brand(alpha = 1): string {
   return `rgb(${cssVar('--brand-500', '64 158 255')} / ${alpha})`
@@ -64,13 +56,18 @@ function buildOption() {
   const rx = points.map((sample) => sample.networkRxBytesPerSecond)
   const tx = points.map((sample) => sample.networkTxBytesPerSecond)
 
-  const text = cssVar('--content-muted', '#64748b')
-  const line = cssVar('--line-subtle', '#e2e8f0')
+  // ⚠️ **变量名必须是真实存在的令牌**：原来写的是 `--content-muted` /
+  // `--line-subtle`，而本项目里没有这两个 ⇒ 每次都取不到 ⇒ 一直用回退值，
+  // 坐标轴与网格线的颜色根本不跟主题走（暗色下也是亮色的那套）。
+  const text = cssColor('--text-muted', '#64748b')
+  const line = cssColor('--border-subtle', '#e2e8f0')
 
   return {
     animation: false,
     grid: { left: 44, right: 56, top: 34, bottom: 28 },
-    tooltip: { trigger: 'axis' as const },
+    // ⚠️ **必须给主题化样式**：ECharts 内置的 tooltip 是**白底深字**，
+    // 且不读 CSS 变量 ⇒ 暗色下鼠标一移上去就弹出一块纯白。
+    tooltip: { trigger: 'axis' as const, ...chartTooltipStyle() },
     legend: {
       top: 0,
       textStyle: { color: text, fontSize: 11 },
@@ -126,7 +123,7 @@ function buildOption() {
         smooth: true,
         showSymbol: false,
         data: rx,
-        lineStyle: { width: 1, color: cssVar('--status-ok', '#16a34a') }
+        lineStyle: { width: 1, color: cssColor('--status-ok', '#16a34a') }
       },
       {
         name: `${t('container.detail.networkIo')} ↑`,
@@ -135,7 +132,7 @@ function buildOption() {
         smooth: true,
         showSymbol: false,
         data: tx,
-        lineStyle: { width: 1, type: 'dotted' as const, color: cssVar('--status-warn', '#d97706') }
+        lineStyle: { width: 1, type: 'dotted' as const, color: cssColor('--status-warn', '#d97706') }
       }
     ]
   }
