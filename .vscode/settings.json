@@ -12,9 +12,14 @@
   "explorer.fileNesting.patterns": {
     ".env": ".env.*",
     ".gitignore": ".gitmodules, .gitattributes",
+    "Directory.Build.props": "Directory.Build.targets, Directory.Packages.props",
+    "README.md": "README.*.md",
+    "CHANGELOG.md": "CHANGELOG.*.md",
+    "docker-compose.yml": "docker-compose.*.yml, .env, .env.*",
+    "Dockerfile": "Dockerfile.*, .dockerignore",
     "tsconfig.json": "tsconfig.*.json, env.d.ts",
-    "vite.config.*": "jsconfig*, vitest.config.*, cypress.config.*, playwright.config.*",
-    "package.json": "package-lock.json, pnpm*, .yarnrc*, yarn*, .eslint*, eslint*, .oxlint*, oxlint*, .prettier*, prettier*, .editorconfig",
+    "vite.config.*": "jsconfig*, vitest.config.*, cypress.config.*, playwright.config.*, uno.config.*",
+    "package.json": "package-lock.json, pnpm*, .yarnrc*, yarn*, .eslint*, eslint*, .oxlint*, oxlint*, .prettier*, prettier*, .npmrc, .editorconfig",
     "Whalefleet.Api.csproj": "appsettings*.json, *.http, launchSettings.json"
   },
   "dotnet.defaultLaunchTarget": "Whalefleet.Api",
