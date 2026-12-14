@@ -33,6 +33,23 @@ internal static class ClientIpResolver
     {
         ArgumentNullException.ThrowIfNull(httpContext);
 
-        return httpContext.Connection.RemoteIpAddress?.ToString() ?? Unknown;
+        var address = httpContext.Connection.RemoteIpAddress;
+        if (address is null)
+        {
+            return Unknown;
+        }
+
+        // ⚠️ **IPv4-mapped IPv6 必须归一化成纯 IPv4**：
+        // 双栈监听（Docker 的 default bridge 就是 IPv6 socket）下，TCP 对端的 IPv4 地址
+        // 会以 `::ffff:a.b.c.d` 的形式出现——那**不是** IPv6 地址，只是 IPv4 的另一种写法。
+        // 不归一化的话，审计页与登录限流里会出现 `::ffff:172.18.0.1` 这种读不懂的值，
+        // 而同一个地址在别的部署形态下又是 `172.18.0.1`——同一个客户端，两个键。
+        // 限流按 IP 分桶，两个键意味着同一客户端占两个桶，限额被悄悄放大一倍。
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        return address.ToString();
     }
 }
