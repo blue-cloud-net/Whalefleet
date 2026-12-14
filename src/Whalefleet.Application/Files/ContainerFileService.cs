@@ -120,7 +120,7 @@ public sealed class ContainerFileService
 
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
-        var entries = await ReadEntriesAsync(client, canonical, normalized, cancellationToken)
+        var (entries, readTruncated) = await ReadEntriesAsync(client, canonical, normalized, cancellationToken)
             .ConfigureAwait(false);
 
         var limit = _options.Value.MaxListEntries;
@@ -149,7 +149,8 @@ public sealed class ContainerFileService
             .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        var truncated = ordered.Length > limit;
+        // 两种截断：读归档时用尽了预算（目录太大），或第一层条目数超过返回上限。
+        var truncated = readTruncated || ordered.Length > limit;
 
         if (truncated)
         {
@@ -157,12 +158,13 @@ public sealed class ContainerFileService
         }
 
         _logger.LogDebug(
-            "主机 {HostId} 列举容器 {ContainerId} 的目录 {Path}：{Count} 项（截断={Truncated}）",
+            "主机 {HostId} 列举容器 {ContainerId} 的目录 {Path}：{Count} 项（截断={Truncated}，读取预算用尽={BudgetExhausted}）",
             hostId,
             canonical,
             normalized,
             ordered.Length,
-            truncated);
+            truncated,
+            readTruncated);
 
         return new DirectoryListing(
             normalized,
@@ -361,22 +363,33 @@ public sealed class ContainerFileService
     }
 
     /// <summary>
-    /// 读取目录的 tar 条目头（不读条目内容）。
+    /// 读取目录的 tar 条目头（不读条目内容，<b>且有上限</b>）。
     /// </summary>
     /// <param name="client">Docker 客户端。</param>
     /// <param name="containerId">容器标识。</param>
     /// <param name="path">目录路径。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>tar 条目列表。</returns>
+    /// <returns>tar 条目列表，以及是否因上限而截断。</returns>
     /// <exception cref="BusinessException">
-    /// 路径不存在（<c>1406</c>）或 Docker 调用失败（<c>1402</c>）。
+    /// 路径不存在（<c>1406</c>）、读取超时（<c>1403</c>）或 Docker 调用失败（<c>1402</c>）。
     /// </exception>
-    private static async Task<List<TarEntrySnapshot>> ReadEntriesAsync(
+    /// <remarks>
+    /// <para><b>为什么要取消请求</b>：归档流背后是一次 HTTP 响应。读满上限后若不取消，
+    /// 守护进程会继续生成剩下的 tar——实测 mysql 容器的 <c>/</c> 有 26 GB，
+    /// 那一大半是纯浪费。取消之后守护进程立刻停手。</para>
+    /// <para><b>为什么超时与截断要分开</b>：截断是<b>正常返回</b>（<c>truncated</c> 为真，
+    /// 界面必须提示）；超时是<b>失败</b>（守护进程本身卡住了），要让用户看见错误。</para>
+    /// </remarks>
+    private async Task<(IReadOnlyList<TarEntrySnapshot> Entries, bool Truncated)> ReadEntriesAsync(
         IDockerClient client,
         string containerId,
         string path,
         CancellationToken cancellationToken)
     {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        budget.CancelAfter(_options.Value.ArchiveReadTimeout);
+
         ContainerArchiveResponse response;
 
         try
@@ -385,7 +398,7 @@ public sealed class ContainerFileService
                 containerId,
                 new ContainerPathStatParameters { Path = path },
                 false,
-                cancellationToken).ConfigureAwait(false);
+                budget.Token).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not BusinessException)
         {
@@ -403,57 +416,38 @@ public sealed class ContainerFileService
             throw DockerErrorTranslator.TranslateException(exception, $"容器 {containerId} 的目录 {path}");
         }
 
-        var entries = new List<TarEntrySnapshot>();
         var archive = response.Stream;
 
         if (archive is null)
         {
-            return [];
+            return ([], false);
         }
 
         await using (archive)
         {
-            using var reader = new TarReader(archive);
-
-            TarEntry? entry;
-
-            while ((entry = await reader.GetNextEntryAsync(cancellationToken: cancellationToken).ConfigureAwait(false)) is not null)
+            try
             {
-                // ⚠️ 必须在 reader 存活期间把元数据取完：
-                // reader 一旦释放，entry 上的部分属性就不再可靠（实测会抛 ObjectDisposedException，
-                // 而那个异常会被兑成 9999/500——看起来完全不像「文件浏览坏了」）。
-                entries.Add(new TarEntrySnapshot(
-                    entry.Name,
-                    entry.EntryType,
-                    entry.Length,
-                    entry.ModificationTime,
-                    entry.LinkName,
-                    entry.Mode));
-
-                // 只关心第一层，但 tar 是顺序格式，必须把流读完才能安全释放；
-                // 这里不提前 break —— 提前退出可能会让连接上的剩余数据变成「半截请求」。
+                return await TarEntryScanner.ScanAsync(
+                    archive,
+                    _options.Value.MaxArchiveEntries,
+                    _options.Value.MaxArchiveBytes,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (budget.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                throw new BusinessException(
+                    ErrorCodes.DockerTimeout,
+                    $"读取容器 {containerId} 的目录 {path} 超时（上限 {_options.Value.ArchiveReadTimeout.TotalSeconds:0} 秒）");
+            }
+            finally
+            {
+                // 无论读完还是提前停下，都把请求取消掉：
+                // 提前停下时这是「让守护进程别再生成那 26 GB」的唯一手段；
+                // 读完时它是无害的空操作。
+                budget.Cancel();
             }
         }
-
-        return entries;
     }
-
-    /// <summary>
-    /// tar 条目头的快照（脱离 <see cref="TarReader"/> 存活期后仍可用）。
-    /// </summary>
-    /// <param name="Name">条目名。</param>
-    /// <param name="EntryType">条目类型。</param>
-    /// <param name="Length">长度。</param>
-    /// <param name="ModificationTime">修改时间。</param>
-    /// <param name="LinkName">链接目标。</param>
-    /// <param name="Mode">权限位。</param>
-    private sealed record TarEntrySnapshot(
-        string Name,
-        TarEntryType EntryType,
-        long Length,
-        DateTimeOffset ModificationTime,
-        string LinkName,
-        UnixFileMode Mode);
 
     /// <summary>
     /// 包住 tar 条目数据的流：释放时一并释放 <see cref="TarReader"/> 与底层归档流。

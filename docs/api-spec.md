@@ -551,6 +551,16 @@ flowchart LR
 > 卷没有文件接口，后端借**一次性辅助容器**挂载。因此这三条比容器侧多一次容器创建开销。
 > `Files:AllowWrite=false` 时写入一律回 `1409`（403）。
 
+> **列举目录的截断语义**（`list` 响应含 `truncated`）：
+> Docker 没有「列目录」接口——`/containers/{id}/archive?path=<目录>` 返回的是**整棵子树**的
+> tar（实测 mysql 容器的 `/` 是 **26 GB / 11192 个条目**，而 `ls -a /` 只有 22 个顶层条目）。
+> 因此后端**有界读取**归档：`Files:MaxArchiveBytes`（默认 64 MiB）与
+> `Files:MaxArchiveEntries`（默认 20000）取先到者；超限即**取消请求**，
+> 不让守护进程继续生成那 26 GB，并把 `truncated` 置真。
+> ⚠️ `truncated` 表示**只返回了按名称排序的前一段**（Docker 的 tar 是字典序深度优先），
+> **不是**「这个目录只有这些条目」——界面必须提示，并给出路径直达手段。
+> `Files:ArchiveReadTimeout`（默认 20 秒）是兜底：守护进程本身卡住时回 `1403`（408）。
+
 > 审计写入由**应用服务层统一埋点**（非每个 Controller 各写一遍），中间件兜底记录 4xx / 5xx。
 > **Webhook 端点无需认证头**——URL 里的 token 即凭据；因此令牌必须可撤销、可重置，且随库备份。
 >

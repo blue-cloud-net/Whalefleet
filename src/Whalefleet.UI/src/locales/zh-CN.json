@@ -2178,7 +2178,9 @@
       "progress": "已上传 {percent}%"
     },
     "empty": "这个目录是空的",
-    "truncated": "目录条目过多，只显示了前一部分",
+    "truncated": "目录条目过多，只显示了按名称排序的前一部分；用下面的路径框可以直接跳到子目录。",
+    "pathPlaceholder": "输入路径，如 /var/lib",
+    "jump": "跳转",
     "loadFailed": "目录列举失败",
     "writeDisabled": "管理员已禁用文件写入",
     "overwriteHint": "同名文件会被覆盖，请确认后再上传",

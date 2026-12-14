@@ -130,7 +130,12 @@ export function listContainerFiles(
   return request<FileListResult>({
     url: `${base(hostId)}/containers/files/list`,
     method: 'post',
-    data: { containerId, path }
+    data: { containerId, path },
+    // ⚠️ 目录列举要读守护进程的归档流：后端有字节上限（Files:MaxArchiveBytes），
+    // 正常在秒级返回，但慢主机上可能逼近后端的读取超时（Files:ArchiveReadTimeout）。
+    // 默认的 30 秒比它短，于是「后端还在读」会被前端先判成超时——
+    // 症状是「先显示空目录、30 秒后才报错」。这里给足余量。
+    timeout: 60_000
   })
 }
 
@@ -200,7 +205,10 @@ export function listVolumeFiles(
   return request<FileListResult>({
     url: `${base(hostId)}/volumes/files/list`,
     method: 'post',
-    data: { volumeName, path }
+    data: { volumeName, path },
+    // 同 listContainerFiles：卷侧多了一次辅助容器的创建与删除，比容器侧更慢，
+    // 因此超时余量给得一样但更必要。
+    timeout: 60_000
   })
 }
 

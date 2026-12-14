@@ -105,4 +105,36 @@ public sealed class FilesOptions
     /// 而界面上的目录浏览本来就只看得到前面若干行。
     /// </remarks>
     public int MaxListEntries { get; set; } = 5000;
+
+    /// <summary>
+    /// 列目录时**从守护进程读回**的归档字节上限。
+    /// </summary>
+    /// <remarks>
+    /// <para><b>为什么需要它</b>：Docker 的 <c>/containers/{id}/archive</c> 对目录返回的是
+    /// <b>整棵子树</b>的 tar——实测 mysql 容器的 <c>/</c> 是 26 GB / 11192 个条目，
+    /// 而 <c>ls -a /</c> 只有 22 个顶层条目。没有这道上限，
+    /// 一次「列目录」会把整棵子树搬一遍（实测 70 秒以上），
+    /// 页面表现为「空目录 + 30 秒超时」。</para>
+    /// <para>默认 64 MiB。超限时接口<b>正常返回</b>，只是 <c>truncated</c> 为真，
+    /// 且返回的是<b>按名字排序的前一段</b>（Docker 的 tar 是字典序深度优先）。</para>
+    /// </remarks>
+    public long MaxArchiveBytes { get; set; } = 64L * 1024 * 1024;
+
+    /// <summary>
+    /// 列目录时读取的 tar 条目数上限。
+    /// </summary>
+    /// <remarks>
+    /// 默认 20000。字节上限管不住「几万个 0 字节小文件」这种目录，
+    /// 条目数上限补上这一层。两道上限取先到者。
+    /// </remarks>
+    public int MaxArchiveEntries { get; set; } = 20_000;
+
+    /// <summary>
+    /// 读归档的超时。
+    /// </summary>
+    /// <remarks>
+    /// 默认 20 秒。这道超时是<b>兜底</b>：正常的列目录在字节上限处就停了（秒级），
+    /// 只有守护进程本身卡住才会走到这里。
+    /// </remarks>
+    public TimeSpan ArchiveReadTimeout { get; set; } = TimeSpan.FromSeconds(20);
 }

@@ -2178,7 +2178,9 @@
       "progress": "Uploaded {progress}%"
     },
     "empty": "This directory is empty",
-    "truncated": "Too many entries; only the first part is shown",
+    "truncated": "The directory has too many entries; only the name-ordered prefix is shown. Use the path box below to jump straight to a subdirectory.",
+    "pathPlaceholder": "Enter a path, e.g. /var/lib",
+    "jump": "Go",
     "loadFailed": "Failed to list the directory",
     "writeDisabled": "File writing is disabled by the administrator",
     "overwriteHint": "A file with the same name will be overwritten",
