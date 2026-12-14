@@ -1976,6 +1976,8 @@
       "mismatch": "两次输入的密码不一致",
       "newPassword": "新密码",
       "oldPassword": "原密码",
+      "optionalDescription": "修改后全部会话会被撤销，请用新密码重新登录。",
+      "optionalTitle": "修改密码",
       "submit": "修改密码",
       "title": "必须先修改密码"
     }

@@ -1976,6 +1976,8 @@
       "mismatch": "The two passwords do not match",
       "newPassword": "New password",
       "oldPassword": "Current password",
+      "optionalDescription": "All sessions are revoked afterwards; sign in again with the new password.",
+      "optionalTitle": "Change password",
       "submit": "Change password",
       "title": "Password change required"
     }

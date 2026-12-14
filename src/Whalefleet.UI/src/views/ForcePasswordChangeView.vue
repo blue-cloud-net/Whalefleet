@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
@@ -19,10 +19,25 @@ import { useAuthStore } from '@/stores/auth'
  * ## 为什么它必须能退出
  * 「登出」在白名单里：用户改不了密码时仍然可以登出走人，
  * 否则一个被要求改密的人会被困在这个页里。
+ *
+ * ## 为什么标题要分两种
+ * 路由本身只要求登录，因此**任何**已登录用户直接访问 `/change-password` 都会看到这一页——
+ * 包括压根没被要求改密的账号。而「必须先修改密码」这句话对这些人是不成立的：
+ * 他们并没有被锁死，可以随时回应用里正常操作。
+ * 把强制文案写死在页面上，会让人以为自己被卡住了。
+ * 因此标题与描述按 `auth.mustChangePassword` 分流：强制时用「必须先修改密码」，
+ * 非强制时用中性的「修改密码」。
  */
 const { t } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
+
+/**
+ * 是否处于「被要求改密」的状态。
+ *
+ * 非强制时文案要中性——见类型备注。
+ */
+const forced = computed(() => auth.mustChangePassword)
 
 const oldPassword = ref('')
 const newPassword = ref('')
@@ -69,10 +84,10 @@ async function logout(): Promise<void> {
     <div class="w-full max-w-md">
       <div class="app-card p-6 sm:p-8">
         <h1 class="text-lg font-semibold text-content-strong">
-          {{ t('password.change.title') }}
+          {{ forced ? t('password.change.title') : t('password.change.optionalTitle') }}
         </h1>
         <p class="mt-2 text-sm text-content-muted">
-          {{ t('password.change.description') }}
+          {{ forced ? t('password.change.description') : t('password.change.optionalDescription') }}
         </p>
 
         <form class="mt-6 space-y-4" @submit.prevent="submit">
