@@ -199,6 +199,14 @@ export function authHandlers(scenario: () => MockScenario) {
           mustChangePassword: readMustChange(request)
         })
       )
+    }),
+
+    // ===== 站点公开信息 =====
+    // ⚠️ 这个端点**不需要登录**（顶栏与登录页都要读站点名），
+    // 之前没有 mock ⇒ 请求穿透到真实后端 ⇒ 连接失败 ⇒ 全局错误 toast 弹在每张页面上，
+    // 走查界面时它会盖住真正要看的东西。
+    http.get('*/api/v1/site/info', () => {
+      return HttpResponse.json(ok({ siteName: 'Whalefleet' }))
     })
   ]
 }
