@@ -254,7 +254,16 @@
     "operationFailed": "操作失败"
   },
   "container": {
-    "imageUpdate": {
+    "runCommand": {
+      "copied": "已复制到剪贴板",
+      "copy": "复制",
+      "copyFailed": "复制失败，请从文本框手动复制。",
+      "save": "保存为文件",
+      "sensitiveHint": "这段定义里可能含明文环境变量（如口令），复制前请确认去处。",
+      "subtitleCompose": "可直接粘进 Compose 文件 services: 之下的片段。",
+      "subtitleDockerRun": "可直接粘进终端的 docker run 命令。",
+      "title": "生成可复制的启动定义"
+    },    "imageUpdate": {
       "title": "镜像更新",
       "checkAll": "全部检查",
       "check": "检查",
@@ -1368,6 +1377,9 @@
     "title": "所有服务器"
   },
   "page": {
+    "alerts": {
+      "subtitle": "配置容器与主机的告警规则，按严重度分级并通过通知渠道下发。"
+    },
     "containers": {
       "subtitle": "查看主机上的容器，启动 / 停止 / 重启 / 删除，或从镜像新建一个。"
     },

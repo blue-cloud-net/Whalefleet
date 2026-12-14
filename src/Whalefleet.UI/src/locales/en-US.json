@@ -254,7 +254,16 @@
     "operationFailed": "Operation failed"
   },
   "container": {
-    "imageUpdate": {
+    "runCommand": {
+      "copied": "Copied to clipboard",
+      "copy": "Copy",
+      "copyFailed": "Copy failed; copy it manually from the text box.",
+      "save": "Save as file",
+      "sensitiveHint": "This definition may contain plaintext environment variables (e.g. passwords); check where it goes before copying.",
+      "subtitleCompose": "A snippet you can paste under services: in a Compose file.",
+      "subtitleDockerRun": "A docker run command you can paste straight into a terminal.",
+      "title": "Generate a copyable run definition"
+    },    "imageUpdate": {
       "title": "Image update",
       "checkAll": "Check all",
       "check": "Check",
@@ -1169,7 +1178,7 @@
     "connect": {
       "action": "Connect",
       "placeholder": "Select a container to connect",
-      "truncated": "{count} containers on this host; only the first 100 are listed."
+      "truncated": "This host has {count} containers in total; only the first 100 are listed."
     },
     "connected": "Container connected to the network",
     "disconnect": {
@@ -1368,6 +1377,9 @@
     "title": "All servers"
   },
   "page": {
+    "alerts": {
+      "subtitle": "Configure alert rules for containers and hosts, graded by severity and delivered through notification channels."
+    },
     "containers": {
       "subtitle": "Inspect containers on a host, start / stop / restart / remove them, or create one from an image."
     },
