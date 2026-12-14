@@ -6,8 +6,8 @@ import {
   MISSING_VALUE,
   isSampling,
   sortUsage,
-  usageCoverageHint,
-  type UsageSortMode
+  usageHints,
+  type UsageSortColumn
 } from '@/utils/container-usage'
 import { formatBytes, type ByteUnits } from '@/utils/container-status'
 import { formatByteRate, formatPercent } from '@/utils/host-metrics'
@@ -40,8 +40,14 @@ const props = defineProps<{ hostId: string }>()
 const { t } = useI18n()
 const store = useContainerUsageStore()
 
-/** 排序列（手机端只给两个口径，与桌面一致）。 */
-const sortMode = ref<UsageSortMode>('cpu')
+/**
+ * 排序列（手机端只给两个口径，与桌面一致）。
+ *
+ * ⚠️ 用 0.19 的 `UsageSortState` 口径（列 + 方向），而不是 0.20 自带的
+ * `UsageSortMode`：桌面版（`ContainerUsagePanel.vue`）走的是 `sortUsage(entries, state)`，
+ * 两套排序入口会让「手机按 CPU 排、桌面按名称排」这种不一致无从排查。
+ */
+const sortColumn = ref<UsageSortColumn>('cpu')
 
 /** 字节单位走 i18n：与镜像 / 卷体积的展示口径一致。 */
 const byteUnits = computed<ByteUnits>(() => ({
@@ -53,14 +59,18 @@ const byteUnits = computed<ByteUnits>(() => ({
 
 const entries = computed<ContainerUsageEntry[]>(() => store.usage?.containers ?? [])
 
-const rows = computed(() => sortUsage(entries.value, sortMode.value))
+const rows = computed(() =>
+  sortUsage(entries.value, { column: sortColumn.value, direction: 'desc' })
+)
 
-const coverage = computed(() => {
-  const usage = store.usage
-  if (!usage) return null
-
-  return usageCoverageHint(usage.sampledCount, usage.runningCount, usage.truncated)
-})
+/**
+ * 覆盖率提示（i18n key + 参数）。
+ *
+ * ⚠️ 复用 0.19 的 `usageHints()`：它的口径是「匹配数 / 已采样数 / 可见运行中数」，
+ * 与桌面版同一套措辞（`status.usage.coverage` / `scope` / `noMatch`），
+ * 手机端自造一套文案只会让同一件事在两个页面上说成两句话。
+ */
+const hints = computed(() => usageHints(store.usage))
 
 const truncated = computed(() => store.usage?.truncated ?? false)
 
@@ -135,11 +145,11 @@ watch(
         type="button"
         class="min-h-11 shrink-0 rounded-md border px-3 text-xs transition-colors"
         :class="
-          sortMode === option.value
+          sortColumn === option.value
             ? 'border-transparent bg-brand-500/10 text-brand-600 dark:text-brand-400'
             : 'border-line-subtle text-content-muted'
         "
-        @click="sortMode = option.value as UsageSortMode"
+        @click="sortColumn = option.value as UsageSortColumn"
       >
         {{ option.label }}
       </button>
@@ -150,8 +160,12 @@ watch(
       把「采样了 100 个」显示成「全机 100 个」是失实——
       界面上的数字会因此被当成全量。
     -->
-    <p v-if="coverage" class="mt-2 text-xs text-content-muted">
-      {{ t(coverage.key, coverage.params) }}
+    <p
+      v-for="hint in hints"
+      :key="hint.key"
+      class="mt-2 text-xs text-content-muted"
+    >
+      {{ t(hint.key, hint.params) }}
     </p>
     <p v-if="truncated" class="mt-1 text-xs text-content-muted">
       {{ t('status.usage.truncated') }}
