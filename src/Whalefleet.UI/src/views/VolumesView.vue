@@ -456,7 +456,7 @@ watch(
               <template #prefix><span class="i-carbon-search" /></template>
             </el-input>
             <span class="text-xs text-content-muted">
-              {{ t('volume.total', { total }) }}
+              {{ loading && total === 0 ? t('common.loading') : t('volume.total', { total }) }}
             </span>
           </template>
 
@@ -631,6 +631,7 @@ watch(
         <ListPagination
           supports-unpaged
           :total="total"
+          :loading="loading"
           :page-index="pageIndex"
           :page-size="pageSize"
           :disabled="loading"

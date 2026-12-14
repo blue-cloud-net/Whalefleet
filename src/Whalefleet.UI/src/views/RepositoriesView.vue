@@ -152,7 +152,7 @@ onMounted(load)
 
     <SectionCard density="flush">
       <template #actions>
-        <span class="text-xs text-content-muted">{{ t('repository.total', { total: repositories.length }) }}</span>
+        <span class="text-xs text-content-muted">{{ loading && repositories.length === 0 ? t('common.loading') : t('repository.total', { total: repositories.length }) }}</span>
       </template>
 
       <div v-if="error" class="p-6 flex flex-col items-center gap-3">

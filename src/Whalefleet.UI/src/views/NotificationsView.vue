@@ -193,7 +193,14 @@ onMounted(load)
         :page-size="pageSize"
         :current-page="pageIndex + 1"
         @current-change="(page: number) => { pageIndex = page - 1; void load() }"
-      />
+      >
+        <!-- 加载中不说「共 0 条」：数据还没到，不是没有数据。 -->
+        <template #total>
+          <span class="text-xs text-content-muted">
+            {{ loading ? t('common.loading') : t('common.totalItems', { total }) }}
+          </span>
+        </template>
+      </el-pagination>
     </SectionCard>
   </div>
 </template>

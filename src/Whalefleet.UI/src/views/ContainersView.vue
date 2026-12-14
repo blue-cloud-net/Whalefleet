@@ -1785,6 +1785,7 @@ onBeforeUnmount(() => {
         <ListPagination
           supports-unpaged
           :total="total"
+          :loading="loading"
           :page-index="pageIndex"
           :page-size="pageSize"
           :disabled="loading"

@@ -314,7 +314,13 @@ watch(() => auth.user?.username, load, { immediate: true })
 
     <SectionCard density="flush">
       <template #actions>
-        <span class="text-xs text-content-muted">{{ total }}</span>
+        <!--
+          加载中不显示裸的「0」：
+          裸数字既没有单位（几个团队？），在数据到达前还会被读成「一个都没有」。
+        -->
+        <span class="text-xs text-content-muted">
+          {{ loading && total === 0 ? t('common.loading') : t('common.totalItems', { total }) }}
+        </span>
       </template>
 
       <div v-if="error" class="p-6 flex flex-col items-center gap-3">

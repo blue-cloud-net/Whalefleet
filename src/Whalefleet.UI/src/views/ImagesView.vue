@@ -531,7 +531,7 @@ watch(
             >
               <template #prefix><span class="i-carbon-search" /></template>
             </el-input>
-            <span class="text-xs text-content-muted">{{ t('image.total', { total }) }}</span>
+            <span class="text-xs text-content-muted">{{ loading && total === 0 ? t('common.loading') : t('image.total', { total }) }}</span>
           </template>
 
           <template #batch="{ count, busy }">
@@ -745,6 +745,7 @@ watch(
         <ListPagination
           supports-unpaged
           :total="total"
+          :loading="loading"
           :page-index="pageIndex"
           :page-size="pageSize"
           :disabled="loading"
