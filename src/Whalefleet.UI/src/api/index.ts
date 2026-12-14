@@ -45,6 +45,19 @@ interface RetriableConfig extends InternalAxiosRequestConfig {
   _retried?: boolean
 }
 
+/**
+ * 业务请求配置：在 axios 配置之上追加本项目自己的标记。
+ *
+ * ## `silent`：失败时不弹全局 toast
+ * 轮询类请求（宿主机指标每 15 秒一次）失败时**不该**弹提示——
+ * 否则一次主机故障会在页面上刷出几十条一模一样的错误条，
+ * 而页脚那块「更新失败」已经说明了一切。调用方自己处理错误态。
+ */
+export interface ApiRequestConfig extends AxiosRequestConfig {
+  /** 失败时不弹全局错误提示，由调用方自行呈现错误态。 */
+  silent?: boolean
+}
+
 export const http: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/',
   timeout: 30_000,
@@ -151,20 +164,42 @@ async function handleHttpError(error: unknown): Promise<AxiosResponse> {
     }
 
     if (body?.code != null) {
-      ElMessage({ type: 'error', message: apiErr.message || `Error ${apiErr.code}`, showClose: true })
+      if (!isSilent(error)) {
+        ElMessage({ type: 'error', message: apiErr.message || `Error ${apiErr.code}`, showClose: true })
+      }
     }
     throw new ApiRequestError(apiErr)
   }
 
   if (error instanceof ApiRequestError) {
-    if (!TOKEN_EXPIRED_CODES.includes(error.code)) {
+    if (!TOKEN_EXPIRED_CODES.includes(error.code) && !isSilent(error)) {
       ElMessage({ type: 'error', message: error.message, showClose: true })
     }
     throw error
   }
 
-  ElMessage({ type: 'error', message: String(error), showClose: true })
+  if (!isSilent(error)) {
+    ElMessage({ type: 'error', message: String(error), showClose: true })
+  }
   throw error
+}
+
+/**
+ * 这条请求是否要求「失败不弹提示」。
+ *
+ * ⚠️ 取消（`AbortError`）也算「静默」：主动取消的请求不是错误，
+ * 弹一条「请求失败」纯属噪音（切主机时每 15 秒会撞一次）。
+ */
+function isSilent(error: unknown): boolean {
+  if (axios.isCancel(error)) return true
+
+  if (error instanceof Error && error.name === 'AbortError') return true
+
+  if (axios.isAxiosError(error)) {
+    return (error.config as ApiRequestConfig | undefined)?.silent === true
+  }
+
+  return false
 }
 
 /** 是否属于「需要重新登录」的失败。 */
@@ -278,7 +313,7 @@ export class ApiRequestError extends Error {
 /**
  * 类型友好的请求包装：自动推断 data 类型。
  */
-export async function request<T = unknown>(config: AxiosRequestConfig): Promise<T> {
+export async function request<T = unknown>(config: ApiRequestConfig): Promise<T> {
   const res = await http.request<T>(config)
   return res.data
 }

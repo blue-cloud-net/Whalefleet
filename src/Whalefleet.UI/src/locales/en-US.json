@@ -254,7 +254,16 @@
     "operationFailed": "Operation failed"
   },
   "container": {
-    "imageUpdate": {
+    "runCommand": {
+      "copied": "Copied to clipboard",
+      "copy": "Copy",
+      "copyFailed": "Copy failed; copy it manually from the text box.",
+      "save": "Save as file",
+      "sensitiveHint": "This definition may contain plaintext environment variables (e.g. passwords); check where it goes before copying.",
+      "subtitleCompose": "A snippet you can paste under services: in a Compose file.",
+      "subtitleDockerRun": "A docker run command you can paste straight into a terminal.",
+      "title": "Generate a copyable run definition"
+    },    "imageUpdate": {
       "title": "Image update",
       "checkAll": "Check all",
       "check": "Check",
@@ -1139,6 +1148,7 @@
     "groupManage": "Manage",
     "groupSettings": "Settings",
     "hostDashboard": "Dashboard",
+    "hostMetricsHelp": "Host metrics help",
     "hosts": "Hosts",
     "images": "Images",
     "networks": "Networks",
@@ -1168,7 +1178,7 @@
     "connect": {
       "action": "Connect",
       "placeholder": "Select a container to connect",
-      "truncated": "{count} containers on this host; only the first 100 are listed."
+      "truncated": "This host has {count} containers in total; only the first 100 are listed."
     },
     "connected": "Container connected to the network",
     "disconnect": {
@@ -1367,6 +1377,9 @@
     "title": "All servers"
   },
   "page": {
+    "alerts": {
+      "subtitle": "Configure alert rules for containers and hosts, graded by severity and delivered through notification channels."
+    },
     "containers": {
       "subtitle": "Inspect containers on a host, start / stop / restart / remove them, or create one from an image."
     },
@@ -1706,7 +1719,6 @@
     "updatedAt": "Updated {time}"
   },
   "status": {
-    "cpu": "CPU usage",
     "diskUsage": {
       "buildCache": "Build cache",
       "containers": "Containers",
@@ -1720,11 +1732,77 @@
     "events": "Recent events",
     "eventsHint": "Container start/stop events are pushed live over SignalR, the same channel as the realtime metrics.",
     "eventsPending": "Event stream not connected yet",
-    "memory": "Memory usage",
-    "network": "Network I/O",
-    "realtime": "Realtime metrics",
-    "realtimeHint": "Host-level CPU / memory / network are not supported — the Docker API has no such endpoint; container-level metrics live in the container list. Disk usage comes from system/df.",
-    "unsupported": "Not supported"
+    "tab": {
+      "containerUsage": "Container usage",
+      "hostMetrics": "Host metrics"
+    },
+    "usage": {
+      "caliberHint": "CPU is per core (100% per core) and may exceed 100%; it cannot be added to or subtracted from the host CPU%. Memory is shown as the amount in use (a container without a memory limit has no ratio). Network and disk are rates; the first frame has no value yet and shows an em dash.",
+      "caliberTitle": "How to read this",
+      "chartCurrent": "Current",
+      "chartTrend": "Trend",
+      "chartLabels": {
+        "cpu": "CPU",
+        "diskRead": "Disk read",
+        "diskWrite": "Disk write",
+        "memory": "Memory",
+        "networkRx": "Network in",
+        "networkTx": "Network out"
+      },
+      "chip": {
+        "coverage": "Coverage",
+        "running": "Running",
+        "sampled": "Sampled"
+      },
+      "columns": {
+        "cpu": "CPU %",
+        "diskRead": "Disk read",
+        "diskWrite": "Disk write",
+        "image": "Image",
+        "memory": "Memory",
+        "name": "Container",
+        "networkRx": "Network in",
+        "networkTx": "Network out",
+        "sampledAt": "Sampled at",
+        "state": "State"
+      },
+      "comparisonChart": "Container usage comparison chart",
+      "comparisonEmpty": "No comparable containers",
+      "comparisonLimited": "top {shown} of {total}",
+      "coverage": "{matched} containers matched, {sampled} of them are covered by sampling",
+      "empty": "No running containers on this host",
+      "failed": "Failed to read container usage",
+      "hint": "Only containers visible to you and currently running are counted.",
+      "historyTruncated": "The short-term history hit the per-request limit; only some containers are drawn.",
+      "labelPlaceholder": "Docker label (key or key=value)",
+      "lastUpdated": "Last updated: {time}",
+      "noLimit": "no limit",
+      "noMatch": "No container matches the current filters",
+      "paused": "Paused",
+      "pausedHint": "Auto refresh is paused; use Refresh to fetch manually.",
+      "pausedState": "Paused",
+      "peak": "Peak",
+      "refresh": "Refresh",
+      "refreshInterval": "Refresh interval",
+      "refreshSeconds": "{seconds}s",
+      "sampling": "Sampling…",
+      "scope": "{running} visible running containers, {matched} matched",
+      "searchPlaceholder": "Name / image / ID",
+      "selectAll": "Select all matching containers",
+      "selectContainer": "Select container {name}",
+      "selectContainers": "Select containers to compare",
+      "sortAsc": "Sorted ascending",
+      "sortDefault": "Default order (CPU descending)",
+      "sortDesc": "Sorted descending",
+      "sortHint": "Click to sort by this column",
+      "title": "Container usage",
+      "trendChart": "Container short-term trend chart",
+      "trendManySeries": "{count} curves are drawn; this may be hard to read. Select a few containers to focus the comparison.",
+      "truncated": "The per-host sampling limit was reached; the remaining containers are not counted",
+      "viewChart": "Chart view",
+      "viewSwitch": "View switch",
+      "viewTable": "Table view"
+    }
   },
   "theme": {
     "color": {
@@ -1898,6 +1976,8 @@
       "mismatch": "The two passwords do not match",
       "newPassword": "New password",
       "oldPassword": "Current password",
+      "optionalDescription": "All sessions are revoked afterwards; sign in again with the new password.",
+      "optionalTitle": "Change password",
       "submit": "Change password",
       "title": "Password change required"
     }
@@ -2098,7 +2178,9 @@
       "progress": "Uploaded {progress}%"
     },
     "empty": "This directory is empty",
-    "truncated": "Too many entries; only the first part is shown",
+    "truncated": "The directory has too many entries; only the name-ordered prefix is shown. Use the path box below to jump straight to a subdirectory.",
+    "pathPlaceholder": "Enter a path, e.g. /var/lib",
+    "jump": "Go",
     "loadFailed": "Failed to list the directory",
     "writeDisabled": "File writing is disabled by the administrator",
     "overwriteHint": "A file with the same name will be overwritten",
@@ -2218,19 +2300,136 @@
       "1412": "This tag already has an update policy"
     }
   },
-  "sidebar": {
-    "hostCard": {
-      "running": "Running",
-      "cpu": "CPU",
-      "memoryLimit": "Memory limit",
-      "cpuValue": "{count} cores",
-      "viewStatus": "View status"
-    }
-  },
   "statusbar": {
     "mock": "MOCK data",
-    "docker": "Docker",
-    "running": "Running",
-    "cpuValue": "{count} cores"
+    "docker": "Docker"
+  },
+  "hostMetrics": {
+    "cpu": "CPU usage",
+    "cpuTrend": "CPU usage trend",
+    "disk": "Disk",
+    "diskTrend": "Disk usage trend",
+    "failed": "Update failed",
+    "load": "Load average",
+    "load1": "1-minute load",
+    "load15": "15-minute load",
+    "load5": "5-minute load",
+    "loadTrend": "Load average trend",
+    "loading": "Loading…",
+    "memory": "Memory",
+    "memoryTrend": "Memory usage trend",
+    "needsAgent": "Requires the Agent or local platform sampling",
+    "network": "Network",
+    "networkRx": "Down",
+    "networkRxTrend": "Receive rate trend",
+    "networkTx": "Up",
+    "networkTxTrend": "Send rate trend",
+    "networkTrend": "Network throughput trend",
+    "noSample": "No samples received yet",
+    "offline": "Host offline",
+    "pause": "Pause",
+    "pendingHint": "Not collected yet",
+    "resume": "Resume",
+    "retry": "Retry",
+    "staleAgo": "Update interrupted · last received {seconds}s ago",
+    "title": "Live performance",
+    "trend": "View trend",
+    "updatedAgo": "Updated {seconds}s ago",
+    "window": "Last 60 samples",
+    "connection": {
+      "agentDirect": "Agent direct",
+      "agentEdge": "Agent Edge",
+      "docker": "Docker direct (Socket / TCP)"
+    },
+    "help": {
+      "open": "Open configuration help"
+    },
+    "item": {
+      "cpu": "CPU",
+      "memory": "Memory",
+      "load": "Load average",
+      "disk": "Disk",
+      "network": "Network"
+    },
+    "state": {
+      "ok": "OK",
+      "missing": "Missing",
+      "unsupported": "Unsupported",
+      "awaitingSample": "Awaiting sample",
+      "disabled": "Disabled",
+      "failed": "Failed"
+    },
+    "reason": {
+      "collectionDisabled": "Collection is switched off",
+      "notMounted": "No read-only probe is mounted",
+      "permissionDenied": "Permission denied",
+      "pathMismatch": "Probe path does not match the Docker data directory",
+      "interfaceMissing": "Target interface not found",
+      "agentTooOld": "The Agent is too old for this metric",
+      "unsupportedPlatform": "Unsupported on this platform",
+      "awaitingSample": "No sample received yet",
+      "parseFailed": "Failed to parse the sample"
+    }
+  },
+  "hostMetricsHelp": {
+    "title": "Host metrics configuration help",
+    "subtitle": "Every figure in the footer and on the overview page comes from a host sample. When one of them shows as —, find the matching section below.",
+    "toc": "Sections on this page",
+    "collection": {
+      "title": "Collection paths and switches",
+      "body": "Host metrics travel on one of three paths, and the platform uses whichever one the current host can actually complete:\n• Local Socket mode: the Whalefleet container samples the host's own CPU, memory, load, disk usage and both network directions by itself — no extra Agent needed.\n• Agent direct / Agent Edge: the Agent on the host samples and reports, sharing one sampling contract with the platform's local collector. An older Agent is never disconnected; it simply has no disk and network figures.\nIn-platform collection, querying and expiry cleanup always run, independently of the Prometheus export switch: METRICS__ENABLED only decides whether the /metrics endpoint is exposed."
+    },
+    "disk": {
+      "title": "Disk usage",
+      "body": "Disk usage describes the filesystem that holds the probed path, so that filesystem has to be visible:\n• Mount a probe directory from the host into the Whalefleet container read-only, for example a host directory at /run/host-metrics/disk-probe.\n• At startup the container compares the mount with the Docker data root reported by the engine; when they are not on the same filesystem the figure shows as — with the reason that the probe path does not match the Docker data directory.\n• Do not mount the Docker data directory itself: the container only needs one statvfs call on it to read the capacity, never read or write access.\nSee deployments/docker-compose.host-metrics.example.yml for the mount syntax."
+    },
+    "network": {
+      "title": "Both network directions",
+      "body": "Both directions come from differencing the interface byte counters, so the host's counters have to be visible:\n• Mount the host's /proc/1/net directory into the container read-only; the collector reads the dev file inside it. The container's own /proc/net/dev is the view of the container's network namespace (lo and eth0 only); differencing it yields a number unrelated to the host.\n• ⚠️ Mount the directory, never the single file: binding /proc/1/net/dev fails outright with \"no such file or directory\" — procfs net files are not regular files (their size is always 0 and the content is generated on read), so they cannot be bind-mounted.\n• The platform aggregates the interfaces named in the configuration; the names are the host's (eth0, enp3s0, …), not the container's.\n• Rates are differenced by the platform between two consecutive samples. When the counters go backwards (a reboot) or the interface set changes between samples, no rate can be computed and the figure shows as — rather than 0."
+    },
+    "compose": {
+      "title": "Compose snippet",
+      "body": "Add the snippet below to your compose file (read-only mounts; keep create_host_path off — otherwise Docker silently creates an empty directory of the same name when the source is missing, which shows up as a permanently missing network figure with no explainable reason). The full example lives in deployments/docker-compose.host-metrics.example.yml."
+    },
+    "compat": {
+      "title": "Compatibility",
+      "body": "Compatibility of this release:\n• Supported: native Linux Docker Engine.\n• Pending real-machine verification: a standalone Docker Engine inside a WSL2 distribution. It has not been exercised on real hardware yet, so the interface reports the correct reason code but the figures are not guaranteed to match native Linux exactly.\n• Out of scope: Windows Docker Desktop (including its WSL2 backend and WSL integration), native Windows hosts, and macOS.\nOn those platforms host metrics show as — with the reason that the platform does not support the metric; container metrics are unaffected."
+    },
+    "reasons": {
+      "title": "Missing-value reasons",
+      "intro": "The reason codes in the footer popover map one-to-one onto the table below. The popover only says why a figure is missing; the fix is here.",
+      "columns": {
+        "code": "Reason code",
+        "meaning": "Meaning",
+        "action": "What to do"
+      },
+      "collectionDisabled": {
+        "action": "Local collection on the platform is switched off: set LOCALHOSTMETRICS__ENABLED to true and restart the container."
+      },
+      "notMounted": {
+        "action": "Local Socket mode needs a read-only mount of a host probe directory into the container; see the disk section above."
+      },
+      "permissionDenied": {
+        "action": "The user inside the container cannot read the probed path. Check that a directory (not a single file) is mounted and that the path is readable by the container's user."
+      },
+      "pathMismatch": {
+        "action": "The probe mount and the Docker data root are on different filesystems, so the capacity measured belongs to another disk. Check with findmnt -T or df -P and point the mount at the right place."
+      },
+      "interfaceMissing": {
+        "action": "The configured interface name does not exist on this host. Run ip -br link to see the real names (host side, not the container's) and correct HOST_METRICS_NIC."
+      },
+      "agentTooOld": {
+        "action": "The Agent on this host predates 0.19 and does not collect disk or network figures. Upgrade the Agent; the other figures are unaffected."
+      },
+      "unsupportedPlatform": {
+        "action": "This release supports native Linux Docker Engine and a standalone Docker Engine inside a WSL2 distribution only; Windows Docker Desktop, native Windows hosts and macOS are out of scope."
+      },
+      "awaitingSample": {
+        "action": "Collection has just started, or the Agent has just connected. Wait one sampling period (15 seconds by default)."
+      },
+      "parseFailed": {
+        "action": "The host returned content that does not match the expected format (for example missing lines in /proc/stat). Check on the host that the file is readable and well formed."
+      }
+    }
   }
 }

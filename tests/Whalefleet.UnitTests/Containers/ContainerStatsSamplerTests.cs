@@ -178,7 +178,7 @@ public sealed class ContainerStatsSamplerTests
     /// <param name="memory">内存占用。</param>
     /// <returns>采样。</returns>
     private static ContainerStatsSample Sample(double cpu, long memory = 0) =>
-        new("container-1", cpu, memory, 0, 0, 0, null, null, DateTimeOffset.UtcNow);
+        new("container-1", cpu, memory, 0, 0, 0, null, null, null, null, DateTimeOffset.UtcNow);
 
     /// <summary>
     /// 在时间窗内读取订阅到的采样。

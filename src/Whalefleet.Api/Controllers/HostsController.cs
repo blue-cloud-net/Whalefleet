@@ -24,20 +24,24 @@ public sealed class HostsController : ControllerBase
 {
     private readonly HostQueryService _hosts;
     private readonly HostDiskUsageService _diskUsage;
+    private readonly HostMetricsService _metrics;
 
     /// <summary>
     /// 初始化主机查询控制器。
     /// </summary>
     /// <param name="hosts">主机查询用例。</param>
     /// <param name="diskUsage">磁盘用量用例。</param>
+    /// <param name="metrics">宿主机指标用例。</param>
     /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
-    public HostsController(HostQueryService hosts, HostDiskUsageService diskUsage)
+    public HostsController(HostQueryService hosts, HostDiskUsageService diskUsage, HostMetricsService metrics)
     {
         ArgumentNullException.ThrowIfNull(hosts);
         ArgumentNullException.ThrowIfNull(diskUsage);
+        ArgumentNullException.ThrowIfNull(metrics);
 
         _hosts = hosts;
         _diskUsage = diskUsage;
+        _metrics = metrics;
     }
 
     /// <summary>
@@ -107,6 +111,7 @@ public sealed class HostsController : ControllerBase
     /// <b>用 POST 而不是 GET</b>：本项目的所有业务端点都是 POST（见 api-spec 的 RPC 风格约定）；
     /// <c>type</c> 走查询串是因为它只有一个可选值，塞进 body 会让「无 body」的调用方多写一次空对象。
     /// </remarks>
+
     [HttpPost("{hostId}/system/df")]
     [ProducesResponseType(typeof(ApiResult<HostDiskUsage>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResult), StatusCodes.Status400BadRequest)]
@@ -121,5 +126,31 @@ public sealed class HostsController : ControllerBase
         var usage = await _diskUsage.GetAsync(hostId, type, cancellationToken).ConfigureAwait(false);
 
         return this.Ok(ApiResults.Ok(usage));
+    }
+
+    /// <summary>
+    /// 查询某主机的宿主机指标（当前采样 + 短环形缓冲 + 可用性与最近接收时刻）（0.19.0）。
+    /// </summary>
+    /// <param name="hostId">主机标识（主机名）。</param>
+    /// <returns>统一响应，<c>data</c> 为指标视图；该主机从未上报过时 <c>data.available</c> 为假且不带任何指标值。</returns>
+    /// <response code="200">查询成功。</response>
+    /// <response code="401">未认证（<c>1100</c> / <c>1101</c>）。</response>
+    /// <response code="403">无权访问该主机（<c>1501</c>）。</response>
+    /// <response code="404">主机不存在（<c>1300</c>）。</response>
+    /// <remarks>
+    /// <b>为什么用 POST 而不是 GET</b>：本项目的所有业务端点都是 POST（见 api-spec 的 RPC 风格约定）。
+    /// <b>权限不在这里判</b>：<c>CurrentHostMiddleware</c> 已对带 <c>{hostId}</c> 的路由统一做了
+    /// 「主机存在吗」「这个人有权用它吗」两件事。
+    /// </remarks>
+    [HttpPost("{hostId}/metrics")]
+    [ProducesResponseType(typeof(ApiResult<HostMetricsView>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status404NotFound)]
+    public IActionResult MetricsAsync(string hostId)
+    {
+        HostMetricsView view = _metrics.GetView(hostId);
+
+        return this.Ok(ApiResults.Ok(view));
     }
 }

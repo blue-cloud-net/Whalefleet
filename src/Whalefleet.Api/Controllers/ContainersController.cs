@@ -38,6 +38,7 @@ namespace Whalefleet.Api.Controllers;
 public sealed class ContainersController : ControllerBase
 {
     private readonly ContainerService _containers;
+    private readonly ContainerUsageService _usage;
     private readonly IContainerLogProvider _logProvider;
     private readonly ContainerHealthService _health;
     private readonly ContainerTerminalService _terminals;
@@ -69,6 +70,7 @@ public sealed class ContainersController : ControllerBase
     /// <param name="filesOptions">文件传输配置（0.14.0）。</param>
     /// <param name="definitions">容器定义反向生成（0.14.0）。</param>
     /// <param name="imageUpdates">镜像更新用例（拉取并重建）。</param>
+    /// <param name="usage">容器占用查询用例（0.19.0 容器使用状态页）。</param>
     /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
     public ContainersController(
         ContainerService containers,
@@ -84,7 +86,8 @@ public sealed class ContainersController : ControllerBase
         DownloadTicketStore tickets,
         IOptions<FilesOptions> filesOptions,
         ContainerDefinitionService definitions,
-        ImageUpdateService imageUpdates)
+        ImageUpdateService imageUpdates,
+        ContainerUsageService usage)
     {
         ArgumentNullException.ThrowIfNull(containers);
         ArgumentNullException.ThrowIfNull(logProvider);
@@ -100,6 +103,7 @@ public sealed class ContainersController : ControllerBase
         ArgumentNullException.ThrowIfNull(filesOptions);
         ArgumentNullException.ThrowIfNull(definitions);
         ArgumentNullException.ThrowIfNull(imageUpdates);
+        ArgumentNullException.ThrowIfNull(usage);
 
         _containers = containers;
         _logProvider = logProvider;
@@ -115,6 +119,7 @@ public sealed class ContainersController : ControllerBase
         _clock = clock;
         _definitions = definitions;
         _imageUpdates = imageUpdates;
+        _usage = usage;
     }
 
     /// <summary>
@@ -143,6 +148,89 @@ public sealed class ContainersController : ControllerBase
         var result = await _containers.ListAsync(hostId, request, cancellationToken).ConfigureAwait(false);
 
         return this.Ok(ApiResults.Ok(result));
+    }
+
+    /// <summary>
+    /// 查询一台主机上的容器占用排名（0.19.0 容器使用状态页）。
+    /// </summary>
+    /// <param name="hostId">主机标识（主机名）。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>
+    /// 统一响应，<c>data</c> 为占用快照：<c>containers</c>（逐容器的 CPU % / 内存 / 网络速率，<b>已按筛选条件收敛</b>）、
+    /// <c>sampledCount</c>（实际采样的容器数，采样范围口径）、<c>runningCount</c>（可见的运行中容器数，采样范围口径）、
+    /// <c>matchedRunningCount</c>（命中筛选条件的可见运行中容器数）、
+    /// <c>truncated</c>（是否因上限被截断）、<c>history</c>（短时采样历史，可为空数组）。
+    /// </returns>
+    /// <response code="200">查询成功。</response>
+    /// <response code="401">未认证（<c>1100</c> / <c>1101</c>）。</response>
+    /// <response code="403">无权访问该主机（<c>1501</c>）。</response>
+    /// <response code="404">主机不存在（<c>1300</c>）。</response>
+    /// <response code="502">主机不可达（<c>1301</c>）。</response>
+    /// <remarks>
+    /// <b>为什么是 POST 且无 Body</b>：与本项目的 RPC 风格一致（读操作也走 POST）。
+    /// <br/>
+    /// <b>为什么不可见的容器既不出现也不计数</b>：容器级权限过滤先于计数，
+    /// 否则「这台机器上有几个看不见的容器」本身就是信息泄露。
+    /// <br/>
+    /// <b>为什么值可能是 null</b>：订阅刚建立时采样泵还没跑出第一帧 ⇒ 该容器显示「采集中」，
+    /// 而不是 0，也不是「不可采集」。
+    /// </remarks>
+    [HttpPost("usage")]
+    [ProducesResponseType(typeof(ApiResult<ContainerUsageResult>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResult), StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> UsageAsync(
+        string hostId,
+        CancellationToken cancellationToken)
+    {
+        var request = await ReadUsageRequestAsync(this.HttpContext, cancellationToken).ConfigureAwait(false);
+
+        var result = await _usage.GetAsync(hostId, request, cancellationToken).ConfigureAwait(false);
+
+        return this.Ok(ApiResults.Ok(result));
+    }
+
+    /// <summary>
+    /// 读取容器占用端点的**可选**请求体。
+    /// </summary>
+    /// <param name="context">HTTP 上下文。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>请求体；没有可用请求体时为 <see langword="null"/>。</returns>
+    /// <remarks>
+    /// <para><b>为什么不直接用 <c>[FromBody]</c></b>：这个端点历史上就是「无 Body 的 POST」，
+    /// 既有调用方（脚本、监控、旧版前端）都在用它。用框架的 <c>[FromBody]</c> 绑定时，
+    /// <b>没有 <c>Content-Type</c> 的请求会被判为「不支持的内容类型」而直接 400</b>——
+    /// 那会把一批本来正常的调用打断。</para>
+    /// <para><b>因此这里自己读</b>：没有内容、不是 JSON、或者 JSON 解析失败，
+    /// 一律按「没有筛选条件」处理，与这个端点「从来就没有请求体契约」的历史保持一致。</para>
+    /// </remarks>
+    private static async Task<ContainerUsageRequest?> ReadUsageRequestAsync(
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        if (context.Request.ContentLength == 0)
+        {
+            return null;
+        }
+
+        if (!context.Request.HasJsonContentType())
+        {
+            return null;
+        }
+
+        try
+        {
+            return await context.Request
+                .ReadFromJsonAsync<ContainerUsageRequest>(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (JsonException)
+        {
+            // 请求体坏了 ⇒ 当作没有筛选条件，而不是让整个页面 400
+            return null;
+        }
     }
 
     /// <summary>

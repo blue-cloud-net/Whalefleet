@@ -225,7 +225,7 @@ watch(() => auth.user?.username, load, { immediate: true })
 
     <SectionCard density="flush">
       <template #actions>
-        <span class="text-xs text-content-muted">{{ t('user.total', { total }) }}</span>
+        <span class="text-xs text-content-muted">{{ loading && total === 0 ? t('common.loading') : t('user.total', { total }) }}</span>
       </template>
 
       <div v-if="error" class="p-6 flex flex-col items-center gap-3">

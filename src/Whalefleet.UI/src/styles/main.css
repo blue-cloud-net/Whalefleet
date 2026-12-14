@@ -112,13 +112,32 @@
 
   /* 顶栏高度（布局与阴影分层共用，避免写死两处） */
   --header-h: 3.5rem;
-  /* 底部状态栏高度（lg+ 常驻） */
-  --statusbar-h: 1.75rem;
+  /* 底部性能页脚高度（lg+ 常驻）。设计稿要求 32 px。
+     ⚠️ 这条是**唯一**的页脚高度来源：内容区让位（`lg:pb-[var(--statusbar-h)]`）、
+     侧栏高度（`--sidebar-h`）与终端可用高度都引用它，改高度只改这一行。 */
+  --statusbar-h: 2rem;
   /* 侧栏可视高度：视口 − 顶栏 − 底栏。
      ⚠️ 这条算式**只写在令牌里**：布局里直接写 `calc(100vh-…-…)` 的话，
      UnoCSS 的任意值里出现多个 `var()` 很容易生成不出来（类缺失 = 样式静默失效），
      而这里只留一个 `var(--sidebar-h)`，生成稳定、也只有这一个来源。 */
   --sidebar-h: calc(100vh - var(--header-h) - var(--statusbar-h));
+}
+
+/**
+ * 全局页：**性能页脚收起**，高度令牌一并归零。
+ *
+ * ## 为什么必须一起归零
+ * 页脚只随主机显示（回到总览 / 主机管理这些全局页面时收起）。
+ * 若只把页脚藏起来而令牌不变，主内容与侧栏会一直给一个**不存在**的页脚留白：
+ * 底部凭空多出 32px 的空条，侧栏底下也缺一截——看起来像渲染坏了。
+ *
+ * ⚠️ **`--sidebar-h` 必须在这里重算**：它声明在 `:root`，那时按当时的
+ * `--statusbar-h` 算出了具体值；后代再改 `--statusbar-h` 不会回头改它
+ * （自定义属性在声明处就完成替换）。因此这条规则里两条令牌一起覆盖。
+ */
+.statusbar-hidden {
+  --statusbar-h: 0px;
+  --sidebar-h: calc(100vh - var(--header-h));
 }
 
 html.dark {
@@ -392,6 +411,42 @@ html.dark {
   /* 浮层投影在暗色下几乎不可见，换成带天花的深阴影把层级拉开 */
   --el-box-shadow: var(--shadow-lg);
   --el-box-shadow-dark: var(--shadow-lg);
+}
+
+/* ============================================================
+   el-tooltip 的气泡底色（0.19.0 修）
+   ============================================================
+
+   `el-tooltip` 默认 `effect="dark"`，EP 的实现是**反色**气泡：
+   底色取 `--el-popper-bg-color-dark`，而它是 `var(--el-text-color-primary)`；
+   文字再取 `var(--el-bg-color)`（即「气泡底色 = 主色、文字 = 背景色」）。
+
+   亮色下这是对的：主色深 ⇒ 深底浅字，是 EP 的经典 tooltip。
+
+   ⚠️ **暗色下就成了白底深字**：本项目把 `--el-text-color-primary` 桥接成了
+   `rgb(var(--text-strong))`，而暗色主题的 `--text-strong` 是 **226 232 240**
+   （浅色）⇒ 气泡底色 `#e2e8f0`，文字 `--el-bg-color` = `--surface-card`
+   （深色）⇒ **纯白气泡 + 深字**。
+   症状：暗色界面里每一处提示（表格行内动作、工具条、页签……）都炸出一块
+   亮白，与旁边的下拉 / 选择器 / 气泡框（都是 `--surface-elevated` 深底）
+   完全是两套颜色。
+
+   ⇒ 这里把暗色下的 tooltip 拉回「浮层表面 + 正文色」，与其它浮层一致。
+   **只改暗色**：亮色下 EP 的深色气泡本来就是对的，动它反而是回退。 */
+html.dark .el-popper.is-dark {
+  --el-popper-bg-color-dark: var(--surface-elevated);
+
+  color: rgb(var(--text-body));
+  background: var(--surface-elevated);
+  border-color: var(--border-subtle);
+}
+
+/* 气泡箭头是旋转 45° 的小方块：底色跟着气泡走，描边要单独改
+   （EP 的 `is-dark` 箭头描边取的是 `--el-text-color-primary`＝浅色，
+   不改的话箭头上会留一圈亮边）。 */
+html.dark .el-popper.is-dark > .el-popper__arrow::before {
+  border-color: var(--border-subtle);
+  background: var(--surface-elevated);
 }
 
 /* 卡片 / 弹层圆角与令牌对齐 */

@@ -287,7 +287,7 @@ async function onDelete(role: RoleSummary): Promise<void> {
 
     <SectionCard density="flush">
       <template #actions>
-        <span class="text-xs text-content-muted">{{ t('roles.total', { total: roles.length }) }}</span>
+        <span class="text-xs text-content-muted">{{ loading && roles.length === 0 ? t('common.loading') : t('roles.total', { total: roles.length }) }}</span>
       </template>
 
       <div v-if="error" class="p-6 flex flex-col items-center gap-3">

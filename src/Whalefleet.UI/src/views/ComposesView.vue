@@ -368,7 +368,7 @@ watch(
               />
             </el-select>
 
-            <span class="text-xs text-content-muted">{{ t('compose.total', { total }) }}</span>
+            <span class="text-xs text-content-muted">{{ loading && total === 0 ? t('common.loading') : t('compose.total', { total }) }}</span>
           </template>
 
           <template #extra>
@@ -520,6 +520,7 @@ watch(
     <ListPagination
       v-if="!isEmpty && !error"
       :total="total"
+      :loading="loading"
       :page-index="pageIndex"
       :page-size="pageSize"
       :page-count="pageCount"

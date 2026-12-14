@@ -18,6 +18,7 @@ using Whalefleet.Application.HostGroups;
 using Whalefleet.Application.Hosts;
 using Whalefleet.Application.HostTags;
 using Whalefleet.Application.Images;
+using Whalefleet.Application.Metrics;
 using Whalefleet.Application.Networks;
 using Whalefleet.Application.Operations;
 using Whalefleet.Application.Webhooks;
@@ -76,6 +77,7 @@ public static class ApplicationServiceCollectionExtensions
         // 主机查询用例（可见主机列表 + 单台概览）。Scoped：依赖 Scoped 的仓储、
         // 权限服务与当前用户上下文。
         services.AddScoped<HostQueryService>();
+    services.AddScoped<HostMetricsService>();
 
         // 主机磁盘用量（0.6.0）。Scoped：只依赖 Scoped 的主机访问器。
         services.AddScoped<HostDiskUsageService>();
@@ -209,6 +211,9 @@ public static class ApplicationServiceCollectionExtensions
         // 容器日志流与资源采样流（0.5.0）。Scoped：依赖 Scoped 的主机访问器。
         // 流的生命周期由订阅者的连接决定，与 HTTP 请求无关。
         services.AddScoped<ContainerStreamService>();
+
+    // 容器指标写入器（0.19.0）：无状态，Singleton。
+    services.AddSingleton<ContainerMetricsWriter>();
         services.AddScoped<IContainerLogProvider>(static provider =>
             provider.GetRequiredService<ContainerStreamService>());
         services.AddScoped<IContainerStatsProvider>(static provider =>
@@ -248,6 +253,20 @@ public static class ApplicationServiceCollectionExtensions
 
         // 告警评估器：后台服务，Singleton；内部自建作用域访问 Scoped 仓储与服务。
         services.AddHostedService<AlertEvaluationWorker>();
+
+        // 容器占用聚合（0.19.0 容器使用状态页）。选项形状在应用层，绑定与校验在 Api 层
+        // （与 RealtimeOptions / FilesOptions 同一处理方式）。
+        services.AddOptions<UsageOptions>();
+
+        // 聚合器：Singleton——它持有采样订阅与「最近一帧」缓存，必须跨请求共享；
+        // 否则每个请求都拿到一份互不相识的实例，订阅会被反复开关、采样永远攒不起来。
+        services.AddSingleton<ContainerUsageAggregator>();
+
+        // 用例：Scoped——依赖 Scoped 的容器列表用例（容器级权限依赖当前请求的用户身份）。
+        services.AddScoped<ContainerUsageService>();
+
+        // 空闲清理：后台服务，Singleton；周期性释放长时间没有查询的主机的订阅。
+        services.AddHostedService<ContainerUsageReleaseWorker>();
 
         
         return services;

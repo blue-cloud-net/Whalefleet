@@ -4,7 +4,8 @@ using Whalefleet.Agent.Transport;
 
 namespace Whalefleet.Agent;
 
-internal sealed class DirectAgentHub(AgentInstallation installation, DirectSession session) : Hub
+internal sealed class DirectAgentHub(
+    AgentInstallation installation, DirectSession session, HostMetricsCollector collector) : Hub
 {
     public AgentIdentity Register(AgentHandshake handshake)
     {
@@ -18,6 +19,16 @@ internal sealed class DirectAgentHub(AgentInstallation installation, DirectSessi
     }
 
     public AgentIdentity Heartbeat() => installation.Identity;
+
+    /// <summary>
+    /// 返回一次宿主机指标采样（供平台主动拉取）。
+    /// </summary>
+    /// <returns>本次采样。</returns>
+    /// <remarks>
+    /// <b>采集失败要抛出去</b>：平台侧对这个方法的调用自带容错，
+    /// 抛异常只会被它记一条调试日志，不会把连接拆掉。
+    /// </remarks>
+    public HostMetricsSample GetHostMetrics() => collector.Collect();
 
     public void Frame(TunnelFrame frame) => session.Receive(this.Context.ConnectionId, frame);
 

@@ -425,6 +425,37 @@ flowchart TD
 - 封装 Dapper Repository 调用（用户、授权、主机相关数据）
 - 通过 `IDockerHostAccessor` 解析当前请求的 Docker 主机客户端
 
+### 指标层（0.19.0）
+
+| 位置 | 内容 |
+|------|------|
+| `Application/Abstractions/Metrics/` | **抽象与登记处**：`IMetricsRegistry`、`MetricNames`（指标名与标签名的**唯一登记处**）、`MetricLabels`（有序标签集）、`MetricPoint`、`HostMetricsSnapshot` / `IHostMetricsStore` |
+| `Infrastructure/Metrics/` | **实现**：`MetricsRegistry`（进程内注册表，含进程级共享实例 `MetricsRegistry.Shared`）、`PrometheusTextFormatter`（自研文本渲染器） |
+| `Application/Metrics/` | `MetricsSink`（进程级静态出口）、`ContainerMetricsWriter`（容器指标写入） |
+| `Application/Hosts/` | `HostMetricsService`（单主机指标查询用例）与 `HostMetricsView`（视图：`available` / `lastSeenAt` / `current` / 60 点 `history`） |
+| `Api/Metrics/` | `MetricsOptions`（配置节 `Metrics`）、`MetricsEndpoints`（`GET /metrics`）、`MetricsRefreshWorker`（周期写池水位、清理过期主机采样） |
+| `Api/Middleware/` | `MetricsInstrumentationMiddleware`（HTTP 埋点） |
+
+**为什么埋点靠静态出口**：Docker 埋点发生在静态类 `DockerErrorTranslator` 里，它拿不到 DI；
+把注册表注入进去就得把它改成实例类，那会波及所有调用点。因此留一个进程级静态出口
+`MetricsSink`，注册表本身仍是 `IMetricsRegistry` 的单例实现。
+
+**HTTP 埋点为什么挂在 `Response.OnStarting`**：异常处理中间件在最外层，异常会被它改写成 500 响应；
+若在 `await next()` 之后读 `Response.StatusCode`，读到的仍是**未改写的 200**。
+挂到 `OnStarting` 才能拿到**最终状态码**。代价是「响应从未发出的请求」不计数——那类请求本来也没有响应。
+
+**四个来源，一套仓储**
+
+| 来源 | 采集点 | 指标族 |
+|------|--------|--------|
+| 平台自身 HTTP | `MetricsInstrumentationMiddleware` | `whalefleet_node_http_*` |
+| 平台自身 Docker / 数据库 | `DockerErrorTranslator` / `RepositoryBase` | `whalefleet_node_docker_*` / `whalefleet_node_db_*` |
+| 被管主机 | 平台本地 Socket 或 Agent 直连／Edge 采集 → `HostMetricsStore`（按主机名和采集来源分键） | `node_*` |
+| 容器 | `ContainerMetricsWriter` 消费共享采样器。容器占用页也订阅该采样器，首次订阅时按需启动流 | `container_*` |
+
+> **不落库**：只在进程内保留最近一次采样与 60 点环形缓冲；平台重启后指标归零，
+> 宿主机采样需重新累积。
+
 ### Compose 项目与后台任务（0.10.0）
 
 #### 为什么编排要「标签 + 数据库」两边并存

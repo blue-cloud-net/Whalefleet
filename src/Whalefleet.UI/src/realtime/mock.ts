@@ -115,8 +115,12 @@ export function createMockStatsStream(): MockStatsStream {
       const limit = 512 * 1024 * 1024
       let rx = 1024 * 1024
       let tx = 256 * 1024
+      // 磁盘累计字节（与后端 blkio 的口径一致：容器级累计值）
+      let diskRead = 512 * 1024
+      let diskWrite = 128 * 1024
       // 速率需要「上一帧」：首帧与后端一样给 null，否则 sparkline 会以一个假值开头
-      let previous: { rx: number; tx: number; at: number } | null = null
+      let previous: { rx: number; tx: number; diskRead: number; diskWrite: number; at: number } | null =
+        null
 
       const tick = (): void => {
         // 模拟波动：CPU 在 5%–60% 之间游走，内存缓慢爬升。
@@ -124,6 +128,8 @@ export function createMockStatsStream(): MockStatsStream {
         memory = Math.min(limit, memory + Math.round(Math.random() * 4 * 1024 * 1024))
         rx += Math.round(Math.random() * 64 * 1024)
         tx += Math.round(Math.random() * 16 * 1024)
+        diskRead += Math.round(Math.random() * 128 * 1024)
+        diskWrite += Math.round(Math.random() * 32 * 1024)
 
         const at = Date.now()
         const seconds = previous === null ? 0 : (at - previous.at) / 1000
@@ -132,8 +138,17 @@ export function createMockStatsStream(): MockStatsStream {
           previous !== null && seconds > 0 ? Math.round((rx - previous.rx) / seconds) : null
         const txRate =
           previous !== null && seconds > 0 ? Math.round((tx - previous.tx) / seconds) : null
+        // 磁盘速率同样要「上一帧」：首帧给 null（不是 0）
+        const diskReadRate =
+          previous !== null && seconds > 0
+            ? Math.round((diskRead - previous.diskRead) / seconds)
+            : null
+        const diskWriteRate =
+          previous !== null && seconds > 0
+            ? Math.round((diskWrite - previous.diskWrite) / seconds)
+            : null
 
-        previous = { rx, tx, at }
+        previous = { rx, tx, diskRead, diskWrite, at }
 
         onSample({
           containerId,
@@ -144,6 +159,8 @@ export function createMockStatsStream(): MockStatsStream {
           networkTxBytes: tx,
           networkRxBytesPerSecond: rxRate,
           networkTxBytesPerSecond: txRate,
+          diskReadBytesPerSecond: diskReadRate,
+          diskWriteBytesPerSecond: diskWriteRate,
           timestamp: new Date(at).toISOString()
         })
       }

@@ -374,7 +374,7 @@ watch(() => t, load, { immediate: true })
       <template #actions>
         <ListToolbar :selected-count="selectedHosts.length" :busy="tagBatchBusy">
           <template #filters>
-            <span class="text-xs text-content-muted">{{ t('host.total', { total: hosts.length }) }}</span>
+            <span class="text-xs text-content-muted">{{ loading && hosts.length === 0 ? t('common.loading') : t('host.total', { total: hosts.length }) }}</span>
           </template>
 
           <template #batch="{ count, busy }">

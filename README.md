@@ -126,6 +126,7 @@ docker compose -f deployments/docker-compose.yml exec whalefleet cat /app/data/i
 # 💡 Or just use the Makefile, which wraps all of the above:
 #    make docker-up              # build → start → wait for health (defaults to **direct socket**)
 #    make docker-up MODE=proxy   # via the socket-proxy (use this when exposing the service)
+#    make docker-up-metrics      # same, but **with** host performance collection (direct socket)
 #    make docker-admin-password
 #    make docker-export           # offline delivery: build the local image and export it to
 #                                 #   dist/whalefleet-local-<datetime>.tar (import with docker load)

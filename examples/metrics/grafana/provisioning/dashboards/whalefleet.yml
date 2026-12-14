@@ -1,0 +1,14 @@
+# Grafana 仪表盘自动装载：仪表盘 JSON 就在本目录（grafana-dashboard.json）。
+apiVersion: 1
+
+providers:
+  - name: whalefleet
+    orgId: 1
+    folder: Whalefleet
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      # 这个目录同时放着本 provider 配置与仪表盘 JSON（Grafana 只读 *.json）。
+      path: /etc/grafana/provisioning/dashboards

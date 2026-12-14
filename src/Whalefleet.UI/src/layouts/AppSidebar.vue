@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import SidebarNav from '@/layouts/SidebarNav.vue'
-import HostStatusCard from '@/layouts/HostStatusCard.vue'
 
 /**
  * 侧边栏容器：桌面端固定侧栏 + 移动端抽屉。
@@ -50,8 +49,15 @@ const { t } = useI18n()
       <SidebarNav :collapsed="collapsed" variant="desktop" />
     </nav>
 
-    <!-- 主机状态卡：当前主机的运行数 / 核数 / 内存上限（全局作用域下不渲染） -->
-    <HostStatusCard />
+    <!--
+      ⚠️ **这里不再有主机状态卡**（主机性能展示改造 · 第一阶段）。
+      原先左下角那张卡放的是「运行数 / 核数 / 内存上限」，而它有两个致命问题：
+      ① 侧栏可以折叠成图标条，卡随之消失——「切到容器列表看一眼 CPU」就做不到了；
+      ② 内存那一栏是**静态上限**（Docker `/info` 只给 `MemTotal`），却长得像「当前占用」。
+
+      宿主机性能改由**底部固定页脚**承担（`AppStatusBar`）：它恒在视口底部，
+      且显示的是 Agent 采集的**真实**占用。侧栏保留「概览」「状态」两个入口。
+    -->
 
     <!-- 折叠态底部的展开提示 -->
     <div v-if="collapsed" class="p-2 border-t border-line-subtle text-center">

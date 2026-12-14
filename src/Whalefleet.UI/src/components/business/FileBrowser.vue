@@ -43,6 +43,8 @@ const listing = ref<FileListResult | null>(null)
 const path = ref<string | undefined>(undefined)
 const loading = ref(false)
 const error = ref<string | null>(null)
+/** 路径跳转输入框的内容（只在目录被截断时出现）。 */
+const pathInput = ref('')
 /** 正在下载的条目路径：只让那一行转圈 */
 const downloading = ref<string | null>(null)
 
@@ -106,6 +108,24 @@ async function load(): Promise<void> {
 function enter(target: string): void {
   path.value = target
   void load()
+}
+
+/**
+ * 跳到输入框里的路径。
+ *
+ * ## 为什么需要它
+ * 目录过大时后端只返回**按名称排序的前一段**——用户可能看不到想去的子目录
+ * （比如 `/var`）。没有直达手段的话，被截断掉的那部分就永远够不着，
+ * 「截断」就从「少显示一些」变成了「看不到」。
+ */
+function jumpTo(): void {
+  const target = pathInput.value.trim()
+
+  if (!target) {
+    return
+  }
+
+  enter(target.startsWith('/') ? target : `/${target}`)
 }
 
 /** 打开条目：目录进入，文件下载。 */
@@ -294,14 +314,24 @@ function formatBytes(bytes: number): string {
       </div>
     </div>
 
-    <!-- 截断提示：必须显眼，否则用户会以为目录里就这么多东西 -->
-    <el-alert
-      v-if="listing?.truncated"
-      type="warning"
-      :closable="false"
-      show-icon
-      :title="t('fileBrowser.truncated')"
-    />
+    <!--
+      截断提示：必须显眼，否则用户会以为目录里就这么多东西。
+      附带路径跳转框——目录过大时后端只返回「按名称排序的前一段」，
+      没有直达手段的话，被截断掉的那部分永远够不着。
+    -->
+    <el-alert v-if="listing?.truncated" type="warning" :closable="false" show-icon>
+      <template #title>{{ t('fileBrowser.truncated') }}</template>
+      <div class="flex flex-wrap items-center gap-2">
+        <el-input
+          v-model="pathInput"
+          size="small"
+          class="w-72"
+          :placeholder="t('fileBrowser.pathPlaceholder')"
+          @keyup.enter="jumpTo"
+        />
+        <el-button size="small" @click="jumpTo">{{ t('fileBrowser.jump') }}</el-button>
+      </div>
+    </el-alert>
 
     <el-alert
       v-if="uploading && allowWrite !== false"
@@ -319,6 +349,7 @@ function formatBytes(bytes: number): string {
       v-else
       v-loading="loading"
       :data="entries"
+      empty-text=""
       size="small"
       class="w-full"
       row-key="path"
@@ -388,7 +419,21 @@ function formatBytes(bytes: number): string {
       </el-table-column>
 
       <template #empty>
-        <EmptyState compact icon="i-carbon-folder" :description="t('fileBrowser.empty')" />
+        <!--
+          ⚠️ `empty-text=""` 不能省：加载中本插槽渲染为空，
+          EP 会**回退到自己的默认文案**「暂无数据」——
+          那又是一句「这个目录是空的」，只是换了个说法。
+          空串让加载中只留加载遮罩。
+          加载中不渲染「这个目录是空的」：
+          加载态与空态混在一起时，用户会把「还在读」读成「目录里没有东西」——
+          而实测目录过大时后端要读几十秒，正是最容易误判成空目录的时候。
+        -->
+        <EmptyState
+          v-if="!loading"
+          compact
+          icon="i-carbon-folder"
+          :description="t('fileBrowser.empty')"
+        />
       </template>
     </el-table>
   </div>

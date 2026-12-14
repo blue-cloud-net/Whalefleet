@@ -10,9 +10,16 @@ namespace Whalefleet.Agent;
 
 internal sealed record EdgeSettings(Uri Platform, string? PairingCode, string SocketPath);
 
-internal sealed class EdgeAgent(AgentInstallation installation, EdgeSettings settings, ILogger<EdgeAgent> logger)
+internal sealed class EdgeAgent(
+    AgentInstallation installation,
+    EdgeSettings settings,
+    HostMetricsCollector collector,
+    TimeProvider time,
+    ILogger<EdgeAgent> logger)
     : BackgroundService
 {
+    /// <summary>宿主机指标的上报间隔。</summary>
+    private static readonly TimeSpan _metricsInterval = TimeSpan.FromSeconds(15);
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
@@ -96,9 +103,18 @@ internal sealed class EdgeAgent(AgentInstallation installation, EdgeSettings set
         await connection.StartAsync(handshake.Token).ConfigureAwait(false);
         await connection.InvokeAsync("Register", ticket, sessionId, handshake.Token).ConfigureAwait(false);
 
+        DateTimeOffset nextMetrics = time.GetUtcNow();
+
         while (connection.State == HubConnectionState.Connected)
         {
             await connection.SendAsync("Heartbeat", stoppingToken).ConfigureAwait(false);
+
+            if (time.GetUtcNow() >= nextMetrics)
+            {
+                nextMetrics = time.GetUtcNow() + _metricsInterval;
+                await this.ReportHostMetricsAsync(connection, stoppingToken).ConfigureAwait(false);
+            }
+
             if (await Task.WhenAny(disconnected.Task, Task.Delay(AgentProtocol.Interval, stoppingToken))
                     .ConfigureAwait(false) == disconnected.Task)
             {
@@ -106,6 +122,29 @@ internal sealed class EdgeAgent(AgentInstallation installation, EdgeSettings set
             }
 
             stoppingToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    /// <summary>
+    /// 上报一次宿主机指标。
+    /// </summary>
+    /// <param name="connection">已建立的 Hub 连接。</param>
+    /// <param name="stoppingToken">停止令牌。</param>
+    /// <returns>任务。</returns>
+    /// <remarks>
+    /// <b>失败只记日志</b>：指标是旁路，读不到 <c>/proc</c> 或上报失败都不该把隧道拖垮。
+    /// </remarks>
+    private async Task ReportHostMetricsAsync(HubConnection connection, CancellationToken stoppingToken)
+    {
+        try
+        {
+            HostMetricsSample sample = collector.Collect();
+            await connection.SendAsync("ReportHostMetrics", sample, stoppingToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (!stoppingToken.IsCancellationRequested
+            && exception is IOException or HubException or OperationCanceledException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(exception, "上报宿主机指标失败（已忽略）");
         }
     }
 }

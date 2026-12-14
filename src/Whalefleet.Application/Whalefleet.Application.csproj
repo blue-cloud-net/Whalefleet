@@ -9,11 +9,15 @@
     - 外部资源接口（DockerClientFactory、TimeProvider、SmtpSender 等）→ Application/Abstractions
     - 第三方 SDK 适配 → Infrastructure
 
-    依赖：仅 Core 项目（不允许引用 Infrastructure / Api）。
+    依赖：Core（业务实体）与 Agent.Transport（传输契约常量）；不允许引用 Infrastructure / Api。
   -->
 
   <ItemGroup>
     <ProjectReference Include="..\Whalefleet.Core\Whalefleet.Core.csproj" />
+    <!-- 传输契约常量（指标项名 / 状态 / 原因码）的**唯一出处**放在 Agent.Transport：
+         它是零依赖的契约程序集，引用它不引入任何外层依赖，也不构成依赖环。
+         0.19 阶段二：平台与 Agent 各留一份字面量拷贝时，两端对同一个原因码的理解会悄悄漂移。 -->
+    <ProjectReference Include="..\Whalefleet.Agent.Transport\Whalefleet.Agent.Transport.csproj" />
   </ItemGroup>
 
   <ItemGroup>

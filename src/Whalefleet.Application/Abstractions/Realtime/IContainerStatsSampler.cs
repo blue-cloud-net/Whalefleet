@@ -26,4 +26,21 @@ public interface IContainerStatsSampler
     /// 订阅与快照在同一个锁内完成，因此历史与实时流<b>既不重叠也不留缝</b>。
     /// </remarks>
     ContainerStatsSubscription Subscribe(string hostId, string containerId);
+
+    /// <summary>
+    /// **只读**地取某个容器已有的采样缓冲。
+    /// </summary>
+    /// <param name="hostId">主机标识（主机名）。</param>
+    /// <param name="containerId">容器标识。</param>
+    /// <returns>缓冲副本（旧 → 新）；该容器当前没有缓冲时返回空数组。</returns>
+    /// <remarks>
+    /// <para><b>与 <see cref="Subscribe"/> 的区别是「不产生副作用」</b>：
+    /// 这里既不会建立条目，也不会起泵，更不会占用一条 Docker 流。
+    /// 读历史只是「看一眼别人已经采到的东西」。</para>
+    /// <para><b>为什么要单独开这个口子</b>：容器占用页的「短时趋势」要的是
+    /// 已有的一分钟样本，而不是为了看趋势再开一条流。
+    /// 若只能靠 <see cref="Subscribe"/> 取历史，「读一次趋势」就会变成
+    /// 「开一条流 → 读 → 退订」⇒ 流反复开关，而且读到的永远是空缓冲。</para>
+    /// </remarks>
+    IReadOnlyList<ContainerStatsSample> PeekHistory(string hostId, string containerId);
 }

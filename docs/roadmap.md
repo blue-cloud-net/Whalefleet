@@ -92,7 +92,7 @@
 | `0.16.0` | 列表与查询 | 🚧 | 服务端过滤 / 排序 / 虚拟滚动 + 镜像可更新指示 |
 | `0.17.0` | Agent 代理管理 | 🚧 | 直连与 Edge 出站接入、按需 SignalR、Docker 管理能力对齐 |
 | `0.18.0` | 平台与部署配置 | 🚧 | 备份恢复 UI + 服务端偏好 + 站点设置 + 反代配置生成 |
-| `0.19.0` | 性能监控 | ⬜ | Prometheus `/metrics` 端点 + Agent 采集宿主机级实时指标 |
+| `0.19.0` | 性能监控 | 🚧 | 平台 / 主机 / 容器指标 + Linux 本地 Socket 与 Agent 采集 + 站内性能展示与配置帮助 + Prometheus / Grafana |
 | `0.20.0` | 移动端 Web 适配 | ⬜ | 同一套前端，覆盖手机资源管理、编辑、实时排障与终端 |
 | `0.21.0` | API 契约与质量收口 | ⬜ | OpenAPI/Scalar + 快照测试 + E2E + CI 转硬门槛 |
 | `0.22.0` | 功能完善 | ⬜ | 性能与查询欠账 + 运维体验补齐 + 一致性与文案收口 |
@@ -484,7 +484,7 @@
 > **不做宿主机级实时 CPU / 内存 / 网络 / 负载**：Docker Engine API **没有**宿主机级
 > 指标端点——`/info` 只给 `NCPU` / `MemTotal` 这样的静态上限，`docker stats` 只针对容器。
 > 用容器聚合值冒充宿主机指标，会让同一个页面出现两套口径，比不给更糟。
-> 主机级实时指标因此排在了 **`0.19.0`**（那需要目标主机上部署 Agent，见该节）。
+> 主机级实时指标排在 **`0.19.0`**。Linux 本地 Socket 由平台采集，其他受支持的 Linux 主机可通过 Agent 采集。
 >
 > **不做主机「运行时间」**：同一个理由的另一种形式——Docker Engine API **不提供**
 > 守护进程启动时刻，也不提供宿主 boot time。`/info` 的 `SystemTime` 是**当前时间**，
@@ -1025,10 +1025,11 @@ Docker 重启策略。接管前管理请求被阻断，探针观察到 Docker �
 
 ---
 
-### 0.19.0 ⬜ — 性能监控
+### 0.19.0 🚧 — 性能监控
 
-**目标**：让平台与被管主机的运行状态**可以被外部采集器持续观察**——
-补上「指标端点」与「宿主机级实时指标」这两块此前被写进「1.0.0 之后」的能力。
+**目标**：在站内查看被管主机性能，并让外部采集器持续观察平台、主机和容器指标。
+
+功能已在 `feat/v0.19.0` 落地，版本仍在验收中。采集口径、Compose 配置及整版验收见 [0.19.0 性能监控交付方案](./v0.19.0-host-performance-plan.md)。
 
 > **这一版是换出来的槽位**：原计划在这一格交付 **MCP 服务器（AI 接入）**，
 > 因「工具面必须对着冻结后的 API 写」而后移到 `1.0.0` 之后，槽位先改作**功能完善**；
@@ -1037,41 +1038,94 @@ Docker 重启策略。接管前管理请求被阻断，探针观察到 Docker �
 
 #### 一、Prometheus `/metrics` 指标端点
 
-- ⬜ **平台自身指标可被采集**：HTTP 请求数与延迟分位数、Docker 调用耗时与失败数、
+- ✅ **平台自身指标可被采集**：HTTP 请求数与延迟分位数、Docker 调用耗时与失败数、
   SQLite 查询耗时、Docker 客户端池水位
-- ⬜ **端点默认关闭**（`Metrics:Enabled=false` 时不注册，返回 404）；
+- ✅ **端点默认关闭**（`Metrics:Enabled=false` 时不注册，返回 404）；
   开启后走**独立 Bearer Token**，**不复用用户 JWT**——采集器不是用户
-- ⬜ **`/metrics` 不挂 `/api` 前缀、不套 `ApiResult` 信封**（与 `/healthz` 同类的基础设施端点），
+- ✅ **`/metrics` 不挂 `/api` 前缀、不套 `ApiResult` 信封**（与 `/healthz` 同类的基础设施端点），
   且必须排除在 SPA 回退之外
-- ⬜ **标签基数受控**：`route` 用**路由模板**而非原始路径，404 用固定值 `unmatched`；
+- ✅ **标签基数受控**：`route` 用**路由模板**而非原始路径，404 用固定值 `unmatched`；
   **禁止**把 `containerId` 或原始 URL 路径当作标签
-- ⬜ **零第三方依赖**：用 BCL 的 `System.Diagnostics.Metrics` + 自研 Prometheus 文本渲染器，
-  不引入 `prometheus-net`
+- ✅ **零第三方依赖**：**自研的进程内指标注册表 + 自研 Prometheus 文本渲染器**，
+  不引入 `prometheus-net`，也不用 `System.Diagnostics.Metrics`
+- ✅ **指标名与标签名逐条登记**：指标名必须落在登记表中，且**每个指标允许的标签名逐条声明**；
+  未登记的标签名在写入时直接抛异常——这类错误在测试里就红，而不是等采集端被撑爆才发现
+- ✅ **平台自身指标用 `whalefleet_node_*` 前缀**，与被管主机的 `node_*`（node_exporter 原名）、
+  容器的 `container_*`（cAdvisor 原名）分属三族，互不混淆
 
-#### 二、Agent 采集宿主机级实时指标
+#### 二、宿主机性能采集
 
-- ⬜ **CPU / 内存 / 负载三项**经 Agent 采集后回传平台，聚合进同一份指标仓储
-- ⬜ **传输按模式分方向，但不改 `Heartbeat`**：Edge 模式由 Agent 推给平台，
-  直连模式由平台向 Agent 拉取——两条路径共用同一份帧契约与同一个落库路径
-- ⬜ **存量 Agent 无需升级**：旧 Agent 不上报时该主机标为「不可采集」，
-  **不产生任何指标值**——绝不拿 0 冒充「采集不到」
-- ⬜ **网络与磁盘吞吐本版不做**：容器内 `/proc/net/dev` 与 `df` 报的是容器口径，
-  与宿主无稳定对应关系——宁可不给，也不给两套口径
+- ✅ 原生 Linux Agent 采集 CPU、内存、负载、磁盘容量使用率与双向网速。
+- ✅ Edge 模式由 Agent 推送，直连模式由平台拉取。两条路径共用采样契约和进程内存储，沿用现有 `Heartbeat`。
+- ✅ 旧 Agent 支持的字段继续展示，磁盘和网速字段缺失时提示升级（M05）。
+- ✅ **Linux 本地 Socket 单容器采集**。现有 Whalefleet 服务通过明确的只读映射采集，写入原 Socket 主机条目，无需部署 Agent（验收 M03 / M10 通过）
+- ✅ **补齐宿主机磁盘使用率和网络进出速率**。磁盘口径是 Docker 数据根目录所在的文件系统，网速由指定宿主网卡的累计字节按采样间隔推算。Agent 直连、Edge 与平台本地采集共用业务指标契约（验收 M03 / M04 通过）
+- **平台范围**为原生 Linux Docker Engine 和 WSL2 发行版内独立运行的 Docker Engine。WSL2 待实机验证，Windows Docker Desktop（包括 WSL2 后端和 WSL 集成）、Windows 原生宿主机及 macOS 不在 0.19 性能采集兼容范围内
 
-#### 三、范围声明
+#### 三、容器指标（cAdvisor 口径）
+
+- ✅ **CPU 累计秒 / 内存用量 / 工作集 / 内存上限 / 网络收发字节 / 创建时刻**
+- ✅ **标签用容器名**（`name`）而不是容器 ID——容器 ID 是高基数，采集端会被撑爆；
+  镜像名 `image` 与主机名 `host` 同理
+- ✅ **复用订阅式采样**：容器指标只在**有订阅者**时产生序列，停订后序列被删除
+  （Prometheus 侧收到 stale）——这是设计行为，不是缺陷
+- 📌 **容器侧的站内占用视图走另一套口径**：第五块的「容器占用」页签给的是**百分比 / 速率**，
+  与本块的 `container_*` 序列（cAdvisor 累计量）**不可互相换算**，也不混进同一张表
+
+#### 四、外部消费工件
+
+- ✅ **`examples/metrics/`** 提供可配置的 Prometheus 抓取配置、
+  Prometheus + Grafana 的 Compose 编排、Grafana 数据源与 **14 面板仪表盘**（文件 provisioning）
+- ✅ **仪表盘不硬编码主机名**：主机与容器都是模板变量，`$host` 走 `label_values` 取值
+- ✅ 新增宿主机磁盘、网络指标的 Prometheus 序列与 Grafana 面板，沿用指标登记和标签约束。M12 已验证配置后的示例栈和新面板出数，同源数据按站内与 Grafana 各自公式对账待复验。
+
+#### 五、站内性能展示与配置帮助
+
+- ✅ 桌面固定页脚居中显示主机资料及既有性能读数，主机概览展示摘要，状态页展示趋势
+- ✅ 接入磁盘与双向网络速率。页脚、概览及状态页共用同一主机查询，采集与清理独立于 Prometheus 导出开关（验收 M10 通过；⚠️ M13 为部分通过——**亮暗主题已浏览器实测通过**，窄屏表现仍未核对：内置浏览器面板的视口宽度不可控，无法真正收窄）
+- 🚧 缺失项以 `—` 显示。悬停、键盘聚焦或触屏点按可查看逐项原因。需要配置时提供新标签页打开的站内帮助，定位到平台、连接方式和指标章节（**保持 🚧**：验收 M14 为部分通过——**悬停 / 聚焦 / 点按三种触发已浏览器实测通过**，仅**纯键盘 Tab 路径**在内置浏览器面板里无法观测（面板拿不到 OS 焦点时 Chromium 不派发 focus 事件），需在有焦点的普通浏览器窗口复核；`trigger` 静态属性缺陷已修并加了守卫测试）
+- 🚧 **容器占用**基础页签已落地，展示 CPU、内存和网络速率。浏览器标签切回后的轮询恢复待修、待复验（M19）。
+  拟增加可调刷新、列名排序、表格与图表的图标切换、筛选和勾选。图表含当前占用对比与容器短时趋势（M20–M23）。
+  交互、采样边界和验收见 [容器使用状态页专项规划](./v0.19.0-container-usage-plan.md)。
+
+#### 六、范围声明
 
 - **不持久化历史指标**：只在进程内保留最近一次采样与短环形缓冲，**不落库**
-- **不做新的可视化界面**：本版只交付「采集 → 聚合 → 暴露」这条链路
+- **站内界面范围**为主机页脚、概览、状态页（含**容器占用页签**）和配置帮助。跨主机的容器历史由 Grafana 示例承载。站内展示单主机当前占用，短时趋势为待审核设计
+- **磁盘监控范围**为文件系统容量使用率，磁盘读写吞吐留待后续
 - **不新增告警类型**：宿主机指标告警规则留作后续候选
 
-**验收**
+**版本验收**
 
-1. 开启 `Metrics:Enabled` 后，`GET /metrics` 返回 Prometheus 文本格式，含 HTTP / Docker / 数据库 / 宿主机四类指标；令牌错误返回 401；未配置令牌时启动失败
-2. `route` 标签使用路由模板：连续请求不同 `hostId` 的同模板端点不产生新的标签值；404 走固定 `unmatched`
-3. 至少一台 Agent 主机，其宿主机 CPU 指标随真实负载变化；Socket / TCP 主机该指标**不存在**（而非为 0）
-4. **存量旧版 Agent 升级平台后仍能正常连接与管理**，其主机**不出现**宿主机指标
-5. `/metrics` 不被 SPA 回退吞掉（响应 `Content-Type` 不是 HTML）
-6. 平台重启后指标归零、宿主机采样需重新累积——**此行为被文档明确写出**（不持久化约束的后果）
+以 [0.19 全版本验收矩阵](./v0.19.0-host-performance-plan.md#019-全版本验收矩阵)为准。
+矩阵覆盖平台指标与鉴权、Linux 本地 Socket、Agent 直连与 Edge、旧 Agent、WSL2 待实测场景、
+不支持的平台、逐项缺值、站内界面及帮助、指标生命周期、订阅式容器指标和 Prometheus / Grafana 端到端回归。
+
+容器占用基础验收见 **M16–M19**，增强设计验收见 **M20–M23**。交付方案见 [容器使用状态页专项规划](./v0.19.0-container-usage-plan.md)。
+
+**既有基线实测**（MyPC 上构建镜像实跑）
+
+以下为扩展宿主指标前的基线实测。当前版本的结果见整版验收矩阵。
+
+1. 镜像 `whalefleet:local` 构建通过；`/healthz` 200；`/metrics` 未带令牌 401、
+   错误令牌 401、正确令牌 200（`text/plain; version=0.0.4`），响应含 `# HELP` / `# TYPE`
+2. `route` 标签实测为**路由模板**（`/api/v1/hosts/{hostId}/overview`），
+   原始路径**不出现**在标签里；取值基数受控
+3. 直方图 `_bucket` / `_sum` / `_count` 齐备，`le="+Inf"` 与 `_count` 相等
+4. `/metrics` 自身不计入 HTTP 指标；响应不是 HTML（未被 SPA 回退吞掉）
+5. 全部标签里**没有** `container_id` / `containerId`
+6. 容器指标：订阅容器后出现 `container_cpu_usage_seconds_total{cpu="total"}`、
+   `container_memory_usage_bytes` / `container_memory_working_set_bytes` /
+   `container_spec_memory_limit_bytes` / `container_network_receive_bytes_total` /
+   `container_network_transmit_bytes_total` / `container_start_time_seconds`，
+   标签为 `host` / `name`（**容器名**）/ `image`
+7. 主机指标：直连 Agent 上报后出现 `node_load1` / `node_load5` / `node_load15`、
+   `node_boot_time_seconds` / `node_time_seconds` / `node_cpu_seconds_total` /
+   `node_cpu_guest_seconds_total` / `node_memory_*`，标签 `host="<主机名>"`；
+   `POST /api/v1/hosts/{hostId}/metrics` 返回指标视图（`available` + `lastSeenAt` + `current` + 60 点 `history`）
+8. 外部消费：`examples/metrics/` 的 Compose 起 Prometheus + Grafana，
+   Prometheus target `whalefleet` 状态 `up`，Grafana 自动装载仪表盘
+   （uid `whalefleet-overview`），12 个面板全部返回 200 并出数据
 
 ---
 

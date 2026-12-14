@@ -84,6 +84,12 @@ services:
       JWT__SECRET: ${JWT__SECRET:-}
       Backup__AutoRestart: "true"
       TZ: ${TZ:-UTC}
+      # 性能监控（0.19.0）：开启后暴露 GET /metrics（Prometheus 文本格式）。
+      # ⚠️ 默认关闭 ⇒ 端点不注册，访问返回 404。
+      # ⚠️ 开启而令牌为空 ⇒ 容器启动即失败（不是静默放行，也不是永远 401）。
+      # 令牌独立于用户 JWT：采集器不是用户，不该拿账号权限面。
+      METRICS__ENABLED: ${METRICS__ENABLED:-false}
+      METRICS__TOKEN: ${METRICS__TOKEN:-}
     # 默认以 0:0 访问属主为 root 的 socket。显式覆盖运行用户时，
     # DOCKER_GID 应设为宿主机 socket 的属组：stat -c '%g' /var/run/docker.sock
     group_add:
@@ -123,6 +129,12 @@ services:
       JWT__SECRET: ${JWT__SECRET:-}
       Backup__AutoRestart: "true"
       TZ: ${TZ:-UTC}
+      # 性能监控（0.19.0）：开启后暴露 GET /metrics（Prometheus 文本格式）。
+      # ⚠️ 默认关闭 ⇒ 端点不注册，访问返回 404。
+      # ⚠️ 开启而令牌为空 ⇒ 容器启动即失败（不是静默放行，也不是永远 401）。
+      # 令牌独立于用户 JWT：采集器不是用户，不该拿账号权限面。
+      METRICS__ENABLED: ${METRICS__ENABLED:-false}
+      METRICS__TOKEN: ${METRICS__TOKEN:-}
       # 指向代理容器的服务名与端口，而不是 socket 路径。
       # 仅在首次初始化数据库时设置 local 的端点，已有主机保留数据库中的连接配置。
       Docker__Host__Default: tcp://socket-proxy:2375

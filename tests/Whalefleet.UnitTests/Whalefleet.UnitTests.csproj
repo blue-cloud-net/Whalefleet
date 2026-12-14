@@ -26,6 +26,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Whalefleet.Core\Whalefleet.Core.csproj" />
     <ProjectReference Include="..\..\src\Whalefleet.Application\Whalefleet.Application.csproj" />
+    <!-- /proc 解析器放在 Agent.Transport（零 NuGet 的叶子项目）：Agent 跑在远端机器上，
+         解析规则必须能在本机直接单测。引用它不违反「单测不得引用 Api / Infrastructure」。 -->
+    <ProjectReference Include="..\..\src\Whalefleet.Agent.Transport\Whalefleet.Agent.Transport.csproj" />
   </ItemGroup>
 
 </Project>

@@ -27,6 +27,15 @@ namespace Whalefleet.Application.Auth;
 /// </remarks>
 public sealed class AuthService
 {
+    /// <summary>
+    /// 用户已不存在（软删除）时写进审计的操作者名。
+    /// </summary>
+    /// <remarks>
+    /// 与 <c>AuditLog.AnonymousActor</c> 分开：<c>anonymous</c> 表示「压根不知道是谁」
+    /// （登录失败时连用户名都没给），而这里表示「知道是谁，但那个账号已经没了」。
+    /// </remarks>
+    public const string DeletedUserActor = "已删除用户";
+
     private readonly IUserRepository _users;
     private readonly IRoleRepository _roles;
     private readonly IUserRoleAssignmentRepository _assignments;
@@ -465,10 +474,18 @@ public sealed class AuthService
             revoked);
 
         // 重放是安全事件：必须进认证日志（用户已删除 / 令牌不存在等情况不记，避免噪声）。
+        //
+        // ⚠️ **操作者名要写用户名，不能写裸 Guid**：
+        // 审计页的「操作人」列如果混着 `admin` 与 `10dfd3c3-…`，运维排查
+        // 「谁的重放令牌被撤销了」时还得再查一次用户表。
+        // 用户已不存在（软删除）时回落到「已删除用户」——此时拿不到名字，
+        // 但**格式仍与正常用户名一致**，不会在同一列里突然冒出一段裸 UUID。
+        var actorName = await this.ResolveActorNameAsync(userId, cancellationToken).ConfigureAwait(false);
+
         await this.RecordAuthenticationAsync(
             AuditActions.RefreshTokenReplayed,
             AuditOutcome.Failure,
-            userId.ToString("D"),
+            actorName,
             userId,
             ErrorCodes.RefreshTokenRevoked,
             clientIp: null,
@@ -574,6 +591,25 @@ public sealed class AuthService
         return BusinessException.Unauthenticated(_invalidCredentialsMessage);
     }
 
+    /// <summary>
+    /// 把用户主键翻译成审计用的操作者名。
+    /// </summary>
+    /// <param name="userId">用户主键。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>用户名；用户不存在或已软删除时为「已删除用户」。</returns>
+    /// <remarks>
+    /// <para><b>为什么不用主键本身</b>：审计页的「操作人」列是给人读的，
+    /// 同一列里混着用户名与裸 Guid 会让排查多绕一次用户表。</para>
+    /// <para><b>为什么用户查不到也不写 Guid</b>：查不到时用户多半已被软删除，
+    /// 此时「已删除用户」比一串主键更能说明发生了什么；而主键仍记在
+    /// <c>ActorId</c> 里，需要精确定位时可以从那里拿。</para>
+    /// </remarks>
+    private async Task<string> ResolveActorNameAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var user = await _users.QueryByIdAsync(userId, cancellationToken).ConfigureAwait(false);
+
+        return user?.Username ?? DeletedUserActor;
+    }
     /// <summary>
     /// 写一条认证类审计。
     /// </summary>

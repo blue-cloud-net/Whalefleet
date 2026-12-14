@@ -1,0 +1,66 @@
+# ============================================================================
+# Agent 侧宿主指标采集 —— 可选 Compose override 示例（0.19.0）
+# ============================================================================
+#
+# ## 这是什么
+# 让 Agent 采集它所在那台**宿主机**的性能数据：CPU、内存、负载、磁盘使用率、双向网速。
+#
+# 与平台侧本地采集（deployments/docker-compose.host-metrics.example.yml）**同形**：
+# 采样契约在 Agent 侧与平台侧是**同一份**（共享采样器），
+# 所以同一台机器上「平台自采」与「Agent 代采」的口径一致。
+#
+# ## 怎么用
+#   docker compose -f docker-compose.agent.yml \
+#                  -f docker-compose.agent.host-metrics.example.yml \
+#                  --profile direct up -d
+#
+# ⚠️ **默认的 `docker compose up` 不会带上这个文件**：
+#    这些 bind mount 的源路径在别人机器上通常不存在（磁盘探针目录尤其），
+#    无条件写进基础编排会让**所有**既有 Agent 部署在 compose 阶段直接失败，
+#    一个容器都起不来。⇒ 基础编排里刻意不放这两条挂载。
+#
+# ⚠️ **挂载点不存在时 compose 会直接报错**（create_host_path: false），
+#    这是**故意的**：让它在部署时就说清楚，而不是默默给一个缺值的原因码。
+#
+# ⚠️ **必须挂「目录」不能挂「文件」**（2026-12-09 实测）：
+#    挂 /proc/1/net/dev 会直接失败——procfs 的 net 文件不是普通文件
+#    （大小恒为 0、内容按读取时生成），没法被 bind mount。
+#    ⇒ 挂**目录** /proc/1/net，采集器去读目录里的 dev。
+#
+# ⚠️ **磁盘探针目录必须显式指定**（AGENT_DISK_PROBE）：
+#    没设就直接报错，而不是默默挂错一个盘。
+#    先用 findmnt -T /var/lib/docker 或 df -P /var/lib/docker 核对，
+#    要与 Docker 数据根目录在**同一文件系统**。
+#
+# ============================================================================
+
+services:
+  edge:
+    volumes:
+      - type: bind
+        source: /proc/1/net
+        target: /run/host-metrics/net
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${AGENT_DISK_PROBE:?set the disk probe directory}"
+        target: /run/host-metrics/disk-probe
+        read_only: true
+        bind:
+          create_host_path: false
+
+  direct:
+    volumes:
+      - type: bind
+        source: /proc/1/net
+        target: /run/host-metrics/net
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${AGENT_DISK_PROBE:?set the disk probe directory}"
+        target: /run/host-metrics/disk-probe
+        read_only: true
+        bind:
+          create_host_path: false

@@ -448,6 +448,145 @@ export interface HostDiskUsage {
   buildCache: DiskUsageBucket | null
 }
 
+/**
+ * 一次宿主机指标采样（`POST /hosts/{hostId}/metrics` 的 `current` / `history` 元素）。
+ *
+ * 与后端 `Whalefleet.Application.Abstractions.Metrics.HostMetricsSnapshot` 逐字对应。
+ *
+ * ⚠️ **累计量，不是瞬时值**：`cpu[].seconds` 是各 mode 的**累计**秒数，
+ * `memory[].value` 是字段的当前值。用率必须由**相邻两个采样相减**得到
+ * （见 `utils/host-metrics.ts`）——单份采样推不出使用率。
+ */
+export interface HostMetricsSnapshot {
+  /** 1 分钟平均负载 */
+  load1: number
+  /** 5 分钟平均负载 */
+  load5: number
+  /** 15 分钟平均负载 */
+  load15: number
+  /** 启动时间（Unix 秒） */
+  bootTimeSeconds: number
+  /** 采样时刻（Unix 秒，带小数） */
+  timeSeconds: number
+  /** 各 CPU 核、各 mode 的累计时间 */
+  cpu: HostCpuSample[]
+  /** 内存字段（键名带 `_bytes` 后缀者单位为字节） */
+  memory: HostMemorySample[]
+  /** 被测文件系统的容量口径；采集不到时为 null */
+  disk?: HostDiskSample | null
+  /** 参与聚合的网卡累计收发字节；采集不到时为 null */
+  network?: HostNetworkSample[] | null
+  /** 逐项状态与原因码；旧采样没有这一项时为 null */
+  items?: HostMetricItemStatus[] | null
+  /** 采集来源（`platform-local` / `agent-direct` / `agent-edge`）；旧采样没有时为 null */
+  source?: string | null
+  /** 接收速率（字节/秒）；算不出来时为 null（不是 0） */
+  networkRxBytesPerSecond?: number | null
+  /** 发送速率（字节/秒）；算不出来时为 null（不是 0） */
+  networkTxBytesPerSecond?: number | null
+}
+
+/** 单个 CPU 核、某个 mode 的累计时间（秒）。 */
+export interface HostCpuSample {
+  /** CPU 编号（`"0"`、`"1"`…） */
+  cpu: string
+  /** mode 名（`user` / `nice` / `system` / `idle` / `iowait` / `irq` / `softirq` / `steal`） */
+  mode: string
+  /** 累计秒数 */
+  seconds: number
+  /** 是否属于虚拟机时间那一族（那一族不可计入宿主机使用率） */
+  guest: boolean
+}
+
+/** 一个内存字段。 */
+export interface HostMemorySample {
+  /** 字段名（带单位的已含 `_bytes` 后缀） */
+  key: string
+  /** 字段值 */
+  value: number
+}
+
+/** 被测文件系统的容量口径。 */
+export interface HostDiskSample {
+  /** 被测路径（同一文件系统上的任意路径） */
+  path: string
+  /** 文件系统总容量（字节） */
+  totalBytes: number
+  /** 已用空间（字节） */
+  usedBytes: number
+  /** 非特权用户可用的剩余空间（字节），与 `df` 的 `Avail` 列同口径 */
+  availableBytes: number
+  /** 使用率（0–100），按 `已用 / (已用 + 可用)` 计算 */
+  usedPercent: number
+}
+
+/** 一个网卡的累计收发字节。 */
+export interface HostNetworkSample {
+  /** 接口名 */
+  name: string
+  /** 累计接收字节 */
+  rxBytes: number
+  /** 累计发送字节 */
+  txBytes: number
+}
+
+/**
+ * 一项指标的状态与缺值原因。
+ *
+ * ⚠️ **这是「单个指标项」的状态，与整机状态是两个维度**：
+ * 整机可能整体正常，而磁盘这一项因为没挂只读映射而缺值——
+ * 压成一个布尔值的话，界面只能显示同一句「暂无数据」，
+ * 用户既不知道该等还是该动手，也不知道该找谁。
+ */
+export interface HostMetricItemStatus {
+  /** 指标项名（`cpu` / `memory` / `load` / `disk` / `network`） */
+  item: string
+  /** 状态（`ok` / `missing` / `unsupported` / `awaiting-sample` / `disabled` / `failed`） */
+  state: string
+  /** 缺值原因码；无原因时为 null */
+  reason?: string | null
+}
+
+/**
+ * 采集范围：这一批数据是「在哪儿、量的什么」。
+ *
+ * 磁盘使用率离开「测的是哪个文件系统」就没有意义（容器里的 `/` 和宿主机的 `/`
+ * 完全是两回事）；网速离开「统计了哪几个网卡」也无法核对。
+ */
+export interface HostMetricsScope {
+  /** 被测文件系统的路径；没有磁盘指标时为 null */
+  diskPath?: string | null
+  /** 参与聚合的网卡名 */
+  networkInterfaces: string[]
+}
+
+/**
+ * 单台主机的宿主机指标视图（`POST /hosts/{hostId}/metrics` 的 `data`）。
+ *
+ * 与后端 `Whalefleet.Application.Hosts.HostMetricsView` 逐字对应。
+ *
+ * ⚠️ **`available` 的口径是「现在有没有采到数据」**，不是「这台主机有没有采集能力」：
+ * 平台判不出后者（`host_agents` 表不记录 Agent 版本）。因此
+ * `available=false` 有两种成因——首帧还没到、静默被清理——两者都不该被渲染成
+ * 「负载 0、内存 0」。「不知道」不是「确实是 0」。
+ */
+export interface HostMetricsView {
+  /** 当前是否有可用的宿主机指标 */
+  available: boolean
+  /** 平台最近一次**收到**该主机采样的时刻（接收时刻，不是 Agent 的采样时刻） */
+  lastSeenAt: string | null
+  /** 最近一次采样；从未上报过时为 null */
+  current: HostMetricsSnapshot | null
+  /** 最近的采样序列（由旧到新，最多 60 条） */
+  history: HostMetricsSnapshot[]
+  /** 采集来源（`platform-local` / `agent-direct` / `agent-edge`）；旧采样没有时为 null */
+  source?: string | null
+  /** 采集范围；没有采样时为 null */
+  scope?: HostMetricsScope | null
+  /** 逐项状态与原因码；没有采样时为 null */
+  items?: HostMetricItemStatus[] | null
+}
+
 /** 当前登录用户 */
 export interface CurrentUser {
   id: string
@@ -614,6 +753,146 @@ export interface ContainerSummary {
    * 与详情页那个来自 inspect 的 `exitCode` 是两个来源——列表页只用这一个。
    */
   exitCode: number | null
+}
+
+/**
+ * 单个容器的占用条目（0.19.0 容器使用状态页）。
+ *
+ * ⚠️ **值可以是 `null`**：订阅刚建立时采样泵还没跑出第一帧 ⇒ 该容器确实在跑，
+ * 只是「还没采到数」。界面要显示「采集中」，**不是 0**，也**不是**「—」
+ * （「—」表示「不可采集」）。
+ */
+export interface ContainerUsageEntry {
+  /** 容器完整 ID */
+  containerId: string
+  /** 容器名 */
+  containerName: string
+  /** 镜像名 */
+  image: string
+  /** Docker 原始状态文本 */
+  state: string
+  /**
+   * CPU 占用百分比。
+   *
+   * ⚠️ **以单核 100% 计**，多核可超过 100 ⇒ 它**不是**宿主机的整机百分比，
+   * 两者不可加总、不可相减。首帧为 0（缺前帧），0 **不代表**「没有占用」。
+   */
+  cpuPercent: number | null
+  /** 内存占用字节数；未采到时为 `null` */
+  memoryUsage: number | null
+  /**
+   * 内存上限字节数。
+   *
+   * ⚠️ 守护进程**未设限**时是 `0`（不是 `null`）⇒ 占比不可算，显示「未设限」；
+   * 未采到时才是 `null`。
+   */
+  memoryLimit: number | null
+  /** 接收速率（字节/秒）；首帧为 `null`（需要前后两帧） */
+  networkRxBytesPerSecond: number | null
+  /** 发送速率（字节/秒）；首帧为 `null` */
+  networkTxBytesPerSecond: number | null
+  /** 磁盘读取速率（字节/秒）；首帧或守护进程未给 blkio 时为 `null` */
+  diskReadBytesPerSecond: number | null
+  /** 磁盘写入速率（字节/秒）；首帧或守护进程未给 blkio 时为 `null` */
+  diskWriteBytesPerSecond: number | null
+  /** 采样时刻（ISO 8601）；未采到时为 `null` */
+  sampleTimestamp: string | null
+}
+
+/**
+ * 一台主机的容器占用快照（0.19.0 容器使用状态页）。
+ */
+export interface ContainerUsageResult {
+  /**
+   * 返回的容器条目——**已按筛选条件收敛**，且只含**订阅成功**的容器。
+   */
+  containers: ContainerUsageEntry[]
+  /**
+   * 实际建立采样订阅的容器数（**采样范围**口径，不受筛选影响）。
+   *
+   * ⚠️ 它**可能小于** `runningCount`（每主机有采样上限）⇒ 界面必须标注覆盖率，
+   * 绝不把「采样了 N 个」说成「全机 N 个」。
+   */
+  sampledCount: number
+  /** 当前用户**可见**的运行中容器数（**采样范围**口径，不受筛选影响） */
+  runningCount: number
+  /**
+   * 可见运行中容器里**命中筛选条件**的数量。
+   *
+   * ⚠️ 界面用「响应行数」与它比较来表达筛选覆盖率：
+   * 行数少于它 ⇒ 有匹配但**采样未覆盖**（两者的处置完全不同）。
+   */
+  matchedRunningCount: number
+  /** 是否因为超过每主机采样上限而被截断 */
+  truncated: boolean
+  /**
+   * 历史是否因为超过单次历史上限而被截断。
+   *
+   * ⚠️ 必须如实标注：客户端请求「全部容器」时若悄悄只给一部分，
+   * 界面会把「前 N 个」画成「全部」——那是说谎。
+   */
+  historyTruncated: boolean
+  /**
+   * 短时采样历史（按容器分组，组内按采样时刻升序）。
+   *
+   * 只有请求带了 `historyContainerIds` 或 `historyAllContainers` 时才有内容。
+   */
+  history: ContainerUsageHistory[]
+}
+
+/**
+ * 一个容器的短时采样历史。
+ */
+export interface ContainerUsageHistory {
+  containerId: string
+  /** 采样点，按采样时刻**升序**（旧 → 新） */
+  samples: ContainerUsageSample[]
+}
+
+/**
+ * 短时历史里的一个采样点。
+ *
+ * ⚠️ **字段口径与 `ContainerUsageEntry` 完全一致**——
+ * 趋势图与当前对比必须能互相印证。
+ */
+export interface ContainerUsageSample {
+  /** 采样时刻（ISO 8601） */
+  timestamp: string
+  /** CPU 占用百分比（单核 100%，多核可超过 100） */
+  cpuPercent: number | null
+  /** 内存占用字节数 */
+  memoryUsage: number | null
+  /** 内存上限字节数；守护进程未设限时为 0 */
+  memoryLimit: number | null
+  /** 接收速率（字节/秒）；首帧为 `null` */
+  networkRxBytesPerSecond: number | null
+  /** 发送速率（字节/秒）；首帧为 `null` */
+  networkTxBytesPerSecond: number | null
+  /** 磁盘读取速率（字节/秒）；首帧为 `null` */
+  diskReadBytesPerSecond: number | null
+  /** 磁盘写入速率（字节/秒）；首帧为 `null` */
+  diskWriteBytesPerSecond: number | null
+}
+
+/**
+ * 容器占用查询请求（**全部字段可选**）。
+ *
+ * ⚠️ 不带任何字段时与「不带请求体」等价——既有调用方式必须仍然可用。
+ */
+export interface ContainerUsageRequest {
+  /** 关键字：按容器名 / 镜像名 / 容器 ID 模糊匹配（不区分大小写） */
+  search?: string
+  /** Docker 标签：键名或 `键=值`（区分大小写） */
+  label?: string
+  /** 要取短时历史的容器标识（点名优先于 `historyAllContainers`） */
+  historyContainerIds?: string[]
+  /**
+   * 是否要取**当前结果里全部容器**的短时历史。
+   *
+   * ⚠️ 趋势图的默认口径是「画全部容器」——前端不该为了画一张图先拼出几十个容器 ID；
+   * 而「不要历史」与「要全部历史」必须能区分开，所以不能用「列表为空」表达后者。
+   */
+  historyAllContainers?: boolean
 }
 
 /** 容器列表的分页结果 */
@@ -833,6 +1112,10 @@ export interface ContainerStatsSample {
   networkRxBytesPerSecond: number | null
   /** 发送速率（字节/秒）；首帧为 null */
   networkTxBytesPerSecond: number | null
+  /** 磁盘读取速率（字节/秒）；首帧或守护进程未给 blkio 时为 null */
+  diskReadBytesPerSecond: number | null
+  /** 磁盘写入速率（字节/秒）；首帧或守护进程未给 blkio 时为 null */
+  diskWriteBytesPerSecond: number | null
   /** 采样时刻（ISO 8601） */
   timestamp: string
 }

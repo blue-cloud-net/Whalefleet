@@ -171,6 +171,24 @@ const routes: RouteRecordRaw[] = [
         }
       },
       {
+        // 宿主机指标配置帮助（0.19.0）：页脚与概览页里某项显示「—」时，
+        // 浮层里的「打开配置帮助 ↗」会带着**具体章节**跳到这里。
+        //
+        // ⚠️ **不进侧边栏**：它不是「一个可以去逛的页面」，而是缺值时的**出口**。
+        //    放进菜单里只会多一个没人点得懂的入口。
+        // ⚠️ 章节定位靠 URL hash（见 `HostMetricsHelpView`），
+        //    因此路由必须允许 hash 变化——`scrollBehavior` 也已按 hash 分支处理。
+        path: 'help/host-metrics',
+        name: 'host-metrics-help',
+        component: () => import('@/views/HostMetricsHelpView.vue'),
+        meta: {
+          scope: 'global',
+          showInSidebar: false,
+          icon: 'i-carbon-help',
+          title: 'nav.hostMetricsHelp'
+        }
+      },
+      {
         // 全局设置：**声明在管理组之后**，侧边栏才会把它渲染成管理区下面独立的一组。
         // 菜单顺序直接取路由表声明顺序（见 SidebarNav.navItems），所以「排在下面」
         // 靠的是这里的位置，而不是额外的排序字段。
@@ -353,7 +371,10 @@ const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior: () => ({ top: 0 })
+  // ⚠️ **hash 要单独处理**：宿主机指标帮助页靠 URL hash 落到具体章节
+  //    （页脚浮层里的「打开配置帮助 ↗」带的就是 hash）。
+  //    统一返回 `top: 0` 会把刚打开的页面又滚回顶部——用户看到的是「没跳过去」。
+  scrollBehavior: (to) => (to.hash ? { el: to.hash, behavior: 'smooth' } : { top: 0 })
 })
 
 // ===== 路由守卫 =====

@@ -138,48 +138,13 @@ public sealed partial class ContainerService
         ArgumentException.ThrowIfNullOrWhiteSpace(hostId);
         ArgumentNullException.ThrowIfNull(request);
 
-        var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
         var filter = ResolveStateFilter(request);
         var project = ResolveProject(request.Project);
 
-        // 计数覆盖所有状态，切换状态时可复用同一份 Docker 快照。
-        var containers = await _snapshots.GetOrFetchAsync(
-            hostId,
-            true,
-            project,
-            async token =>
-            {
-                var list = await DockerErrorTranslator.ExecuteAsync(
-                    () => client.Containers.ListContainersAsync(
-                        new ContainersListParameters
-                        {
-                            All = true,
-                            Filters = BuildFilters(project),
-                        },
-                        token),
-                    "容器列表",
-                    token).ConfigureAwait(false);
-
-                // 复制一份：缓存持有的是独立快照，不能跟着本次调用的产物一起被改
-                return [.. list];
-            },
-            cancellationToken).ConfigureAwait(false);
-
         // 分面计数包含项目、标签、搜索及权限过滤，当前状态仅影响分页结果。
-        var scoped = ApplyProjectScope(containers, project);
+        var scoped = await this.FetchContainersAsync(hostId, project, cancellationToken).ConfigureAwait(false);
         var matching = ApplySearch(scoped, request.Search, request.Label);
-        var host = await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false);
-        var visible = new List<ContainerListResponse>();
-        var effectivePermissions = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
-        foreach (var container in matching)
-        {
-            var effective = await _authorization.GetPermissionsAsync(host.Id, container.ID, cancellationToken).ConfigureAwait(false);
-            if (effective.Contains(Permission.ContainerRead))
-            {
-                effectivePermissions[container.ID] = effective;
-                visible.Add(container);
-            }
-        }
+        var (visible, effectivePermissions) = await this.FilterVisibleAsync(hostId, matching, cancellationToken).ConfigureAwait(false);
         var counts = CountFacets(visible);
         var filtered = ApplyState(visible, filter);
 
@@ -399,6 +364,123 @@ public sealed partial class ContainerService
             && container.Labels.TryGetValue(ComposeLabels.Project, out var value)
             && String.Equals(value, project, StringComparison.Ordinal)
             && !IsOneOff(container))];
+    }
+
+    /// <summary>
+    /// 取主机上的容器快照（已按项目范围收敛）。
+    /// </summary>
+    /// <param name="hostId">主机标识（主机名）。</param>
+    /// <param name="project">Compose 项目名；为空表示不限项目。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>容器快照。</returns>
+    /// <remarks>
+    /// <b>为什么抽出来</b>：容器列表与容器占用页都要「取全量容器快照」，
+    /// 而这条路径要经过<b>快照缓存</b>——两处各写一遍的话，
+    /// 缓存键与过滤串很容易漂移（同一个缓存键却带不同的项目过滤）。
+    /// </remarks>
+    private async Task<IReadOnlyList<ContainerListResponse>> FetchContainersAsync(
+        string hostId,
+        string? project,
+        CancellationToken cancellationToken)
+    {
+        var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
+
+        // 计数覆盖所有状态，切换状态时可复用同一份 Docker 快照。
+        var containers = await _snapshots.GetOrFetchAsync(
+            hostId,
+            true,
+            project,
+            async token =>
+            {
+                var list = await DockerErrorTranslator.ExecuteAsync(
+                    () => client.Containers.ListContainersAsync(
+                        new ContainersListParameters
+                        {
+                            All = true,
+                            Filters = BuildFilters(project),
+                        },
+                        token),
+                    "容器列表",
+                    token).ConfigureAwait(false);
+
+                // 复制一份：缓存持有的是独立快照，不能跟着本次调用的产物一起被改
+                return [.. list];
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return ApplyProjectScope(containers, project);
+    }
+
+    /// <summary>
+    /// 按容器级读权限过滤容器。
+    /// </summary>
+    /// <param name="hostId">主机标识（主机名）。</param>
+    /// <param name="containers">待过滤的容器集合。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>可见容器与其有效权限集。</returns>
+    /// <remarks>
+    /// ⚠️ **过滤先于计数**：不可见的容器既不出现在结果里，也不计入任何计数，
+    /// 否则「这台机器上有几个看不见的容器」本身就是信息泄露。
+    /// </remarks>
+    private async Task<(List<ContainerListResponse> Visible, Dictionary<string, IReadOnlySet<string>> Permissions)> FilterVisibleAsync(
+        string hostId,
+        IReadOnlyList<ContainerListResponse> containers,
+        CancellationToken cancellationToken)
+    {
+        var host = await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false);
+        var visible = new List<ContainerListResponse>();
+        var effectivePermissions = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
+
+        foreach (var container in containers)
+        {
+            var effective = await _authorization.GetPermissionsAsync(host.Id, container.ID, cancellationToken).ConfigureAwait(false);
+            if (effective.Contains(Permission.ContainerRead))
+            {
+                effectivePermissions[container.ID] = effective;
+                visible.Add(container);
+            }
+        }
+
+        return (visible, effectivePermissions);
+    }
+
+    /// <summary>
+    /// 列出可见的运行中容器，并按关键字与标签给出匹配子集。
+    /// </summary>
+    /// <param name="hostId">主机标识（主机名）。</param>
+    /// <param name="search">关键字；为空时不做关键字过滤。</param>
+    /// <param name="label">Docker 标签键或键值对；为空时不做标签过滤。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>取数范围（采样范围 + 展示范围）。</returns>
+    /// <remarks>
+    /// <para><b>为什么把「采样范围」与「展示范围」分成两段</b>：
+    /// 采样范围决定「谁在被采样」，展示范围决定「谁出现在界面上」。
+    /// 筛选<b>只</b>收敛展示范围 ⇒ 换关键字不会让另一批容器接管 Docker 流，
+    /// 也不会让「采样覆盖率」随筛选条件漂移。</para>
+    /// <para><b>为什么筛选语义与容器列表完全一致</b>：复用 <see cref="ApplySearch"/>，
+    /// 免得「列表里搜得到、占用页搜不到」——两处规则各写一遍，迟早会漂。</para>
+    /// </remarks>
+    public async Task<ContainerUsageScope> ListUsageScopeAsync(
+        string hostId,
+        string? search,
+        string? label,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hostId);
+
+        // ⚠️ **权限过滤在筛选之前**：先筛后授权会让「不可见的容器命中了几个」成为可观测的副作用。
+        var scoped = await this.FetchContainersAsync(hostId, null, cancellationToken).ConfigureAwait(false);
+        var (visible, _) = await this.FilterVisibleAsync(hostId, scoped, cancellationToken).ConfigureAwait(false);
+
+        // 占用排名只关心「还活着」的容器：已停止的不占资源，混进来只会稀释排名。
+        var running = ApplyState(visible, StateFilter.Running);
+
+        // 展示范围 = 采样范围 ∩ 筛选条件
+        var matched = ApplySearch(running, search, label);
+
+        return new ContainerUsageScope(
+            [.. running.Select(MapSummary)],
+            [.. matched.Select(MapSummary)]);
     }
 
     /// <summary>

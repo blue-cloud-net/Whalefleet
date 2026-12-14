@@ -8,7 +8,9 @@ import type {
   ContainerRecreatedResult,
   ContainerRenamedResult,
   ContainerTerminalToken,
-  ContainerUpdatedResult
+  ContainerUpdatedResult,
+  ContainerUsageRequest,
+  ContainerUsageResult
 } from '@/types/api'
 
 /**
@@ -647,5 +649,36 @@ export function addContainerVolumes(
     url: `${base(hostId)}/add-volumes`,
     method: 'post',
     data: { containerId, volumes, start }
+  })
+}
+
+/**
+ * 查询一台主机的**容器占用快照**（0.19.0 容器使用状态页）。
+ *
+ * ## 为什么是 POST 且没有请求体
+ * 与本项目的 RPC 风格一致（读操作也走 POST，见 `docs/api-spec.md`）；
+ * `hostId` 只出现在路径里，请求体无内容。
+ *
+ * ## 返回什么
+ * 服务端已把「枚举容器 → 容器级权限过滤 → 采样 → 聚合成排名」做完，
+ * 前端只拿结果排序展示 ⇒ 不必自己订阅几十个容器。
+ *
+ * @param hostId 主机标识（主机名）。
+ * @param signal 中断信号（轮询切换主机时用来取消在途请求）。
+ */
+export function getContainerUsage(
+  hostId: string,
+  body?: ContainerUsageRequest,
+  signal?: AbortSignal
+): Promise<ContainerUsageResult> {
+  return request<ContainerUsageResult>({
+    url: `${base(hostId)}/usage`,
+    method: 'post',
+    // ⚠️ **没有筛选条件时不发请求体**：这个端点历史上就是「无 Body 的 POST」，
+    // 空请求体是最常见也最省事的那条路径。
+    data: body,
+    // 轮询失败不该弹全局提示：一次主机故障会在页面上刷出几十条一模一样的错误条。
+    silent: true,
+    signal
   })
 }

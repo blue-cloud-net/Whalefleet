@@ -9,13 +9,16 @@ using Whalefleet.Application.Abstractions;
 using Whalefleet.Infrastructure.Persistence.Auth;
 using Whalefleet.Infrastructure.Sessions;
 using Whalefleet.Application.Abstractions.Notify;
+using Whalefleet.Application.Abstractions.Metrics;
 using Whalefleet.Application.Abstractions.Persistence;
 using Whalefleet.Application.Abstractions.Terminal;
 using Whalefleet.Application.Alerting;
 using Whalefleet.Application.Images;
 using Whalefleet.Core.Auth;
+using Whalefleet.Infrastructure.Agents;
 using Whalefleet.Infrastructure.Docker;
 using Whalefleet.Infrastructure.Permissions;
+using Whalefleet.Infrastructure.Metrics;
 using Whalefleet.Infrastructure.Persistence;
 using Whalefleet.Infrastructure.Security;
 
@@ -73,6 +76,23 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<DockerClientPool>();
         services.AddSingleton<IDockerClientPool>(static provider => provider.GetRequiredService<DockerClientPool>());
         services.AddSingleton<IDockerClientPoolMaintenance>(static provider => provider.GetRequiredService<DockerClientPool>());
+
+        // 指标仓储（0.19.0）：进程内单例，是所有埋点的唯一出口。
+        // 刻意放在 Infrastructure 层——注册表要实现 Prometheus 文本渲染，
+        // 而 Application 层只认 IMetricsRegistry 抽象，不该知道任何实现细节。
+        // 注册**进程级共享实例**（不是每次 new）：静态调用点（DockerErrorTranslator）
+        // 通过 MetricsSink 写入的必须是同一个仓储，否则同一进程的指标会分裂成两半。
+        services.AddSingleton<IMetricsRegistry>(MetricsRegistry.Shared);
+
+        // 宿主机指标存储（0.19.0）：进程内单例，保留最近一次采样与 60 点环形缓冲。
+        // 以两个身份暴露同一实例：基础设施侧用它写指标，应用侧通过只读抽象读。
+        services.AddSingleton<HostMetricsStore>();
+        services.AddSingleton<IHostMetricsStore>(static provider => provider.GetRequiredService<HostMetricsStore>());
+
+        // 平台本地宿主机指标采集器（0.19 阶段二）：读 /proc 与探针目录。
+        // 单例：它本身无状态（每次采集重新读文件），但选项对象是单例，
+        // 所以挂在容器里能避免每次采样都重新解析一遍配置。
+        services.AddSingleton<LocalHostMetricsCollector>();
 
         // 时间源：池用它判定空闲，回收任务用它驱动定时器。测试可覆盖为假时间。
         services.TryAddSingleton(TimeProvider.System);

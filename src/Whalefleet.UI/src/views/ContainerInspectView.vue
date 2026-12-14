@@ -879,7 +879,7 @@ watch(
                   <dd>{{ detail.hostConfig.privileged ? t('container.detail.yes') : t('container.detail.no') }}</dd>
                 </div>
                 <div v-if="detail.hostConfig.logDriver">
-                  <dt>{{ t('container.create.logDriver') }}</dt><dd>{{ detail.hostConfig.logDriver }}</dd>
+                  <dt>{{ t('container.advanced.logDriver') }}</dt><dd>{{ detail.hostConfig.logDriver }}</dd>
                 </div>
                 <div v-if="detail.hostConfig.readOnlyRootFilesystem != null">
                   <dt>{{ t('container.detail.readOnlyRootFilesystem') }}</dt>
@@ -907,7 +907,7 @@ watch(
                   <dd class="font-mono text-xs">{{ orDash(detail.config.hostname) }}</dd>
                 </div>
                 <div>
-                  <dt>{{ t('container.create.user') }}</dt><dd>{{ orDash(detail.config.user) }}</dd>
+                  <dt>{{ t('container.advanced.user') }}</dt><dd>{{ orDash(detail.config.user) }}</dd>
                 </div>
                 <div>
                   <dt>{{ t('container.create.tty') }}</dt>

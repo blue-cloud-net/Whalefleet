@@ -254,7 +254,16 @@
     "operationFailed": "操作失败"
   },
   "container": {
-    "imageUpdate": {
+    "runCommand": {
+      "copied": "已复制到剪贴板",
+      "copy": "复制",
+      "copyFailed": "复制失败，请从文本框手动复制。",
+      "save": "保存为文件",
+      "sensitiveHint": "这段定义里可能含明文环境变量（如口令），复制前请确认去处。",
+      "subtitleCompose": "可直接粘进 Compose 文件 services: 之下的片段。",
+      "subtitleDockerRun": "可直接粘进终端的 docker run 命令。",
+      "title": "生成可复制的启动定义"
+    },    "imageUpdate": {
       "title": "镜像更新",
       "checkAll": "全部检查",
       "check": "检查",
@@ -1139,6 +1148,7 @@
     "groupManage": "管理",
     "groupSettings": "设置",
     "hostDashboard": "概览",
+    "hostMetricsHelp": "宿主机指标帮助",
     "hosts": "主机管理",
     "images": "镜像",
     "networks": "网络",
@@ -1367,6 +1377,9 @@
     "title": "所有服务器"
   },
   "page": {
+    "alerts": {
+      "subtitle": "配置容器与主机的告警规则，按严重度分级并通过通知渠道下发。"
+    },
     "containers": {
       "subtitle": "查看主机上的容器，启动 / 停止 / 重启 / 删除，或从镜像新建一个。"
     },
@@ -1706,7 +1719,6 @@
     "updatedAt": "更新于 {time}"
   },
   "status": {
-    "cpu": "CPU 使用率",
     "diskUsage": {
       "buildCache": "构建缓存",
       "containers": "容器",
@@ -1720,11 +1732,77 @@
     "events": "近期事件",
     "eventsHint": "容器启停等操作事件已通过 SignalR 实时推送，与实时指标同一条通道。",
     "eventsPending": "事件流尚未接入",
-    "memory": "内存使用率",
-    "network": "网络 I/O",
-    "realtime": "实时指标",
-    "realtimeHint": "宿主机级 CPU / 内存 / 网络不在支持范围——Docker API 无此端点；容器级指标请看容器列表。磁盘用量来自 system/df。",
-    "unsupported": "不支持"
+    "tab": {
+      "containerUsage": "容器占用",
+      "hostMetrics": "主机指标"
+    },
+    "usage": {
+      "caliberHint": "CPU 以单核 100% 计，可超过 100%，与宿主机 CPU% 不可加总或相减。内存按占用量统计（未设上限的容器不显示占比）。网络与磁盘是速率，首帧未采到时显示「—」。",
+      "caliberTitle": "口径说明",
+      "chartCurrent": "当前",
+      "chartTrend": "趋势",
+      "chartLabels": {
+        "cpu": "CPU",
+        "diskRead": "磁盘读",
+        "diskWrite": "磁盘写",
+        "memory": "内存",
+        "networkRx": "网络收",
+        "networkTx": "网络发"
+      },
+      "chip": {
+        "coverage": "覆盖率",
+        "running": "运行中",
+        "sampled": "已采样"
+      },
+      "columns": {
+        "cpu": "CPU %",
+        "diskRead": "磁盘读",
+        "diskWrite": "磁盘写",
+        "image": "镜像",
+        "memory": "内存",
+        "name": "容器名",
+        "networkRx": "网络收",
+        "networkTx": "网络发",
+        "sampledAt": "采样时刻",
+        "state": "状态"
+      },
+      "comparisonChart": "容器当前占用对比图",
+      "comparisonEmpty": "无可比较的容器",
+      "comparisonLimited": "前 {shown}／共 {total}",
+      "coverage": "匹配 {matched} 个容器，其中 {sampled} 个已纳入采样",
+      "empty": "这台主机上没有运行中的容器",
+      "failed": "容器占用查询失败",
+      "hint": "只统计当前用户可见、正在运行的容器。",
+      "historyTruncated": "短历史已达单次取数上限，只画出了其中一部分容器。",
+      "labelPlaceholder": "Docker 标签（键或键=值）",
+      "lastUpdated": "最近更新：{time}",
+      "noLimit": "未设限",
+      "noMatch": "没有容器匹配当前筛选条件",
+      "paused": "暂停",
+      "pausedHint": "自动刷新已暂停，可点「刷新」手动取数。",
+      "pausedState": "已暂停",
+      "peak": "峰值",
+      "refresh": "刷新",
+      "refreshInterval": "刷新频率",
+      "refreshSeconds": "{seconds} 秒",
+      "sampling": "采集中",
+      "scope": "共 {running} 个可见运行中容器，匹配 {matched} 个",
+      "searchPlaceholder": "容器名 / 镜像 / ID",
+      "selectAll": "全选当前结果",
+      "selectContainer": "选择容器 {name}",
+      "selectContainers": "选择要比较的容器",
+      "sortAsc": "当前升序",
+      "sortDefault": "当前默认排序（CPU 降序）",
+      "sortDesc": "当前降序",
+      "sortHint": "点击按此列排序",
+      "title": "容器占用",
+      "trendChart": "容器短时趋势图",
+      "trendManySeries": "已画 {count} 条曲线，可能不易阅读；勾选若干容器可聚焦对比。",
+      "truncated": "已达每主机采样上限，其余容器未统计",
+      "viewChart": "图表视图",
+      "viewSwitch": "视图切换",
+      "viewTable": "表格视图"
+    }
   },
   "theme": {
     "color": {
@@ -1898,6 +1976,8 @@
       "mismatch": "两次输入的密码不一致",
       "newPassword": "新密码",
       "oldPassword": "原密码",
+      "optionalDescription": "修改后全部会话会被撤销，请用新密码重新登录。",
+      "optionalTitle": "修改密码",
       "submit": "修改密码",
       "title": "必须先修改密码"
     }
@@ -2098,7 +2178,9 @@
       "progress": "已上传 {percent}%"
     },
     "empty": "这个目录是空的",
-    "truncated": "目录条目过多，只显示了前一部分",
+    "truncated": "目录条目过多，只显示了按名称排序的前一部分；用下面的路径框可以直接跳到子目录。",
+    "pathPlaceholder": "输入路径，如 /var/lib",
+    "jump": "跳转",
     "loadFailed": "目录列举失败",
     "writeDisabled": "管理员已禁用文件写入",
     "overwriteHint": "同名文件会被覆盖，请确认后再上传",
@@ -2218,19 +2300,136 @@
       "1412": "这个标签已经有更新策略了"
     }
   },
-  "sidebar": {
-    "hostCard": {
-      "running": "运行",
-      "cpu": "CPU",
-      "memoryLimit": "内存上限",
-      "cpuValue": "{count} 核",
-      "viewStatus": "查看状态"
-    }
-  },
   "statusbar": {
     "mock": "MOCK 数据",
-    "docker": "Docker",
-    "running": "运行",
-    "cpuValue": "{count} 核"
+    "docker": "Docker"
+  },
+  "hostMetrics": {
+    "cpu": "CPU 使用率",
+    "cpuTrend": "CPU 使用率趋势",
+    "disk": "磁盘",
+    "diskTrend": "磁盘使用率趋势",
+    "failed": "更新失败",
+    "load": "平均负载",
+    "load1": "1 分钟负载",
+    "load15": "15 分钟负载",
+    "load5": "5 分钟负载",
+    "loadTrend": "平均负载趋势",
+    "loading": "正在读取…",
+    "memory": "内存",
+    "memoryTrend": "内存使用率趋势",
+    "needsAgent": "需要 Agent 或平台本地采集",
+    "network": "网络",
+    "networkRx": "下行",
+    "networkRxTrend": "接收速率趋势",
+    "networkTx": "上行",
+    "networkTxTrend": "发送速率趋势",
+    "networkTrend": "网络速率趋势",
+    "noSample": "暂未收到采样",
+    "offline": "主机离线",
+    "pause": "暂停",
+    "pendingHint": "尚未采集",
+    "resume": "继续",
+    "retry": "重试",
+    "staleAgo": "更新中断 · 最后收到 {seconds} 秒前",
+    "title": "实时性能",
+    "trend": "查看趋势",
+    "updatedAgo": "{seconds} 秒前更新",
+    "window": "近 60 个采样",
+    "connection": {
+      "agentDirect": "Agent 直连",
+      "agentEdge": "Agent Edge",
+      "docker": "Docker 直连（Socket / TCP）"
+    },
+    "help": {
+      "open": "打开配置帮助"
+    },
+    "item": {
+      "cpu": "CPU",
+      "memory": "内存",
+      "load": "平均负载",
+      "disk": "磁盘",
+      "network": "网络"
+    },
+    "state": {
+      "ok": "正常",
+      "missing": "缺值",
+      "unsupported": "不支持",
+      "awaitingSample": "等待采样",
+      "disabled": "已禁用",
+      "failed": "失败"
+    },
+    "reason": {
+      "collectionDisabled": "采集已关闭",
+      "notMounted": "没有挂上只读探针",
+      "permissionDenied": "权限不足",
+      "pathMismatch": "探测路径与 Docker 数据目录不一致",
+      "interfaceMissing": "找不到目标网卡",
+      "agentTooOld": "Agent 版本太旧，没有这一项",
+      "unsupportedPlatform": "当前平台不支持这一项",
+      "awaitingSample": "尚未收到采样",
+      "parseFailed": "采样解析失败"
+    }
+  },
+  "hostMetricsHelp": {
+    "title": "宿主机指标配置帮助",
+    "subtitle": "页脚与概览页的每一项读数都来自宿主机采样。某一项显示「—」时，往下找到对应章节即可。",
+    "toc": "本页章节",
+    "collection": {
+      "title": "采集方式与开关",
+      "body": "宿主机指标有三条采集路径，平台会自动使用当前主机能走通的那条：\n• 本地 Socket 模式：Whalefleet 容器自己采宿主机的 CPU、内存、负载、磁盘使用率与双向网速，不需要额外安装 Agent。\n• Agent 直连 / Agent Edge：由主机上的 Agent 采集并上报，与平台本地采集共用同一份采样契约；旧版 Agent 不会被断开，只是没有磁盘与网络两项。\n站内采集、查询与过期清理始终执行，与 Prometheus 导出开关无关：METRICS__ENABLED 只决定 /metrics 端点是否对外暴露。"
+    },
+    "disk": {
+      "title": "磁盘使用率",
+      "body": "磁盘使用率测的是「被测路径所在文件系统」的容量口径，因此必须能看到宿主机的那块盘：\n• 把宿主机的探针目录以只读方式挂进 Whalefleet 容器，例如把宿主的一个目录挂到 /run/host-metrics/disk-probe。\n• 容器启动时会用引擎自报的 Docker 数据根目录核对挂载点是否与它属于同一个文件系统；不一致时该项显示「—」，原因写「探测路径与 Docker 数据目录不一致」。\n• 不要把 Docker 数据目录本身挂进去：容器只需要对它做一次 statvfs 拿容量，不需要读写它。\n挂载写法见 deployments/docker-compose.host-metrics.example.yml。"
+    },
+    "network": {
+      "title": "双向网速",
+      "body": "双向网速来自网卡累计收发字节的差分，因此需要看到宿主机的网卡计数器：\n• 把宿主机的 /proc/1/net 目录以只读方式挂进容器，采集器读目录里的 dev 文件。容器内的 /proc/net/dev 是容器自己网络命名空间的视图（只有 lo 与 eth0），拿它算网速会得到一个与宿主无关的数字。\n• ⚠️ 必须挂「目录」而不是单个文件：挂 /proc/1/net/dev 会直接失败并报「no such file or directory」——procfs 的 net 文件不是普通文件（大小恒为 0，内容按读取时生成），没法被 bind mount。\n• 平台按配置的网卡名做聚合，网卡名以宿主机为准（eth0、enp3s0 等），不是容器里的名字。\n• 速率由平台用相邻两次采样相减得到；计数器回退（重启）或两次采样之间网卡集合变化时算不出来，此时显示「—」而不是 0。"
+    },
+    "compose": {
+      "title": "Compose 片段",
+      "body": "把下面这段接到 compose 文件里（只读挂载；create_host_path 不要开，否则源路径不存在时 Docker 会悄悄建一个同名空目录挂进去，表现为「网卡一直缺值」却查不出原因）。完整示例见 deployments/docker-compose.host-metrics.example.yml。"
+    },
+    "compat": {
+      "title": "兼容范围",
+      "body": "本版的兼容范围：\n• 支持：原生 Linux Docker Engine。\n• 待实测：WSL2 发行版内独立运行的 Docker Engine。尚未在真实环境跑通，界面会给出正确的原因码，但不承诺数值口径与原生 Linux 完全一致。\n• 不纳入：Windows Docker Desktop（含 WSL2 后端与 WSL 集成）、Windows 原生宿主机、macOS。\n这些环境下的宿主机指标显示「—」，原因写「当前平台不支持这一项」；容器指标不受影响。"
+    },
+    "reasons": {
+      "title": "缺值原因对照",
+      "intro": "页脚浮层里的原因码与下表一一对应。浮层只说「为什么没有」，改法在这里。",
+      "columns": {
+        "code": "原因码",
+        "meaning": "含义",
+        "action": "怎么办"
+      },
+      "collectionDisabled": {
+        "action": "平台侧的本地采集被关掉了：把 LOCALHOSTMETRICS__ENABLED 设为 true 后重启容器。"
+      },
+      "notMounted": {
+        "action": "本地 Socket 模式要把宿主机的探针目录以只读方式挂进容器；挂载写法见上面「磁盘使用率」一节。"
+      },
+      "permissionDenied": {
+        "action": "容器内的用户读不到被测路径。确认挂的是一个目录（不是单个文件），且该路径对容器内的用户可读。"
+      },
+      "pathMismatch": {
+        "action": "探针挂载点与 Docker 数据根目录不在同一个文件系统，量到的容量会是另一块盘。用 findmnt -T 或 df -P 核对后改挂载源。"
+      },
+      "interfaceMissing": {
+        "action": "配置的网卡名在这台主机上不存在。先用 ip -br link 看清楚接口名（宿主机口径，不是容器里的名字），再改 HOST_METRICS_NIC。"
+      },
+      "agentTooOld": {
+        "action": "这台主机上的 Agent 早于 0.19，没有实现磁盘与网络采集。升级 Agent 即可，其余指标不受影响。"
+      },
+      "unsupportedPlatform": {
+        "action": "本版只支持原生 Linux Docker Engine 与 WSL2 发行版内的独立 Docker Engine；Windows Docker Desktop、Windows 原生宿主机与 macOS 不在本版范围内。"
+      },
+      "awaitingSample": {
+        "action": "采集刚开启，或 Agent 刚连上。等一个采样周期（默认 15 秒）即可。"
+      },
+      "parseFailed": {
+        "action": "宿主机返回的内容与预期格式不符（例如 /proc/stat 缺行）。先在宿主机上确认该文件可读且内容正常。"
+      }
+    }
   }
 }

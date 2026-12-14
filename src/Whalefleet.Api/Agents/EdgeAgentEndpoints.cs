@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 
 using Whalefleet.Agent.Transport;
+using Whalefleet.Application.Abstractions.Metrics;
 using Whalefleet.Infrastructure.Agents;
 
 namespace Whalefleet.Api.Agents;
@@ -52,9 +53,11 @@ public sealed class EdgeAgentEndpoints(AgentConnectionStore store, AgentSessions
 }
 
 [Authorize(AuthenticationSchemes = AgentAuthentication.SchemeName)]
-internal sealed class EdgeAgentHub(AgentConnectionStore store, AgentSessions sessions) : Hub
+internal sealed class EdgeAgentHub(
+    AgentConnectionStore store, AgentSessions sessions, HostMetricsStore metrics) : Hub
 {
     private const string _hostKey = "AgentHostId";
+    private const string _hostNameKey = "AgentHostName";
 
     [HubMethodName("Register")]
     public async Task RegisterAsync(Guid ticket, Guid sessionId)
@@ -75,6 +78,7 @@ internal sealed class EdgeAgentHub(AgentConnectionStore store, AgentSessions ses
         }
 
         this.Context.Items[_hostKey] = binding.Id;
+        this.Context.Items[_hostNameKey] = binding.HostName;
     }
 
     public void Frame(TunnelFrame frame)
@@ -90,6 +94,27 @@ internal sealed class EdgeAgentHub(AgentConnectionStore store, AgentSessions ses
         if (this.Context.Items.TryGetValue(_hostKey, out var value) && value is Guid id)
         {
             sessions.Heartbeat(id, this.Context.ConnectionId);
+        }
+    }
+
+    /// <summary>
+    /// 接收 Agent 主动上报的宿主机指标。
+    /// </summary>
+    /// <param name="sample">采样。</param>
+    /// <remarks>
+    /// <para><b>边缘模式下指标由 Agent 推</b>（与直连模式的「平台拉」相对）。</para>
+    /// <para><b>主机名取自注册时的绑定</b>，不采信载荷里的主机名——
+    /// 载荷里的主机名是 Agent 自己写的，写错了就会把指标挂到不存在的机器上。</para>
+    /// </remarks>
+    [HubMethodName("ReportHostMetrics")]
+    public void ReportHostMetrics(HostMetricsSample sample)
+    {
+        ArgumentNullException.ThrowIfNull(sample);
+
+        if (this.Context.Items.TryGetValue(_hostKey, out var value) && value is Guid id
+            && this.Context.Items.TryGetValue(_hostNameKey, out var name) && name is string hostName)
+        {
+            metrics.Record(hostName, sample, HostMetricSources.AgentEdge);
         }
     }
 

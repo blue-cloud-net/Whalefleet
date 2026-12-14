@@ -13,6 +13,7 @@ using Whalefleet.Application.Abstractions.Agents;
 using Whalefleet.Application.Abstractions.Realtime;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.Docker;
+using Whalefleet.Application.Metrics;
 
 namespace Whalefleet.Application.Containers;
 
@@ -41,6 +42,7 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
     private readonly ILogger<ContainerStreamService> _logger;
     private readonly RealtimeOptions _options;
     private readonly IAgentHostAccess? _agents;
+    private readonly ContainerMetricsWriter? _metrics;
 
     /// <summary>
     /// 初始化容器流服务。
@@ -48,11 +50,19 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
     /// <param name="accessor">主机访问器（解析主机并取得 Docker 客户端）。</param>
     /// <param name="logger">日志。</param>
     /// <param name="options">实时通道选项。</param>
-    /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
+    /// <param name="agents">Agent 主机访问（可选）。</param>
+    /// <param name="metrics">容器指标写入器（可选）。</param>
+    /// <exception cref="ArgumentNullException">任一必需依赖为 <see langword="null"/>。</exception>
+    /// <remarks>
+    /// <b>指标写入器是可选的</b>：它是 0.19.0 才有的旁路能力，
+    /// 不该让既有调用方（测试里的手工构造）被迫改动。
+    /// </remarks>
     public ContainerStreamService(
         IDockerHostAccessor accessor,
         ILogger<ContainerStreamService> logger,
-        IOptions<RealtimeOptions> options, IAgentHostAccess? agents = null)
+        IOptions<RealtimeOptions> options,
+        IAgentHostAccess? agents = null,
+        ContainerMetricsWriter? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(accessor);
         ArgumentNullException.ThrowIfNull(logger);
@@ -62,6 +72,7 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
         _logger = logger;
         _options = options.Value;
         _agents = agents;
+        _metrics = metrics;
     }
 
     /// <inheritdoc />
@@ -164,7 +175,13 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
                 SingleWriter = true,
             });
 
-        var pump = new StatsPump(channel.Writer);
+        // 镜像名与创建时间只能从 inspect 拿（采样帧里没有）。
+        // 取不到就不写容器指标——总比挂一个空标签或错的标签强。
+        var context = _metrics is null
+            ? null
+            : await this.ResolveContainerMetricContextAsync(client, containerId, cancellationToken).ConfigureAwait(false);
+
+        var pump = new StatsPump(channel.Writer, _metrics, hostId, context);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -180,6 +197,13 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
         finally
         {
             await linked.CancelAsync().ConfigureAwait(false);
+
+            // 采样泵停了 ⇒ 这个容器的序列必须消失。
+            // 否则 Prometheus 永远收不到 stale marker，面板上会一直显示一个已经不在的容器。
+            if (context is not null && pump.LastContainerName is { Length: > 0 } containerName)
+            {
+                ContainerMetricsWriter.Remove(hostId, containerName, context.Image);
+            }
         }
 
         var failure = completion.Task.IsFaulted ? completion.Task.Exception?.GetBaseException() : null;
@@ -187,6 +211,43 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
         if (failure is not null)
         {
             throw DockerErrorTranslator.TranslateException(failure, $"容器 {containerId} 的资源采样流");
+        }
+    }
+
+    /// <summary>
+    /// 读取容器的镜像名与创建时间（容器指标的 <c>image</c> 标签与
+    /// <c>container_start_time_seconds</c> 只能从这里拿——采样帧里没有）。
+    /// </summary>
+    /// <param name="client">Docker 客户端。</param>
+    /// <param name="containerId">容器标识。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>上下文；取不到时返回 <see langword="null"/>（此时该容器不写指标）。</returns>
+    private async Task<ContainerMetricContext?> ResolveContainerMetricContextAsync(
+        IDockerClient client, string containerId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var inspect = await client.Containers.InspectContainerAsync(containerId, cancellationToken)
+                .ConfigureAwait(false);
+
+            string image = inspect.Config?.Image ?? inspect.Image ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(image))
+            {
+                return null;
+            }
+
+            long createdSeconds = inspect.Created is { } createdAt
+                ? new DateTimeOffset(DateTime.SpecifyKind(createdAt, DateTimeKind.Utc)).ToUnixTimeSeconds()
+                : 0;
+
+            return new ContainerMetricContext(image, createdSeconds);
+        }
+        catch (Exception exception) when (exception is DockerApiException or HttpRequestException or IOException)
+        {
+            // 拿不到镜像名就不写指标：挂一个空标签或错的标签比不写更糟。
+            _logger.LogDebug(exception, "读取容器 {ContainerId} 的镜像信息失败（该容器不写入指标）", containerId);
+            return null;
         }
     }
 
@@ -458,24 +519,51 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
     /// 因此公式里要乘以在线核数，得到的是「相对单核的百分比」——
     /// 这正是 <c>docker stats</c> 的口径（一个容器用满 4 核可以显示 400%）。</para>
     /// </remarks>
+    /// <summary>
+    /// 容器指标上下文：镜像名与创建时间。
+    /// </summary>
+    /// <param name="Image">镜像名（<c>image</c> 标签）。</param>
+    /// <param name="CreatedSeconds">容器创建时间（Unix 秒）。</param>
+    private sealed record ContainerMetricContext(string Image, long CreatedSeconds);
+
     private sealed class StatsPump : IProgress<ContainerStatsResponse>
     {
         private readonly ChannelWriter<ContainerStatsSample> _writer;
+        private readonly ContainerMetricsWriter? _metrics;
+        private readonly string _hostName;
+        private readonly ContainerMetricContext? _context;
         private CPUStats? _previous;
         private long? _previousRx;
         private long? _previousTx;
         private DateTimeOffset? _previousAt;
+        private long? _previousDiskRead;
+        private long? _previousDiskWrite;
+        private DateTimeOffset? _previousDiskAt;
 
         /// <summary>
         /// 初始化收集器。
         /// </summary>
         /// <param name="writer">频道写入端。</param>
-        public StatsPump(ChannelWriter<ContainerStatsSample> writer)
+        /// <param name="metrics">容器指标写入器（可选）。</param>
+        /// <param name="hostName">主机名（<c>host</c> 标签）。</param>
+        /// <param name="context">容器指标上下文（镜像与创建时间；为 <see langword="null"/> 时不写指标）。</param>
+        public StatsPump(
+            ChannelWriter<ContainerStatsSample> writer,
+            ContainerMetricsWriter? metrics,
+            string hostName,
+            ContainerMetricContext? context)
         {
             ArgumentNullException.ThrowIfNull(writer);
+            ArgumentException.ThrowIfNullOrWhiteSpace(hostName);
 
             _writer = writer;
+            _metrics = metrics;
+            _hostName = hostName;
+            _context = context;
         }
+
+        /// <summary>最近一次写入指标时用的容器名（用于结束时清理序列）。</summary>
+        public string? LastContainerName { get; private set; }
 
         /// <summary>
         /// 结束频道（通知消费方流已结束）。
@@ -502,6 +590,12 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
 
             var (rxRate, txRate) = this.CalculateRates(rx, tx, timestamp);
 
+            // 磁盘读写：blkio 的累计字节（Read / Write 两个方向）。
+            // ⚠️ **拿不到就是 null，不是 0**：老守护进程或宿主未启用 io 控制器时
+            // blkio 整段缺失 ⇒ 那是「不可采集」，报 0 会被读成「这个容器完全不碰磁盘」。
+            var (diskRead, diskWrite) = SumBlkio(value.BlkioStats);
+            var (diskReadRate, diskWriteRate) = this.CalculateDiskRates(diskRead, diskWrite, timestamp);
+
             var sample = new ContainerStatsSample(
                 value.ID ?? String.Empty,
                 CalculateCpuPercent(current, previous),
@@ -511,9 +605,35 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
                 tx,
                 rxRate,
                 txRate,
+                diskReadRate,
+                diskWriteRate,
                 timestamp);
 
             _writer.TryWrite(sample);
+            this.WriteMetrics(value);
+        }
+
+        /// <summary>
+        /// 把这一帧写成容器指标。
+        /// </summary>
+        /// <param name="value">采样帧。</param>
+        private void WriteMetrics(ContainerStatsResponse value)
+        {
+            if (_metrics is null || _context is null)
+            {
+                return;
+            }
+
+            // Docker 的采样帧里容器名带前导斜杠（"/web"），cAdvisor 的 name 标签不带。
+            string? name = value.Name?.TrimStart('/');
+
+            if (string.IsNullOrEmpty(name))
+            {
+                return;
+            }
+
+            this.LastContainerName = name;
+            ContainerMetricsWriter.Write(_hostName, name, _context.Image, _context.CreatedSeconds, value);
         }
 
         /// <summary>
@@ -554,6 +674,84 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
             var txRate = (tx - previousTx.Value) / seconds;
 
             return (rxRate >= 0 ? rxRate : null, txRate >= 0 ? txRate : null);
+        }
+
+        /// <summary>
+        /// 汇总 blkio 的读写字节（容器级）。
+        /// </summary>
+        /// <param name="blkio">守护进程给的块设备统计；可能为 <see langword="null"/>。</param>
+        /// <returns>读取与写入的累计字节；<b>采集不到时两个都是 <see langword="null"/></b>。</returns>
+        /// <remarks>
+        /// <para><b>为什么 op 要忽略大小写</b>：不同守护进程版本给出的
+        /// <c>io_service_bytes_recursive</c> 方向名大小写不一致（实测见过 <c>Read</c> 与 <c>read</c>），
+        /// 按精确值比较会让某些机器上的磁盘指标恒为空——而且**不报错**，只是永远没数。</para>
+        /// <para><b>为什么空列表也算「采集不到」</b>：列表为空说明守护进程没给 blkio 段，
+        /// 而不是「这个容器确实一次磁盘都没碰」。</para>
+        /// </remarks>
+        private static (long? Read, long? Write) SumBlkio(BlkioStats? blkio)
+        {
+            var entries = blkio?.IoServiceBytesRecursive;
+
+            if (entries is null || entries.Count == 0)
+            {
+                return (null, null);
+            }
+
+            long read = 0;
+            long write = 0;
+
+            foreach (var entry in entries)
+            {
+                if (string.Equals(entry.Op, "read", StringComparison.OrdinalIgnoreCase))
+                {
+                    read += (long)entry.Value;
+                }
+                else if (string.Equals(entry.Op, "write", StringComparison.OrdinalIgnoreCase))
+                {
+                    write += (long)entry.Value;
+                }
+            }
+
+            return (read, write);
+        }
+
+        /// <summary>
+        /// 由相邻两帧计算磁盘读写速率。
+        /// </summary>
+        /// <param name="read">本帧累计读取字节数；采集不到时为 <see langword="null"/>。</param>
+        /// <param name="write">本帧累计写入字节数；采集不到时为 <see langword="null"/>。</param>
+        /// <param name="timestamp">本帧时刻。</param>
+        /// <returns>读写速率（字节/秒）；首帧（或采集不到）时为两个 <see langword="null"/>。</returns>
+        /// <remarks>
+        /// 与网络速率同一套纪律：累计值单调上升，画图只能用速率；
+        /// 容器重建后累计值会回落 ⇒ 负差值说明计数被重置，本帧不给速率（避免出现负值）。
+        /// </remarks>
+        private (double? Read, double? Write) CalculateDiskRates(long? read, long? write, DateTimeOffset timestamp)
+        {
+            var previousRead = _previousDiskRead;
+            var previousWrite = _previousDiskWrite;
+            var previousAt = _previousDiskAt;
+
+            _previousDiskRead = read;
+            _previousDiskWrite = write;
+            _previousDiskAt = timestamp;
+
+            if (read is null || write is null || previousRead is null || previousWrite is null || previousAt is not { } startedAt)
+            {
+                return (null, null);
+            }
+
+            var seconds = (timestamp - startedAt).TotalSeconds;
+
+            if (seconds <= 0)
+            {
+                return (null, null);
+            }
+
+            var readRate = (read.Value - previousRead.Value) / seconds;
+            var writeRate = (write.Value - previousWrite.Value) / seconds;
+
+            return (readRate >= 0 ? readRate : null, writeRate >= 0 ? writeRate : null);
         }
 
         /// <summary>

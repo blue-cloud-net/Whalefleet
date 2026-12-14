@@ -61,10 +61,17 @@ const props = withDefaults(
      */
     maxPageSize?: number    /** 加载中：禁用整条分页，防止连点翻出重复页 */
     disabled?: boolean
+    /**
+     * 加载中：总数位置显示「加载中…」而不是「共 0 条」。
+     *
+     * ⚠️ 数据还没到的时候显示「共 0 条」是**说谎**——
+     * 用户会读成「这个列表是空的」，而它只是还没加载完。
+     */
+    loading?: boolean
     /** 该列表支持由服务端返回全部匹配项。 */
     supportsUnpaged?: boolean
   }>(),
-  { maxPageSize: MAX_PAGE_SIZE, disabled: false }
+  { maxPageSize: MAX_PAGE_SIZE, disabled: false, loading: false }
 )
 
 const emit = defineEmits<{
@@ -120,6 +127,15 @@ const allOptionLabel = computed(() =>
 
 /** `el-pagination` 的页码是 1 起，这里把 0 起换过去 */
 const currentPage = computed(() => props.pageIndex + 1)
+
+/**
+ * 总数文案。
+ *
+ * 加载中显示「加载中…」而不是「共 0 条」——见 `loading` prop 的说明。
+ */
+const totalText = computed(() =>
+  props.loading ? t('common.loading') : t('common.totalItems', { total: props.total })
+)
 
 function onPageChange(next: number): void {
   // `next` 已是 1 起；与当前页相同时直接忽略——EP 受控模式下也会回抛同值，
@@ -182,14 +198,22 @@ function onSizeChange(size: number): void {
       size="small"
       background
       @current-change="onPageChange"
-    />
+    >
+      <!--
+        自绘总数：EP 内置的「共 N 条」在加载中会说「共 0 条」，
+        那是**说谎**（数据还没到，不是没有数据）。
+      -->
+      <template #total>
+        <span class="text-xs text-content-muted">{{ totalText }}</span>
+      </template>
+    </el-pagination>
 
     <!--
       窄屏的总数：EP 的 `total` 段在窄屏被摘掉了（见上方 `paginationLayout`），
       总数不能跟着一起消失——「这一页一共多少条」是分页条的基本信息。
     -->
     <span v-if="isNarrow || unpaged" class="text-xs text-content-muted">
-      {{ t('common.totalItems', { total }) }}
+      {{ totalText }}
     </span>
 
     <!-- 每页条数：贴右对齐，与翻页组分开。

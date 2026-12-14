@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using System.Globalization;
 
 using Dapper;
@@ -404,47 +405,58 @@ internal sealed class SqliteRoleRepository : RepositoryBase<Role, Guid>, IRoleRe
     /// </remarks>
     public override async Task<bool> RemoveByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var role = await this.QueryByIdAsync(id, cancellationToken).ConfigureAwait(false);
-        if (role is null)
+        long start = Stopwatch.GetTimestamp();
+
+        try
         {
-            return false;
+            var role = await this.QueryByIdAsync(id, cancellationToken).ConfigureAwait(false);
+            if (role is null)
+            {
+                return false;
+            }
+
+            this.MarkDeleted(role);
+            this.MarkModified(role);
+
+            await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+            var affected = await connection.ExecuteAsync(
+                new CommandDefinition(
+                    _deleteSql,
+                    new
+                    {
+                        Id = role.Id.ToStorageText(),
+                        role.DeletionTime,
+                        DeleterId = role.DeleterId.ToStorageText(),
+                        role.LastModificationTime,
+                        LastModifierId = role.LastModifierId.ToStorageText(),
+                    },
+                    cancellationToken: cancellationToken))
+                .ConfigureAwait(false);
+
+            if (affected != 1)
+            {
+                return false;
+            }
+
+            // 权限行一并清掉：留下它们会让「角色名可再次使用」时新角色继承上一任的权限，
+            // 那是一次不经意的提权。role_permissions 没有外键到 roles 的级联，
+            // 因此这里必须显式删。
+            await connection.ExecuteAsync(
+                new CommandDefinition(
+                    _deletePermissionsSql,
+                    new { RoleId = role.Id.ToStorageText() },
+                    cancellationToken: cancellationToken))
+                .ConfigureAwait(false);
+
+            return true;
         }
-
-        this.MarkDeleted(role);
-        this.MarkModified(role);
-
-        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
-
-        var affected = await connection.ExecuteAsync(
-            new CommandDefinition(
-                _deleteSql,
-                new
-                {
-                    Id = role.Id.ToStorageText(),
-                    role.DeletionTime,
-                    DeleterId = role.DeleterId.ToStorageText(),
-                    role.LastModificationTime,
-                    LastModifierId = role.LastModifierId.ToStorageText(),
-                },
-                cancellationToken: cancellationToken))
-            .ConfigureAwait(false);
-
-        if (affected != 1)
+        finally
         {
-            return false;
+            // 覆写版绕过了基类模板，因此「remove」这条记录要在这里自己补上——
+            // 否则物理删除在指标上是完全隐形的。
+            RecordOperation(OperationRemove, start);
         }
-
-        // 权限行一并清掉：留下它们会让「角色名可再次使用」时新角色继承上一任的权限，
-        // 那是一次不经意的提权。role_permissions 没有外键到 roles 的级联，
-        // 因此这里必须显式删。
-        await connection.ExecuteAsync(
-            new CommandDefinition(
-                _deletePermissionsSql,
-                new { RoleId = role.Id.ToStorageText() },
-                cancellationToken: cancellationToken))
-            .ConfigureAwait(false);
-
-        return true;
     }
 
     /// <summary>

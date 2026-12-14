@@ -786,6 +786,7 @@ onBeforeUnmount(() => {
 
           <ListPagination
             :total="containerTotal"
+            :loading="loading"
             :page-index="containerPageIndex"
             :page-size="pageSize"
             @update:page-index="goToPage"

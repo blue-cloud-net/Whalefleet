@@ -43,4 +43,13 @@ public interface IDockerClientPool
     /// </remarks>
     /// <param name="connection">连接描述（须为变更<b>前</b>的旧值，否则算不出原池键）。</param>
     void Invalidate(DockerHostConnection connection);
+
+    /// <summary>
+    /// 当前池内已缓存的客户端数量。
+    /// </summary>
+    /// <remarks>
+    /// 用于指标暴露池水位（<c>whalefleet_node_docker_clients_pool_size</c>）。
+    /// 读数是<b>瞬时值</b>，不保证与下一次取用一致——指标本就不承诺精确快照。
+    /// </remarks>
+    int Count { get; }
 }

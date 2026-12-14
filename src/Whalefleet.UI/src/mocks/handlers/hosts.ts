@@ -2,6 +2,7 @@ import { http, HttpResponse, delay } from 'msw'
 import { ErrorCode, fail, httpStatusOf, ok } from '../envelope'
 import { delayFor, hostsFor, type MockScenario } from '../scenarios'
 import { MOCK_HOST_GROUPS, MOCK_HOST_COUNTS, MOCK_HOST_TAGS } from '../data/hosts'
+import { buildEmptyMetricsView, buildMockMetricsView } from '../data/host-metrics'
 import { MOCK_CONTAINERS_DEFAULT } from '../data/containers'
 import { MOCK_IMAGES_DEFAULT } from '../data/images'
 import { MOCK_VOLUMES_DEFAULT } from '../data/resources'
@@ -375,6 +376,51 @@ export function hostHandlers(scenario: () => MockScenario) {
           daemon: host.daemon
         })
       )
+    }),
+
+    // ===== 宿主机指标（主机性能展示改造 · 第一阶段）=====
+    // ⚠️ 路径结尾**不能多写一个 `/`**：那会让模式要求「路径结束后还有一个斜杠」，永远匹配不上。
+    http.post('*/api/v1/hosts/:hostId/metrics', async ({ params }) => {
+      await delay(delayFor(scenario()))
+
+      const hostId = decodeURIComponent(String(params.hostId))
+      const host = findHost(hostId)
+
+      // 主机不存在 → 1300/404（与 CurrentHostMiddleware 一致）
+      if (!host) {
+        return HttpResponse.json(fail(ErrorCode.HostNotFound), {
+          status: httpStatusOf(ErrorCode.HostNotFound)
+        })
+      }
+
+      // 主机已停用 → 1302/400
+      if (!host.enabled) {
+        return HttpResponse.json(fail(ErrorCode.HostDisabled), {
+          status: httpStatusOf(ErrorCode.HostDisabled)
+        })
+      }
+
+      // 错误场景 → 9999/500：验证「更新失败 · 保留已有读数 + 重试入口」
+      if (scenario() === 'error') {
+        return HttpResponse.json(fail(ErrorCode.InternalError), {
+          status: httpStatusOf(ErrorCode.InternalError)
+        })
+      }
+
+      // ⚠️ **Agent 主机与本地 Socket 主机才有宿主机采样**（0.19.0）。
+      //
+      // - Agent 主机：Agent 采集后上报；
+      // - Socket 主机：**平台自己**采它所在那台宿主机（容器内读 /proc），
+      //   不需要额外装 Agent。
+      //
+      // TCP / 远程主机仍然没有：平台不在那台机器上，那条路上不会有样本。
+      // 这里返回「不可用」而不是一套全 0 的读数：界面据此显示「需要 Agent」，
+      // 而不是「负载 0、内存 0」（后者是撒谎）。
+      if (host.type !== 'agent' && host.type !== 'socket') {
+        return HttpResponse.json(ok(buildEmptyMetricsView()))
+      }
+
+      return HttpResponse.json(ok(buildMockMetricsView(host.id, Date.now() / 1000)))
     }),
 
     // ===== 分组：读（所有已登录用户，总览页要用）=====

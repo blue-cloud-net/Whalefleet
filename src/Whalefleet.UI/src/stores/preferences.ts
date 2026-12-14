@@ -177,6 +177,19 @@ export const usePreferencesStore = defineStore('preferences', {
     containerStateFilter: 'all' as ContainerStateFilter,
 
     /**
+     * 容器占用页的**刷新档位**（0.19.0），单位秒；`null` 表示**暂停**。
+     *
+     * ⚠️ **暂停用 `null` 而不是 0**：0 不是一个合法的档位，
+     * 用它表达暂停的话，「用户选了暂停」与「数据缺失导致读成 0」分不开，
+     * 而这两种情况要采取的行动完全不同。
+     *
+     * ⚠️ 旧版本持久化下来的对象里**没有这个键** ⇒ hydrate 之后是 `undefined`。
+     * 因此读取时必须走归一化（见 `normalizeRefreshSetting`），
+     * 不能直接用 `?? 15`（那会把「暂停」也变成 15）。
+     */
+    containerUsageRefreshSeconds: 15 as number | null,
+
+    /**
      * 容器列表的**视图模式**（控制台改版）。
      *
      * - `list`：平铺列表（默认，改版前的行为）；
@@ -234,6 +247,22 @@ export const usePreferencesStore = defineStore('preferences', {
     setContainerStateFilter(filter: ContainerStateFilter) {
       this.containerStateFilter =
         filter === 'running' || filter === 'stopped' || filter === 'failed' ? filter : 'all'
+    },
+
+    /**
+     * 设置容器占用页的刷新档位。
+     *
+     * ⚠️ **防御非法值**：持久化数据被手改（旧版本残留）时回落到默认 15 秒。
+     * 但**暂停（`null`）必须原样保留**——回落成 15 秒会让用户的暂停悄悄失效。
+     */
+    setContainerUsageRefreshSeconds(seconds: number | null) {
+      if (seconds === null) {
+        this.containerUsageRefreshSeconds = null
+        return
+      }
+
+      this.containerUsageRefreshSeconds =
+        typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : 15
     },
 
     /**

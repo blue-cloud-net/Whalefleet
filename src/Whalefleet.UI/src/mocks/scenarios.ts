@@ -1,6 +1,7 @@
 import {
   MOCK_HOSTS_ALL_OFFLINE,
   MOCK_HOSTS_DEFAULT,
+  MOCK_HOSTS_WITH_AGENT,
   MOCK_HOSTS_WITH_COUNTS,
   MOCK_HOSTS_WITH_DISABLED
 } from './data/hosts'
@@ -25,6 +26,7 @@ export type MockScenario =
   | 'error'
   | 'unauthorized'
   | 'disabled'
+  | 'agent'
 
 export const MOCK_SCENARIOS: MockScenario[] = [
   'default',
@@ -34,7 +36,8 @@ export const MOCK_SCENARIOS: MockScenario[] = [
   'slow',
   'error',
   'unauthorized',
-  'disabled'
+  'disabled',
+  'agent'
 ]
 
 /** 场景 → 中文说明，渲染在 MOCK 角标的 tooltip 里。 */
@@ -46,7 +49,8 @@ export const MOCK_SCENARIO_LABELS: Record<MockScenario, string> = {
   slow: '慢响应：延迟 3s（验证骨架屏）',
   error: '错误态：主机列表返回 9999 / 500',
   unauthorized: '未授权：access token 过期 → 刷新失败（验证 1101 → 1102 链路）',
-  disabled: '停用主机：验证后端 1302「主机已停用」分支'
+  disabled: '停用主机：验证后端 1302「主机已停用」分支',
+  agent: 'Agent 主机：验证宿主机性能页脚与趋势（正常采样 / 单点采样 / 断采 / 平台本地采集）'
 }
 
 const DEFAULT_SCENARIO: MockScenario = 'default'
@@ -84,6 +88,8 @@ export function hostsFor(scenario: MockScenario): HostOverview[] {
       return MOCK_HOSTS_WITH_COUNTS
     case 'disabled':
       return MOCK_HOSTS_WITH_DISABLED
+    case 'agent':
+      return MOCK_HOSTS_WITH_AGENT
     default:
       return MOCK_HOSTS_DEFAULT
   }

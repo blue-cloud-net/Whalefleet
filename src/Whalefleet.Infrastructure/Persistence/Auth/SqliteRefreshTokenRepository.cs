@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Dapper;
 
 using Whalefleet.Application.Abstractions;
@@ -156,13 +158,24 @@ internal sealed class SqliteRefreshTokenRepository : RepositoryBase<RefreshToken
     /// </remarks>
     public override async Task<bool> RemoveByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+        long start = Stopwatch.GetTimestamp();
 
-        var affected = await connection.ExecuteAsync(
-            new CommandDefinition(_deleteByIdSql, new { Id = id.ToStorageText() }, cancellationToken: cancellationToken))
-            .ConfigureAwait(false);
+        try
+        {
+            await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-        return affected == 1;
+            var affected = await connection.ExecuteAsync(
+                new CommandDefinition(_deleteByIdSql, new { Id = id.ToStorageText() }, cancellationToken: cancellationToken))
+                .ConfigureAwait(false);
+
+            return affected == 1;
+        }
+        finally
+        {
+            // 覆写版绕过了基类模板，因此「remove」这条记录要在这里自己补上——
+            // 否则物理删除在指标上是完全隐形的。
+            RecordOperation(OperationRemove, start);
+        }
     }
 
     /// <inheritdoc />
