@@ -57,7 +57,7 @@ const BUSY_MODES = ['user', 'nice', 'system', 'iowait', 'irq', 'softirq', 'steal
  *
  * ⚠️ **mode 名与普通 mode 重叠**（都是 `user` / `nice`），
  * 区分它们的是 `guest` 标志位——这与 Agent 的口径完全一致
- * （见 `ProcMetricsParser.ParseCpuTimes`：扣减后的 user/nice 之外，
+ * （见 `ProcMetricsParser.ParseCpuTimes`：user/nice 用**原始**值（已含 guest），
  * 另出一族 `node_cpu_guest_seconds_total`，mode 沿用 user / nice）。
  *
  * 因此这两族的累计量必须**分开记**：共用一个累加器会让普通 user 的计数

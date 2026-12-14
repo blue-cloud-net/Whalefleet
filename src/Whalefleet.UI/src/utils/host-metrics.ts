@@ -20,7 +20,8 @@ import type {
  *
  * ## 口径（与后端 Agent 采集、node_exporter 对齐）
  * - **CPU**：相邻两份采样**相减**，合计**非 guest** 模式的累计时间差，
- *   按空闲时间差算出使用率。guest 那一族是虚拟机时间，计进去会重复统计。
+ *   按空闲时间差算出使用率。guest 时间已经含在 user 里（与 node_exporter 同口径），
+ *   所以 guest 那一族只是**额外**的一族，再加进来才会重复统计。
  * - **内存**：`MemTotal_bytes − MemAvailable_bytes`（不是 `MemFree`——
  *   `MemFree` 不含可回收的缓存，会把「缓存多」读成「内存快满了」）。
  * - **负载**：原值直出（1 / 5 / 15 分钟平均负载）。

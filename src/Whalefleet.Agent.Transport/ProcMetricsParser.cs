@@ -36,9 +36,12 @@ public static class ProcMetricsParser
     /// <list type="number">
     /// <item><b>聚合行被跳过</b>：<c>cpu 12345 …</c> 那一行是全机合计，
     /// node_exporter 只导出<b>每核</b>的 <c>node_cpu_seconds_total{cpu="N"}</c>。</item>
-    /// <item><b>虚拟机时间单独一族且从 user/nice 里扣除</b>：guest 时间已经算在 user 里、
-    /// guest_nice 算在 nice 里，不扣就会把虚拟机时间重复计入宿主机。
-    /// 扣减后另出一族 <c>node_cpu_guest_seconds_total</c>，其 mode 沿用 <c>user</c> / <c>nice</c>。</item>
+    /// <item><b>虚拟机时间单独一族，且不从 user/nice 里扣除</b>：内核把 guest 时间
+    /// 也记在 user 里、guest_nice 记在 nice 里——<c>/proc/stat</c> 的 user 字段本来就是
+    /// 「含 guest」的口径。node_exporter 正是这么处理的（其源码注释：
+    /// "Guest CPU is also accounted for in cpuStat.User and cpuStat.Nice"）——
+    /// 它把 guest 另出一族 <c>node_cpu_guest_seconds_total</c>，而
+    /// <c>node_cpu_seconds_total</c> 直接用<b>原始</b> user / nice，不做扣减。</item>
     /// </list>
     /// </remarks>
     public static IReadOnlyList<CpuTimeSample> ParseCpuTimes(
@@ -96,20 +99,14 @@ public static class ProcMetricsParser
                 continue;
             }
 
-            double user = values[0];
-            double nice = values[1];
             double guest = values.Length > 8 ? values[8] : 0;
             double guestNice = values.Length > 9 ? values[9] : 0;
 
-            if (guest != 0)
-            {
-                user -= guest;
-                nice -= guestNice;
-            }
-
-            // 注意这里用的是**扣减后**的 user / nice，不是原始的 values[0] / values[1]——
-            // 用原始值等于没扣，虚拟机时间会被重复计入宿主机 CPU 使用率。
-            double[] modeValues = [user, nice, values[2], values[3], values[4], values[5], values[6], values[7]];
+            // ⚠️ **不扣减 guest**：内核的 guest 记账有 ±1 tick 抖动（实测同一台机器
+            // 60 秒内回退 146 次），扣减出来的 user−guest **不是单调累计量**，
+            // 下游会把它当成「计数器重置」⇒ CPU 曲线断成几段。
+            // node_exporter 也不扣——它直接用原始 user / nice，并把 guest 另出一族。
+            double[] modeValues = [values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]];
 
             for (int i = 0; i < _cpuModes.Length; i++)
             {
