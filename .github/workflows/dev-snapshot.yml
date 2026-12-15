@@ -1,0 +1,125 @@
+name: dev-snapshot
+
+# 开发快照镜像（不是版本发布）：
+# - 只接受 dev 分支（push 自动、workflow_dispatch 手动）。
+# - 先在 runner 上用 amd64 镜像起容器冒烟，通过后再推 GHCR。
+# - 只推 dev 与 dev-<完整 SHA>，不推 latest / 版本号，不建 git tag 或 GitHub Release。
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: dev-snapshot-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  # ⚠️ 不能写成 ${{ github.repository }}：仓库名是 `Whalefleet`（含大写）。
+  IMAGE_NAME: ${{ github.repository_owner }}/whalefleet
+
+jobs:
+  snapshot:
+    name: 构建、冒烟并推送 dev 快照
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+
+      - name: 校验分支并计算镜像标签
+        id: meta
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != "refs/heads/dev" ]]; then
+            echo "::error::dev-snapshot 只能在 dev 分支运行（当前 ${GITHUB_REF}）"
+            exit 1
+          fi
+
+          image="${REGISTRY}/${IMAGE_NAME}"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
+          echo "local_tag=whalefleet:dev-smoke" >> "$GITHUB_OUTPUT"
+          echo "tags<<EOF" >> "$GITHUB_OUTPUT"
+          echo "${image}:dev" >> "$GITHUB_OUTPUT"
+          echo "${image}:dev-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+          echo "分支镜像不带版本号、不推 latest、不创建 tag 或 Release。"
+
+      - name: 设置 Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: 构建冒烟镜像（amd64）
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deployments/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ${{ steps.meta.outputs.local_tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: 推送前冒烟
+        run: |
+          set -euo pipefail
+          image="${{ steps.meta.outputs.local_tag }}"
+          container=dev-snapshot-smoke
+          cleanup() { docker rm --force "${container}" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+
+          docker run --detach --name "${container}" \
+            -e ADMIN__USER=admin \
+            -e ADMIN__PASSWORD='SnapshotTestP@ssw0rd!' \
+            -e JWT__SECRET='snapshot-test-secret-key-0123456789abcdef' \
+            "${image}"
+
+          ok=0
+          for i in $(seq 1 30); do
+            if docker exec "${container}" curl --fail --silent --output /dev/null http://localhost:8080/healthz; then
+              ok=1
+              break
+            fi
+            sleep 5
+          done
+          if [[ "${ok}" != "1" ]]; then
+            echo "::error::容器 150 秒内未通过健康检查"
+            docker logs "${container}"
+            exit 1
+          fi
+
+          docker exec "${container}" curl --fail --silent http://localhost:8080/ | grep --quiet '<div id="app">'
+
+          uid=$(docker exec "${container}" id -u)
+          gid=$(docker exec "${container}" id -g)
+          if [[ "${uid}:${gid}" != "0:0" ]]; then
+            echo "::error::容器默认用户应为 0:0，实际为 ${uid}:${gid}"
+            exit 1
+          fi
+          echo "✓ 启动 / 前端 / 默认运行用户三项均通过；开始推送"
+
+      - name: 登录 GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 标记并推送 dev 快照
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          LOCAL_TAG: ${{ steps.meta.outputs.local_tag }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r tag; do
+            [[ -n "${tag}" ]] || continue
+            docker tag "${LOCAL_TAG}" "${tag}"
+            docker push "${tag}"
+          done <<< "${TAGS}"
