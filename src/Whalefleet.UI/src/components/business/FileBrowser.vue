@@ -457,7 +457,12 @@ function formatBytes(bytes: number): string {
     -->
     <el-alert v-if="listing?.truncated" type="warning" :closable="false" show-icon>
       <template #title>{{ t('fileBrowser.truncated') }}</template>
-      <div class="flex flex-wrap items-center gap-2">
+      <!--
+        ⚠️ `is-mobile` 不是装饰，是**手机端分支**的标记：
+        跳转框在桌面端也渲染（鼠标操作，24px 高的小控件够用），
+        只有手机端要抬到 44px 触控目标 ⇒ 尺寸规则挂在 `.is-mobile` 上。
+      -->
+      <div class="file-jump flex flex-wrap items-center gap-2" :class="{ 'is-mobile': mobile }">
         <el-input
           v-model="pathInput"
           size="small"
@@ -750,5 +755,33 @@ function formatBytes(bytes: number): string {
   background: rgb(var(--status-down) / 0.06);
   box-shadow: inset 0 0 0 1px rgb(var(--status-down) / 0.25);
   color: rgb(var(--text-body));
+}
+
+/*
+  手机：截断提示里的「跳转」框（0.20.0 移动端触控目标修复）。
+
+  ## 为什么这一处要单独抬
+  这一段在**桌面端也渲染**，而桌面端是鼠标操作 ⇒ EP 的 `size="small"`
+  （输入框 24px、按钮 24px 高）在桌面上完全够用。
+  但手机上是手指点：24px 高的「跳转」按钮是条扁条，点不准。
+
+  同页的「上传 / 刷新 / 返回」早就是 44px ⇒ 这三处是**漏改**，不是设计取舍。
+
+  ## 为什么用 `.is-mobile` 而不是再写一份媒体查询
+  「是不是手机」已经由 JS 用同一个媒体查询（`utils/mobile-breakpoint.ts`）判过了
+  （本组件的 `mobile`）。在这里再写一份媒体查询，就多出一处可能漂移的副本，
+  而漂移的后果是「手机壳配桌面尺寸」。
+
+  ## 为什么改的是 `.el-input__wrapper` 而不是 `<input>`
+  仓库的触控目标尺子（`scripts/mobile-touch-rules.mjs`）规定：
+  `el-input__inner` 要**改量其可交互祖先** `.el-input__wrapper`
+  ——用户手指点的是外层包装器，`<input>` 本身只有 22px 高，量它没有意义。
+*/
+.file-jump.is-mobile :deep(.el-input__wrapper) {
+  min-height: 44px;
+}
+
+.file-jump.is-mobile :deep(.el-button) {
+  min-height: 44px;
 }
 </style>

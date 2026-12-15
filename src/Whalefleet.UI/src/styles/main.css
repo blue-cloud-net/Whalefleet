@@ -792,6 +792,42 @@ html.dark {
   .el-dialog .el-select__wrapper {
     min-height: 44px;
   }
+  /*
+    el-input-number 的**增减键**（0.20.0 移动端触控目标修复）。
+
+    ## 缺陷
+    EP 把增减键排成输入框**右侧的竖排窄条**：宽度写死成 `--el-input-height`
+    （默认 32px、小尺寸 24px），高度撑满输入框（实测 32×42）。
+    ⇒ 宽只有 32px，是根手指按不中的窄条；高度 42px 也差 2px。
+
+    ## 为什么加宽而不是只补高度
+    宽度是 EP 用 `width: var(--el-input-height)` 写死的，
+    **与输入框高度无关** ⇒ 只把控件抬高，键还是 32px 宽。
+    这里把键宽改成 44px，并同步给输入框的左右内边距留出位置
+    （EP 默认 `padding: 0 42px`，正好等于键宽 + 余量 ⇒ 键加宽后要跟着加）。
+
+    ## 为什么还要动 `top` / `bottom`
+    EP 把键写成 `position:absolute; top:1px; bottom:1px; height:auto`
+    ⇒ 键高 = 控件本体高 − 2px。控件本体在手机上是 44px（`.el-input__wrapper`
+    的 min-height 44px 撑起来的），键实测只有 42px ⇒ 差的那 2px 就在这 1px+1px 上。
+    把 `top`/`bottom` 归零，键才真正吃满 44px 的布局盒。
+    （与 `AlertRulesView.vue` 里告警对话框那份同类修复保持同一写法。）
+
+    ## 为什么改**布局盒**而不是用伪元素外扩命中区
+    与上面 `.el-switch` 同理：外扩出来的那圈不属于布局位，
+    会盖到邻居身上，而「命中区 = 布局盒」这条审计口径就失效了。
+  */
+  .el-input-number__increase,
+  .el-input-number__decrease {
+    width: 44px;
+    min-height: 44px;
+    top: 0;
+    bottom: 0;
+  }
+  .el-input-number .el-input__wrapper {
+    padding-left: 46px;
+    padding-right: 46px;
+  }
 }
 /* 平板间距只给**精细指针**：粗指针设备在 ≤1023px 走的是手机布局
    （上面那块已经把 --spacing-page 压回 space-4），这里不能再抬回 space-5。 */

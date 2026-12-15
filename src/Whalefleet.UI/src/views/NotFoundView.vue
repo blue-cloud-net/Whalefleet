@@ -24,7 +24,13 @@ const { t } = useI18n()
       </p>
     </div>
 
-    <el-button type="primary" @click="$router.push('/')">
+    <!--
+      ⚠️ `mobile:!min-h-11`：**只**在手机布局下把按钮抬到 44px 触控目标
+      （EP 的默认按钮只有 32px 高）。`mobile:` 变体用的是仓库唯一的手机断点
+      （`utils/mobile-breakpoint.ts`），桌面端呈现一行不动。
+      `!` 是必须的：Element Plus 的样式表排在 UnoCSS 之后，同特异度下它赢。
+    -->
+    <el-button type="primary" class="mobile:!min-h-11" @click="$router.push('/')">
       <span class="i-carbon-arrow-left text-base" />
       {{ t('notfound.back') }}
     </el-button>

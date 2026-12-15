@@ -987,6 +987,40 @@ onMounted(load)
 }
 
 /*
+  全屏表单里的**数字输入框增减键**也要够到 44px 触控目标。
+
+  ⚠️ Element Plus 把增减键**绝对定位**在输入框左右两侧：
+  宽 = 输入框高度（默认 32px），高 = 输入框高 − 2px（`top:1px; bottom:1px`）。
+  ⇒ 在手机全屏表单里（输入框 44px 高）实测 **32 × 42**，
+  **两个维度都不足 44px** ⇒ 手指要点准。
+
+  这里只放大**命中区**，不动输入框本体的尺寸：
+  - 宽 32 → 44px（左右各多 12px）；
+  - 高 42 → 44px（`top:0; bottom:0`，贴到输入框的上下边缘，
+    高度随输入框走 ⇒ 输入框再高也不会低于 44px）。
+
+  ⚠️ 按钮变宽后会压到框里的数字 ⇒ 同步把 wrapper 的左右内边距
+  从 EP 默认的 42px（= 输入框高 + 10）抬到 46px（= 44 + 1px 偏移），
+  让数字与按钮不重叠。
+
+  ⚠️ 选择器必须带 `.mobile-form-dialog`：
+  该类**只在手机布局时**才加到对话框根节点上（见 `utils/mobile-breakpoint.ts`），
+  不带它 ⇒ 桌面端的 `el-input-number` 会被一起改掉（EP 默认尺寸必须保持不变）。
+*/
+:deep(.el-dialog.mobile-form-dialog .el-input-number__increase),
+:deep(.el-dialog.mobile-form-dialog .el-input-number__decrease) {
+  width: 44px;
+  min-height: 44px;
+  top: 0;
+  bottom: 0;
+}
+
+:deep(.el-dialog.mobile-form-dialog .el-input-number .el-input__wrapper) {
+  padding-left: 46px;
+  padding-right: 46px;
+}
+
+/*
   摘要项由调用方经插槽传入 ⇒ 带着**本组件**的作用域标记，
   `MobileResourceCard` 的 scoped 样式够不着，只能在这里约束。
 */
