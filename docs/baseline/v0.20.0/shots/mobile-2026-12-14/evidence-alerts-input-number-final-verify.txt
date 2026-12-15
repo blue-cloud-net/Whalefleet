@@ -1,0 +1,196 @@
+login: OK perms=28
+mobile-390 openedVia: mobile-menu
+RESULT {"tag":"mobile-390","width":390,"height":844,"smallVisibleCount":0,"smallVisible":[],"overflowPx":0,"clippedCount":0,"dialogOpen":true,"dialogW":390,"fullscreen":true,"hasMobileForm":true,"bodyScrollWidth":358,"bodyClientWidth":358,"docScrollWidth":390,"docClientWidth":390,"buttons":[{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44},{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44},{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44},{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44},{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44}],"wrapperPadding":["46px","46px"],"bodyOverflow":0}
+mobile-320 openedVia: mobile-menu
+RESULT {"tag":"mobile-320","width":320,"height":844,"smallVisibleCount":0,"smallVisible":[],"overflowPx":0,"clippedCount":0,"dialogOpen":true,"dialogW":320,"fullscreen":true,"hasMobileForm":true,"bodyScrollWidth":288,"bodyClientWidth":288,"docScrollWidth":320,"docClientWidth":320,"buttons":[{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44},{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44},{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44},{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44},{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44}],"wrapperPadding":["46px","46px"],"bodyOverflow":0}
+desktop-1280 openedVia: desktop-button
+RESULT {"tag":"desktop-1280","width":1280,"height":800,"smallVisibleCount":52,"smallVisible":[{"tag":"button","cls":"el-button is-text !hidden lg:!inline-flex !w-8 !h-8 !p-0 !ml-0 rounded","measured":"self","measuredCls":"el-button is-text !hidden lg:!inline-flex !w-8 !h-","w":32,"h":32},{"tag":"button","cls":"flex items-center gap-2 min-w-0 group rounded-md px-1.5 py-1 transitio","measured":"self","measuredCls":"flex items-center gap-2 min-w-0 group rounded-md p","w":115,"h":32},{"tag":"button","cls":"col-start-2 row-start-1 hidden sm:flex items-center gap-2 w-64 xl:w-96","measured":"self","measuredCls":"col-start-2 row-start-1 hidden sm:flex items-cente","w":384,"h":32},{"tag":"button","cls":"el-button is-text !px-2 !py-1.5 rounded-md hover:bg-surface-hover tran","measured":"self","measuredCls":"el-button is-text !px-2 !py-1.5 rounded-md hover:b","w":114,"h":32},{"tag":"button","cls":"el-button is-text !w-8 !h-8 !p-0 rounded-md el-tooltip__trigger el-too","measured":"self","measuredCls":"el-button is-text !w-8 !h-8 !p-0 rounded-md el-too","w":32,"h":32},{"tag":"button","cls":"relative flex items-center justify-center !w-8 !h-8 rounded-md text-co","measured":"self","measuredCls":"relative flex items-center justify-center !w-8 !h-","w":32,"h":32},{"tag":"button","cls":"el-button is-text !px-2 flex items-center gap-1.5 el-tooltip__trigger ","measured":"self","measuredCls":"el-button is-text !px-2 flex items-center gap-1.5 ","w":87,"h":32},{"tag":"button","cls":"app-nav-item px-2.5 py-1.5 app-nav-idle","measured":"self","measuredCls":"app-nav-item px-2.5 py-1.5 app-nav-idle","w":183,"h":34},{"tag":"button","cls":"app-nav-item px-2.5 py-1.5 app-nav-idle","measured":"self","measuredCls":"app-nav-item px-2.5 py-1.5 app-nav-idle","w":183,"h":34},{"tag":"button","cls":"app-nav-item px-2.5 py-1.5 app-nav-idle","measured":"self","measuredCls":"app-nav-item px-2.5 py-1.5 app-nav-idle","w":183,"h":34},{"tag":"button","cls":"app-nav-item px-2.5 py-1.5 app-nav-idle","measured":"self","measuredCls":"app-nav-item px-2.5 py-1.5 app-nav-idle","w":183,"h":34},{"tag":"button","cls":"app-nav-item px-2.5 py-1.5 app-nav-idle","measured":"self","measuredCls":"app-nav-item px-2.5 py-1.5 app-nav-idle","w":183,"h":34}],"overflowPx":0,"clippedCount":1,"dialogOpen":true,"dialogW":560,"fullscreen":false,"hasMobileForm":false,"bodyScrollWidth":520,"bodyClientWidth":520,"docScrollWidth":1280,"docClientWidth":1280,"buttons":[{"cls":"el-input-number__decrease","w":32,"h":30},{"cls":"el-input-number__increase","w":32,"h":30},{"cls":"el-input-number__decrease","w":32,"h":30},{"cls":"el-input-number__increase","w":32,"h":30},{"cls":"el-input-number__decrease","w":32,"h":30},{"cls":"el-input-number__increase","w":32,"h":30},{"cls":"el-input-number__decrease","w":32,"h":30},{"cls":"el-input-number__increase","w":32,"h":30},{"cls":"el-input-number__decrease","w":32,"h":30},{"cls":"el-input-number__increase","w":32,"h":30}],"wrapperPadding":["42px","42px"],"bodyOverflow":0}
+ISOLATION {"removedGlobalRules":["@media (max-width: 639px), (pointer: coarse) and (max-width: 1023px) :: .el-input-number__increase, .el-input-number__decrease","@media (max-width: 639px), (pointer: coarse) and (max-width: 1023px) :: .el-input-number .el-input__wrapper"],"smallVisibleCount":0,"buttons":[{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44},{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44},{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44},{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44},{"cls":"el-input-number__decrease","w":44,"h":44},{"cls":"el-input-number__increase","w":44,"h":44}],"wrapperPadding":["46px","46px"]}
+SUMMARY [
+  {
+    "tag": "mobile-390",
+    "smallVisibleCount": 0,
+    "bodyOverflow": 0,
+    "docOverflow": 0,
+    "clippedCount": 0,
+    "buttons": [
+      {
+        "cls": "el-input-number__decrease",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__decrease",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__decrease",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__decrease",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__decrease",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 44,
+        "h": 44
+      }
+    ],
+    "dialogW": 390,
+    "fullscreen": true,
+    "hasMobileForm": true
+  },
+  {
+    "tag": "mobile-320",
+    "smallVisibleCount": 0,
+    "bodyOverflow": 0,
+    "docOverflow": 0,
+    "clippedCount": 0,
+    "buttons": [
+      {
+        "cls": "el-input-number__decrease",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__decrease",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__decrease",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__decrease",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__decrease",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 44,
+        "h": 44
+      }
+    ],
+    "dialogW": 320,
+    "fullscreen": true,
+    "hasMobileForm": true
+  },
+  {
+    "tag": "desktop-1280",
+    "smallVisibleCount": 52,
+    "bodyOverflow": 0,
+    "docOverflow": 0,
+    "clippedCount": 1,
+    "buttons": [
+      {
+        "cls": "el-input-number__decrease",
+        "w": 32,
+        "h": 30
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 32,
+        "h": 30
+      },
+      {
+        "cls": "el-input-number__decrease",
+        "w": 32,
+        "h": 30
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 32,
+        "h": 30
+      },
+      {
+        "cls": "el-input-number__decrease",
+        "w": 32,
+        "h": 30
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 32,
+        "h": 30
+      },
+      {
+        "cls": "el-input-number__decrease",
+        "w": 32,
+        "h": 30
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 32,
+        "h": 30
+      },
+      {
+        "cls": "el-input-number__decrease",
+        "w": 32,
+        "h": 30
+      },
+      {
+        "cls": "el-input-number__increase",
+        "w": 32,
+        "h": 30
+      }
+    ],
+    "dialogW": 560,
+    "fullscreen": false,
+    "hasMobileForm": false
+  }
+]
