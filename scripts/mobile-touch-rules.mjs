@@ -11,7 +11,7 @@
  *
  * ## 与计划的对应
  *
- * 本文件逐条对应 `docs/v0.20.0-mobile-plan-0.19-adaptation.md` §1.6：
+ * 本文件逐条对应 `docs/v0.20.0/mobile-plan-0.19-adaptation.md` §1.6：
  *
  * 1. **只统计可见目标** —— `display:none` / `visibility:hidden` / `opacity:0` /
  *    尺寸为 0 / `aria-hidden="true"` 子树 / 绝对定位到视口外 ⇒ 一律不计。

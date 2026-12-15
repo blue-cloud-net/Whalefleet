@@ -6,7 +6,9 @@
 ## 项目定位
 
 类 Portainer 的轻量 Docker 管理平台。**当前处于 0.x 功能迭代期**：未正式发布、API 可能破坏性变更，
-**唯一目标版本是 `1.0.0`**（先出 `1.0.0-rc.N`）。0.x 全程**不打 tag、不推 GHCR**。
+**唯一目标版本是 `1.0.0`**（先出 `1.0.0-rc.N`）。0.x 全程**不打 release tag、不推 release 镜像**；
+`dev` / `main` 分支可推**开发快照 / 预览镜像**（标签 `dev` / `preview`，不带版本号、
+不推 `latest`、不创建 tag 或 GitHub Release，见「发布流程」）。
 仓库**没有** `CONTRIBUTING.md` / `SECURITY.md` / `CODE_OF_CONDUCT.md`，
 且这是**有意为之**——任何文档都不得链接它们（README 里曾有的链接已删）。
 
@@ -498,7 +500,7 @@ flowchart TD
 | 2 | 两份 CHANGELOG **同步写**，版本号序列与条目数一致 | 中文版不会被自动生成 |
 | 3 | **`CHANGELOG.md` 不交给自动化** | Release Please 配了 `skip-changelog`；提交信息是中文，自动生成会把英文版变成中文 |
 | 4 | 合并到 `main` **不是发布** | 发布由 Release Please 判定，它比对上次发布后的提交 |
-| 5 | 0.x 期间**不合并**它开出的版本号 PR | 0.x 不打 tag、不推 GHCR；合并它会在无产出的情况下推一个 tag |
+| 5 | 0.x 期间**不合并**它开出的版本号 PR | 0.x 不打 release tag、不推 release 镜像；合并它会在无产出的情况下推一个 tag。分支镜像走独立通道，不能让 0.x 的 tag 出现 |
 | 6 | `1.x.y` 是**修复版本**；要发 RC 时写 `Release-As: 1.0.0-rc.1` | Release Please 取**最高级别** bump，因此 `1.x.y` 只在「上次发布后只有 fix」时才会出现 |
 | 7 | `dev → main` 的 PR 必须全绿才合 | 这是唯一的 CI 门：RP 开的 PR 用 `GITHUB_TOKEN` 创建，**不会触发 CI** |
 
@@ -511,57 +513,17 @@ flowchart TD
 完整策略见 [docs/constraints.md](docs/constraints.md#release-please00) 与
 [docs/roadmap.md](docs/roadmap.md#版本段与发布模型)。
 
----
+### 分支镜像（不是发布）
 
-## 发布流程
+| workflow | 触发 | 发布内容 | 架构 |
+|---|---|---|---|
+| `dev-snapshot.yml` | push `dev` + 手动 | `dev`（滚动）、`dev-<完整 SHA>` | `linux/amd64` |
+| `main-preview.yml` | push `main` + 手动 | `preview`（滚动）、`preview-<完整 SHA>` | `linux/amd64,linux/arm64` |
+| `release.yml` | push tag `v*.*.*` | 仅 1.x（含 rc）的版本标签，规则见约束文档 | `linux/amd64,linux/arm64` |
 
-> **一句话**：合并进 `main` 不是发布；**合并 Release Please 开出的「版本号 PR」才是发布**。
-
-### 分支
-
-| 分支 | 作用 |
-|------|------|
-| `dev` | 集成分支，**自由提交**（不必经 feature 分支 PR）。平时在这里开发 |
-| `main` | 发布分支，**只经 PR 接收** `dev`。0.x 期间可以长期不更新 |
-
-不引入 `release/*` 与 `hotfix/*`：那套 Git Flow 需要双向 cherry-pick 纪律，
-且在只有一条发布线时零收益。
-
-### 三个阶段
-
-```mermaid
-flowchart TD
-  A["dev 上提交并推送"] --> B["攒一段后开 dev→main 的 PR"]
-  B --> C["ci.yml 全量验证：build + test + 镜像冒烟"]
-  C --> D["合并（这不是发布）"]
-  D --> E["release-please.yml 在 main 上算出新版本号"]
-  E --> F["开出版本号 PR（只改 manifest + UI package.json）"]
-  F --> G["人在此 PR 内手写 CHANGELOG 小节<br/>（中英双语）"]
-  G --> H["合并 → Release Please 打 tag + 建 GitHub Release"]
-  H --> I["release.yml 在 tag 上构建、冒烟、推 GHCR"]
-  I --> J["人工把 CHANGELOG 小节粘进 Release 正文"]
-```
-
-### 铁律
-
-| # | 规则 | 理由 |
-|---|------|------|
-| 1 | **打 tag 前，`CHANGELOG.md` 必须已包含该版本小节** | 合并版本号 PR 的那一瞬间 tag 就产生了，**没有「先合并、后补写」的窗口** |
-| 2 | 两份 CHANGELOG **同步写**，版本号序列与条目数一致 | 中文版不会被自动生成 |
-| 3 | **`CHANGELOG.md` 不交给自动化** | Release Please 配了 `skip-changelog`；提交信息是中文，自动生成会把英文版变成中文 |
-| 4 | 合并到 `main` **不是发布** | 发布由 Release Please 判定，它比对上次发布后的提交 |
-| 5 | 0.x 期间**不合并**它开出的版本号 PR | 0.x 不打 tag、不推 GHCR；合并它会在无产出的情况下推一个 tag |
-| 6 | `1.x.y` 是**修复版本**；要发 RC 时写 `Release-As: 1.0.0-rc.1` | Release Please 取**最高级别** bump，因此 `1.x.y` 只在「上次发布后只有 fix」时才会出现 |
-| 7 | `dev → main` 的 PR 必须全绿才合 | 这是唯一的 CI 门：RP 开的 PR 用 `GITHUB_TOKEN` 创建，**不会触发 CI** |
-
-### 版本号
-
-由 Release Please 推导，不手工指定：`feat` → 小版本 +1、`fix` → 修订号 +1、
-`feat!` 在 1.0.0 之前只算小版本、`docs`/`chore`/`ci` 等不触发发版。
-`1.0.0` 与 `1.0.0-rc.N` 在提交信息里用 `Release-As:` 指定。
-
-完整策略见 [docs/constraints.md](docs/constraints.md#release-please00) 与
-[docs/roadmap.md](docs/roadmap.md#版本段与发布模型)。
+- 分支镜像**在推送前**先在 runner 起容器冒烟（`/healthz`、前端首页、uid:gid `0:0`）。
+- **不推 `latest`、不推版本号标签、不创建 git tag 或 GitHub Release**；同一分支的新构建会取消旧构建。
+- 同仓库 workflow 用 `GITHUB_TOKEN` 推 GHCR；首次推送后需在仓库/包设置里确认包可见性。
 
 ---
 
@@ -654,6 +616,7 @@ flowchart TD
 
 | 文档 | 何时读 |
 |------|--------|
+| [docs/README.md](docs/README.md) | 文档总入口：状态权威、版本资料与归档边界 |
 | [docs/overview.md](docs/overview.md) | 项目定位、非目标、发布模型与版本号策略 |
 | [docs/constraints.md](docs/constraints.md) | 技术栈版本基线、安全 / CI-CD 约束、**Conventional Commits 规范**、配置系统、API 约定、集成测试门槛 |
 | [docs/architecture.md](docs/architecture.md) | 分层依赖方向、充血模型约定、实体清单、**反模式清单**、Dapper 物化约定、鉴权架构 |
@@ -663,7 +626,7 @@ flowchart TD
 | [docs/roadmap.md](docs/roadmap.md) | 版本迭代与进度（**版本编号即执行顺序**；`0.0.6` 是空号） |
 | [docs/ui-guidelines.md](docs/ui-guidelines.md) | UI 布局、断点、组件分层、快捷键、主题、路由 |
 | [src/Whalefleet.UI/README.md](src/Whalefleet.UI/README.md) | 前端快速开始、**Mock 模式**（`?mock=on`，顶栏有 MOCK 角标） |
-| [CHANGELOG.md](CHANGELOG.md) | 已交付内容（0.0.1 – 0.0.15）；0.1.0 的条目暂存于 `[Unreleased]` |
+| [CHANGELOG.md](CHANGELOG.md) | 每个迭代的中英双语小节；版本号与日期以各版本小节标题为准 |
 
 其他规范来源（**不要抄进代码注释或 PR**）：
 

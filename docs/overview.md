@@ -41,7 +41,7 @@ flowchart LR
 2. **覆盖核心运维场景** — 容器生命周期管理、镜像管理、日志查看是最高频的使用场景，优先保障。
 3. **安全可控** — 通过 JWT 认证与按资源粒度授权，确保用户只能操作被授权的资源；首日即具备登录认证，0.1.0 起落地主机可见性、0.12.0 起落地容器级 RBAC。
 4. **实时反馈** — 通过 SignalR 提供实时日志流、容器状态变更通知（0.5.0 起上线）。
-5. **易于部署** — 支持 Docker 容器化部署（推荐 socket-proxy 模式）与独立进程两种方式。一行命令即可启动。`0.17.0` 计划通过直连或 Edge Agent 接入远程主机。
+5. **易于部署** — 支持 Docker 容器化部署（推荐 socket-proxy 模式）与独立进程两种方式。一行命令即可启动。`0.17.0` 起可通过直连或 Edge Agent 接入远程主机。
 6. **可观测** — 平台主动报告异常：告警规则体系（0.11.0）把「等人打开页面发现机器挂了」变成「主动推送」。
 
 ## 非目标
@@ -65,21 +65,29 @@ flowchart LR
 ## 发布模型与版本号策略
 
 严格遵循**语义化版本**（SemVer），版本号格式 `MAJOR.MINOR.PATCH`。
-**唯一目标版本是 `1.0.0`**——`0.x` 全程不对外发布：
+**唯一目标版本是 `1.0.0`**——`0.x` 全程不发正式版（分支镜像不构成版本发布）：
 
 | 版本段 | 含义 | 打 tag | 推 GHCR | 何时发布 |
 |--------|------|:---:|:---:|---------|
 | `0.0.x` | 已完成的开发迭代（快速演进、API 可能破坏性变更） | ❌ | ❌ | 0.0.1 – 0.0.15 已完成 |
-| `0.x.0` | **功能迭代**（按模块成块交付） | ❌ 只作迭代编号 | ❌ | 0.1.0 → 0.22.0 |
-| `1.0.0-rc.N` | **首个对外灰度**（仅修 bug、不加新功能） | ✅ | ✅ Pre-release，**不打 `latest`** | 0.22.0 完成且 RC 准入门槛通过后 |
+| `0.x.0` | **功能迭代**（按模块成块交付） | ❌ 只作迭代编号 | ❌ 正式版镜像（✅ 分支快照 / 预览见下） | 0.1.0 → 0.23.0 |
+| `1.0.0-rc.N` | **首个对外灰度**（仅修 bug、不加新功能） | ✅ | ✅ Pre-release，**不打 `latest`** | 0.23.0 完成且 RC 准入门槛通过后 |
 | `1.0.0` | **首个正式版**（公开 API 冻结承诺从这一版开始） | ✅ | ✅ 含 `latest` | RC 通过后 |
 | `1.x.y` | **修复版本**（自这一级起小版本用于发补丁） | ✅ | ✅ | 正式版之后 |
 
-**CI 规则**：`v0.*.*` tag 触发构建但不推 GHCR（并留下可查记录）；
-`v1.0.0-rc.*` 推 GHCR 但不打 `latest`；`v1.*.*` 推 GHCR 并含 `latest`。
+**CI 规则**：
+
+- **tag 发布通道**：`v0.*.*` tag 触发构建但不推 GHCR（并留下可查记录）；
+  `v1.0.0-rc.*` 推 GHCR 但不打 `latest`；`v1.*.*` 推 GHCR 并含 `latest`。
+- **分支镜像通道**（`0.21.0` 起，不构成版本发布）：push `dev` 推 `dev` / `dev-<完整 SHA>`（仅 amd64）；
+  push `main` 推 `preview` / `preview-<完整 SHA>`（amd64 + arm64）。
+  两条分支通道都**不推 `latest`、不推版本号、不创建 tag 或 GitHub Release**，且推送前先冒烟。
+  因此「`0.x` 不推 GHCR」的准确含义是**不发布 release 镜像**。
 
 **镜像标签策略**：正式版推四个（`v1.2.3` / `1.2.3` / `1.2` / `latest`），
 候选版只推两个精确版本（`v1.0.0-rc.1` / `1.0.0-rc.1`），不推 sha。
+分支通道固定为 `dev` + `dev-<完整 40 位 SHA>`、`preview` + `preview-<完整 SHA>`，
+同样不推 `latest` 或任何版本号标签。
 
 **仓库与发布标识**：
 
@@ -150,17 +158,17 @@ socket-proxy 把 Docker API 权限限定到最小分区集。注意 `POST` 这�
 | [constraints.md](./constraints.md) | 技术栈版本基线、安全 / CI/CD 约束、部署约束 |
 | [features.md](./features.md) | 按模块分组的完整功能列表（按版本标注） |
 | [backlog.md](./backlog.md) | 明确非目标与待评估项（含 1.0.0 之后的范围） |
-| [roadmap.md](./roadmap.md) | 以 `1.0.0` 为目标的版本规划（0.1.0 – 0.22.0 功能迭代 + RC 与正式发布） |
+| [roadmap.md](./roadmap.md) | 以 `1.0.0` 为目标的版本规划（0.1.0 – 0.23.0 功能迭代 + RC 与正式发布） |
 | [architecture.md](./architecture.md) | 系统分层、多主机 DockerClient 工厂、通信机制 |
 | [v0.17.0-agent-design.md](./v0.17.0-agent-design.md) | Agent 直连、Edge 和 Docker 数据转发设计 |
-| [v0.20.0-mobile-design.md](./v0.20.0-mobile-design.md) | 移动端 Web 的双端架构、交互与验收设计 |
+| [v0.20.0/mobile-design.md](./v0.20.0/mobile-design.md) | 移动端 Web 的双端架构、交互与验收设计 |
 | [post-1.0.0-mcp-design.md](./post-1.0.0-mcp-design.md) | MCP 服务器（AI 接入）设计——排在 `1.0.0` 之后 |
 | [api-spec.md](./api-spec.md) | RPC 风格 API 约定 + SignalR Hub + WebSocket 规范 |
 | [ui-guidelines.md](./ui-guidelines.md) | UI 布局规范（整体布局、断点、组件分层、交互约定） |
 | [logo/README.md](./logo/README.md) | 品牌标识规范（原始设计图、定稿方案与使用位置） |
 | [README.md](../README.md) | 项目入口（英文，徽章、`docker run` 一键启动、文档链接） |
 | [README.zh-CN.md](../README.zh-CN.md) | 项目入口（中文，与上表内容一一对应） |
-| [CHANGELOG.md](../CHANGELOG.md) / [CHANGELOG.zh-CN.md](../CHANGELOG.zh-CN.md) | 变更记录（0.0.1 ~ 0.0.15 的双语版本） |
+| [CHANGELOG.md](../CHANGELOG.md) / [CHANGELOG.zh-CN.md](../CHANGELOG.zh-CN.md) | 变更记录（每个已完成迭代的中英双语小节） |
 | [AGENTS.md](../AGENTS.md) | AI 代理协作指南（构建命令、架构铁律、踩坑清单） |
 
 ---

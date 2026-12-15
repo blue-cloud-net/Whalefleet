@@ -1,27 +1,5 @@
 [
   {
-    "name": "login",
-    "path": "/login",
-    "file": "/tmp/wf-final-320/login.png",
-    "landed": "/overview",
-    "title": "概览",
-    "media": {
-      "narrow": true,
-      "coarse": true,
-      "mobile": true,
-      "w": 320
-    },
-    "overflowPx": 0,
-    "isMobileShell": true,
-    "smallVisibleCount": 0,
-    "smallVisible": [],
-    "clippedCount": 0,
-    "clipped": [],
-    "overflowingCount": 0,
-    "overflowing": [],
-    "consoleErrors": []
-  },
-  {
     "name": "overview",
     "path": "/overview",
     "file": "/tmp/wf-final-320/overview.png",

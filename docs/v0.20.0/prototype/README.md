@@ -1,6 +1,6 @@
 # Whalefleet 0.20 · 移动端设计图 v3
 
-打开 [图册目录](./index.html) 浏览 11 组、81 个画面。根据 [移动端设计稿](../../v0.20.0-mobile-design.md)，
+打开 [图册目录](./index.html) 浏览 11 组、81 个画面。根据 [移动端设计稿](../mobile-design.md)，
 本轮整套重绘 v2 的导航与资源浏览，并补齐资源编辑、批量反馈和实时排障画面。各组 HTML 可离线打开。
 
 | 组别 | 静态原型 | 画面数 | 2× 截图 |
@@ -22,16 +22,16 @@
 Linux 使用 Edge 和 ImageMagick。可传一个或多个组名，省略组名时重出全部。
 
 ```bash
-bash docs/design/v0.20.0/tools/shots.sh
-bash docs/design/v0.20.0/tools/shots.sh 02-containers 10-operations
+bash docs/v0.20.0/prototype/tools/shots.sh
+bash docs/v0.20.0/prototype/tools/shots.sh 02-containers 10-operations
 ```
 
 Windows 使用 PowerShell 7 和 Edge。
 
 ```powershell
-pwsh docs/design/v0.20.0/tools/shots.ps1
+pwsh docs/v0.20.0/prototype/tools/shots.ps1
 ```
 
 主稿为 390 × 844 CSS px，02 组补 320 × 568 英文长名称与 844 × 390 横屏批量选择。
 01 组补横屏导航，11 组补横屏键盘。样式和示例数据见 [出图规范](./SPEC.md)。
-危险确认、离线快照、部分成功和连接中断使用示例状态。真实设备验收见 [移动端设计稿](../../v0.20.0-mobile-design.md#第三批任务清单)。
+危险确认、离线快照、部分成功和连接中断使用示例状态。真实设备验收见 [移动端设计稿](../mobile-design.md#第三批任务清单)。

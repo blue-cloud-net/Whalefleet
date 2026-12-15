@@ -6,7 +6,7 @@
 //     （只 warn 不报错，表现为底色方块在、图形不见）——原型不能带上这个坑。
 //
 // 用法（在工作树里，node 可用即可）：
-//   node docs/design/v0.20.0/tools/gen-icons.mjs
+//   node docs/v0.20.0/prototype/tools/gen-icons.mjs
 //
 // 产物：assets/icons.css。每个图标一条 `--ico` 变量 + 一个 `.i-carbon-<name>` 类，
 // 配合 proto.css 的 `.ico`（mask + currentColor）使用，颜色跟随文字色、亮暗自动跟随。

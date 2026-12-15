@@ -10,7 +10,7 @@ import { useMobileLayout } from '../src/composables/useMobileLayout'
  *
  * ## 为什么必须守它
  *
- * 设计规范（`docs/v0.20.0-mobile-design.md`）写的是：
+ * 设计规范（`docs/v0.20.0/mobile-design.md`）写的是：
  * 「视口小于 640 CSS px 时使用手机布局。主指针为粗指针且视口小于 1024 CSS px 时也使用手机布局，
  * 用**同一个媒体查询**驱动 CSS 和 `useMediaQuery`。」
  *

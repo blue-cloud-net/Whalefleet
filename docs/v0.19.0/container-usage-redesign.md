@@ -1,9 +1,9 @@
 # 容器占用页重设计（0.19.0 续）
 
 > 本文是**设计稿**，不是实现记录。设计经顾问审核通过后才动代码。
-> 上游依据：[容器占用页实施计划](./v0.19.0-container-usage-plan.md)、
-> [宿主性能验收记录](./v0.19.0-host-performance-plan.md)。
-> 口径依据：[API 契约](./api-spec.md) 的「容器占用聚合」小节。
+> 上游依据：[容器占用页实施计划](./container-usage-plan.md)、
+> [宿主性能验收记录](./host-performance-plan.md)。
+> 口径依据：[API 契约](../api-spec.md) 的「容器占用聚合」小节。
 
 ---
 

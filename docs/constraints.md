@@ -364,17 +364,27 @@ socket-proxy 的 `POST` 总闸必须为 `1`，否则只放行 `GET` / `HEAD`，�
 > 「Allow GitHub Actions to create and approve pull requests」。
 > 真正的 CI 门是前一次 `dev → main` 的 PR。
 
-### 镜像发布（0.0.15 起）
+### 镜像发布
+
+`0.0.15` 起有 tag 发布通道，`0.21.0` 起增加两条分支镜像通道。三者互不越界：
+
+| 通道 | 触发 | 标签 | 架构 | 版本号 / `latest` | Git tag / Release |
+|------|------|------|------|:---:|:---:|
+| 开发快照（`dev-snapshot.yml`） | push `dev` + `workflow_dispatch`（仅 `dev` ref） | `dev`（滚动）、`dev-<完整 40 位 SHA>`（不可变） | `linux/amd64` | ❌ | ❌ |
+| 分支预览（`main-preview.yml`） | push `main` + `workflow_dispatch`（仅 `main` ref） | `preview`（滚动）、`preview-<完整 40 位 SHA>`（不可变） | `linux/amd64` + `linux/arm64` | ❌ | ❌ |
+| 正式发布（`release.yml`） | push tag `v*.*.*` | 正式版：`1.2.3` / `v1.2.3` / `1.2` / `latest`；候选版：`1.0.0-rc.1` / `v1.0.0-rc.1` | `linux/amd64` + `linux/arm64` | ✅（候选版不推 `latest`） | ✅（Release Please 独占） |
 
 | 项 | 策略 |
 |----|------|
 | 镜像仓库 | `ghcr.io/blue-cloud-net/whalefleet` |
-| 触发点 | **仅 tag**（`v*.*.*`）。tag 是「版本已定」的不可变事实，而合并 PR 到 tag 之间还有一次人工确认 |
-| 标签策略 | 正式版推四个：`v1.2.3` / `1.2.3` / `1.2` / `latest`；候选版只推两个精确版本：`v1.0.0-rc.1` / `1.0.0-rc.1` |
-| `0.x` | **只构建做 sanity test，不推 GHCR**；且 0.x 实际不打 tag |
+| 分支通道 | **不构成版本发布**：不推 `latest`、不推任何版本号标签、不创建 git tag 或 GitHub Release；同一 ref 的新构建可以取消旧构建 |
+| 版本 tag 通道 | tag 是「版本已定」的不可变事实，合并 PR 到 tag 之间还有一次人工确认；`release.yml` 只在 tag 出现时触发 |
+| `0.x` | **不打版本 tag、不发布 release 镜像**；`v0.*.*` tag 仍被 `release.yml` 防御性拒绝并留下可查记录。分支快照/预览是 0.x 期间唯一的镜像来源 |
 | `1.0.0-rc.*` | 推 GHCR 作为 Pre-release，**不推 `latest`**——按 `latest` 部署的人不该吃到未验证版本 |
-| 推送前 | 先在 runner 上起容器冒烟，检查 `/healthz`、前端首页与默认运行用户 `0:0`。tag 推送后即已被引用，此时才发现起不来只能制造混乱 |
-| Release 创建 | **由 Release Please 独占**，本 workflow 不重复创建（两者都写同一 tag 的 Release 时，后跑的会用自动 notes 覆盖掉手写正文） |
+| 推送前 | **三条通道都先在 runner 上起容器冒烟**，检查 `/healthz`、前端首页与默认运行用户 `0:0`；失败不推送。GHCR 的标签一旦推上去就已被引用，撤回只会制造混乱 |
+| 版本可见性 | 分支镜像不写入版本号；要确认跑的是哪个构建看镜像标签中的完整 SHA |
+| Release 创建 | **由 Release Please 独占**，workflow 不重复创建（两者都写同一 tag 的 Release 时，后跑的会用自动 notes 覆盖掉手写正文） |
+| GHCR 包可见性 | 首次推送后需在仓库 / 包设置里确认可见性；workflow 不改包可见性 |
 
 ### 集成测试门槛
 
@@ -424,7 +434,7 @@ dotnet Whalefleet.Api.dll --urls http://0.0.0.0:8080
 | 阶段 | 支持的连接方式 |
 |------|--------------|
 | 0.0.8 起 | 本地 Unix Socket（`/var/run/docker.sock`）+ 远程 TCP（可选 TLS / Basic 认证） |
-| 0.17.0（计划） | 在目标主机部署轻量 Agent，支持 HTTPS 直连或 Edge 出站轮询与按需 SignalR 建链。详见 [Agent 设计稿](./v0.17.0-agent-design.md) |
+| 0.17.0 | 在目标主机部署轻量 Agent，支持 HTTPS 直连或 Edge 出站轮询与按需 SignalR 建链。详见 [Agent 设计稿](./v0.17.0-agent-design.md) |
 
 ---
 
@@ -453,13 +463,13 @@ dotnet Whalefleet.Api.dll --urls http://0.0.0.0:8080
 - **宿主机指标由目标 Linux 主机上的采集器读取**。`0.19.0` 支持平台本地 Socket 和 Agent 采集
   CPU、内存、负载、磁盘容量使用率及网卡收发速率。Docker Engine 的 `/info` 提供静态信息并用于核对
   Docker 数据根目录，宿主网卡和磁盘容量读数使用宿主侧只读挂载。磁盘读写吞吐留待后续。
-  部署见 [0.19.0 性能监控交付方案](./v0.19.0-host-performance-plan.md)。
+  部署见 [0.19.0 性能监控交付方案](./v0.19.0/host-performance-plan.md)。
 - **容器占用页签（0.19.0 起）**：每主机最多采样 **100** 个可见运行中容器
   （`Usage:MaxContainersPerHost`）。**超限必须如实标注覆盖率**——「采样了 100 个」不等于
   「全机 100 个」；**不可采集 ≠ 0**
 - **容器占用与列表、详情、告警共用采样流**。首次订阅按需启动流，主机空闲时聚合器释放订阅。
   最后一个订阅者离开并经过宽限期后，采样器清理 `container_*` 序列。
-  默认配置见 [容器使用状态页专项规划](./v0.19.0-container-usage-plan.md#31-服务端聚合)。
+  默认配置见 [容器使用状态页专项规划](./v0.19.0/container-usage-plan.md#31-服务端聚合)。
 
 ### 镜像构建
 

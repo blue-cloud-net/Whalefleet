@@ -2,8 +2,8 @@
 
 Vue 3 + TypeScript + Vite + UnoCSS + Element Plus + Pinia + vue-i18n。
 
-完整规范见仓库根目录 [`docs/ui-guidelines.md`](../../../docs/ui-guidelines.md)，
-接口契约见 [`docs/api-spec.md`](../../../docs/api-spec.md)。
+完整规范见仓库根目录 [`docs/ui-guidelines.md`](../../docs/ui-guidelines.md)，
+接口契约见 [`docs/api-spec.md`](../../docs/api-spec.md)。
 
 ---
 

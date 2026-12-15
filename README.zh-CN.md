@@ -16,7 +16,8 @@
 [![Docker Engine API v29.4.1](https://img.shields.io/badge/Docker_Engine_API-v29.4.1-2496ED)](https://github.com/testcontainers/Docker.DotNet)
 [![GHCR](https://img.shields.io/badge/GHCR-blue--cloud--net%2Fwhalefleet-2496ED)](https://ghcr.io/blue-cloud-net/whalefleet)
 
-> 当前阶段：**0.x 功能迭代期**（未正式发布，不打 `0.x` tag，也不推 GHCR）。
+> 当前阶段：**0.x 功能迭代期**（未正式发布，不打 `0.x` release tag，也不发布 release 镜像）。
+> 分支镜像可供测试：`dev`（开发快照）与 `preview`（main 预览），详见下文。
 > **唯一目标版本是 `1.0.0`**，此前先出 `1.0.0-rc.N`；公开 API 在 `1.0.0` 之前**不冻结**。
 > 版本规划见 [docs/roadmap.md](docs/roadmap.md)。
 
@@ -34,7 +35,7 @@
 - 🚨 **告警规则体系**（0.11.0）：三级严重度 + 可配阈值 + 冷却期 + Webhook / 邮件渠道
 - 💻 **Web 终端**（0.8.0）：xterm.js + 独立短时 terminal token
 - 📦 **Docker Compose 项目管理**（0.10.0）：把一份 Compose 文件作为整体部署 / 更新 / 停止 / 删除，带实时进度与供 CI 触发的**资源 Webhook**；**`.env` 变量**（0.15.0）
-- 🔌 **Agent 代理管理**（计划于 0.17.0）：通过直连或 Edge 出站连接管理 Docker 主机。[Agent 设计稿](docs/v0.17.0-agent-design.md)
+- 🔌 **Agent 代理管理**（0.17.0）：通过直连或 Edge 出站连接管理 Docker 主机。[Agent 设计稿](docs/v0.17.0-agent-design.md)
 - 🤖 **MCP 服务器**（计划排在 1.0.0 之后）：把 Docker 管理能力暴露给 AI 客户端（VS Code Copilot、Claude Desktop）——默认只读，环境变量值自动脱敏。[MCP 设计稿](docs/post-1.0.0-mcp-design.md)
 - 🎨 **现代 UI**：UnoCSS + Element Plus + 命令面板（Ctrl/K）+ 全局快捷键 + 亮/暗主题 + 三色主题色
 
@@ -91,8 +92,17 @@ services:
 
 ### 方式一：Socket-Proxy 模式（推荐）
 
-> **尚未发布任何镜像。** 项目处于 `0.x` 功能迭代期，不对外发布镜像，
-> 因此当前唯一的镜像来源是本地构建；首个对外镜像随 `v1.0.0-rc.1` 发布。
+> **尚未发布 release 镜像。** 项目处于 `0.x` 功能迭代期，不打 `0.x` tag，也不发布 release 镜像。
+> 测试可使用由 `dev` 分支构建的开发快照：
+>
+> ```bash
+> docker pull ghcr.io/blue-cloud-net/whalefleet:dev
+> ```
+>
+> 或用 `docker pull ghcr.io/blue-cloud-net/whalefleet:dev-<完整提交 SHA>` 固定某个构建。
+> 快照**不稳定**，由 `dev` 分支构建、仅 `linux/amd64`，不带版本号、不推 `latest`。
+> `main` 预览另推 `preview` / `preview-<完整提交 SHA>`（`linux/amd64,linux/arm64`）。
+> 也可以按下文从源码构建本地镜像。
 
 ```bash
 # 1. 克隆并进入仓库
@@ -189,13 +199,16 @@ dotnet Whalefleet.Api.dll --urls http://0.0.0.0:8080
 
 | 文档 | 说明 |
 |------|------|
+| [docs/README.md](docs/README.md) | 文档总入口：状态权威文件、版本资料与历史归档的边界 |
 | [docs/overview.md](docs/overview.md) | 项目背景、定位、目标、非目标、发布模型、仓库标识 |
 | [docs/constraints.md](docs/constraints.md) | 技术栈版本基线、安全 / CI/CD 约束、部署约束、边界条件 |
 | [docs/features.md](docs/features.md) | 按模块分组的完整功能列表（按版本标注） |
-| [docs/roadmap.md](docs/roadmap.md) | 以 `1.0.0` 为目标的版本规划（0.1.0 – 0.21.0 功能迭代 + RC 与正式发布） |
+| [docs/roadmap.md](docs/roadmap.md) | 以 `1.0.0` 为目标的版本规划（0.1.0 – 0.23.0 功能迭代 + RC 与正式发布） |
 | [docs/architecture.md](docs/architecture.md) | 系统分层、多主机 DockerClient 工厂、SDK 隔离、通信机制 |
 | [docs/api-spec.md](docs/api-spec.md) | RPC 风格 API 约定 + 错误码分段 + SignalR Hub + WebSocket 终端 |
 | [docs/ui-guidelines.md](docs/ui-guidelines.md) | UI 布局规范（布局图 / 断点 / 组件分层 / 快捷键 / 主题 / 路由） |
+| [docs/feature-improvements.md](docs/feature-improvements.md) | 已有能力的改进清单：现状、要改什么、行为规则、验收标准 |
+| [docs/feature-additions.md](docs/feature-additions.md) | 待新增能力：范围、边界、依赖成本、依赖图、验收标准 |
 | [docs/logo/README.md](docs/logo/README.md) | 品牌标识：原始设计图、定稿方案与使用位置（仅中文） |
 | [CHANGELOG.md](CHANGELOG.md) | 变更记录（英文）｜ [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)（中文） |
 | [AGENTS.md](AGENTS.md) | AI 代理协作指南（构建命令 / 架构铁律 / 踩坑清单） |
@@ -234,7 +247,7 @@ dotnet Whalefleet.Api.dll --urls http://0.0.0.0:8080
 | 版本段 | 含义 | 打 tag | 推 GHCR？ |
 |--------|------|:---:|---------|
 | `0.0.x` | 已完成的开发迭代 | ❌ | ❌ |
-| `0.x.0` | 功能迭代 | ❌ 只作迭代编号 | ❌ |
+| `0.x.0` | 功能迭代 | ❌ 只作迭代编号 | ❌ release 镜像（分支快照 / 预览见下） |
 | `1.0.0-rc.N` | 首个对外灰度（只修 bug） | ✅ | ✅ Pre-release，**不打 `latest`** |
 | `1.0.0` | **首个正式版**——公开 API 冻结自此生效 | ✅ | ✅ 含 `latest` |
 | `1.x.y` | 修复版本（自这一级起，小版本用于发补丁） | ✅ | ✅ |
@@ -242,6 +255,9 @@ dotnet Whalefleet.Api.dll --urls http://0.0.0.0:8080
 - 镜像仓库：`ghcr.io/blue-cloud-net/whalefleet`
 - 标签策略：正式版推四个（`v1.2.3` / `1.2.3` / `1.2` / `latest`）；候选版只推两个精确版本
   （`v1.0.0-rc.1` / `1.0.0-rc.1`）
+- 分支镜像通道（不是版本发布，不创建 Git tag / GitHub Release，不推 `latest` 或版本号标签）：
+  push `dev` → `dev`、`dev-<完整 SHA>`（`linux/amd64`）；push `main` → `preview`、`preview-<完整 SHA>`
+  （`linux/amd64,linux/arm64`）。两条通道都在推送前先冒烟。
 - CHANGELOG：**中英双语全部人工维护**。[Release Please](https://github.com/googleapis/release-please)
   配了 `skip-changelog`，它的版本号 PR 只改版本号；小节必须在**该 PR 内、合并之前**写好——
   合并它就是产生 tag 的动作，两者之间没有时间窗口
@@ -253,8 +269,8 @@ dotnet Whalefleet.Api.dll --urls http://0.0.0.0:8080
 
 - **当前处于 0.x 功能迭代期**，未正式发布；公开 API 在 `1.0.0` 之前可能破坏性变更
 - **单实例部署**：SQLite 不支持多实例水平扩展（详见 [docs/constraints.md](docs/constraints.md#sqlite-部署细节)）
-- **HTTPS**：镜像内仅监听 HTTP；**生产部署必须前置 HTTPS 反代**——可直接改用的 nginx 与 Traefik 示例见 [examples/reverse-proxy/](examples/reverse-proxy/)，且必须同时设置 `ReverseProxy__*`（见 [.env.example](.env.example)）
-- **资源授权粒度**：主机可见性按主机粒度；容器级 RBAC 见 [0.12.0](docs/roadmap.md#0120---资源粒度-rbac)
+- **HTTPS**：镜像内仅监听 HTTP；**生产部署必须前置 HTTPS 反代**——可直接改用的 nginx 与 Traefik 示例见 [examples/reverse-proxy/](examples/reverse-proxy/)，且必须同时设置 `ReverseProxy__*`（见 [deployments/.env.example](deployments/.env.example)）
+- **资源授权粒度**：主机可见性按主机粒度；容器级 RBAC 已在 [0.12.0](docs/roadmap.md#0120---资源粒度-rbac) 落地
 - **无原生包**：只提供容器化与独立进程两种部署形态；systemd 原生包记录在 [docs/backlog.md](docs/backlog.md)
 
 ---

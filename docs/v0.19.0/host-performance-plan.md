@@ -1,8 +1,9 @@
 # 0.19.0 性能监控交付方案
 
 > Linux 本地 Socket、Agent 直连／Edge、站内性能展示、配置帮助和容器占用页签已在 `feat/v0.19.0` 实现。
-> 版本仍在验收中。容器占用页的后台切回轮询待修、待复验，WSL2 独立 Engine 待实测。
-> 版本位置见 [开发路线图](./roadmap.md#0190---性能监控)，实现细节见 [指标实施记录](./v0.19.0-metrics-implementation-plan.md)，
+> **已合入 `dev`（2026-12-14，合并提交 `d4a93c8`）。** 容器占用页的后台切回轮询已修复，自动与浏览器实机验证见 [M19](#019-全版本验收矩阵)。
+> 仍有部分场景未实测：WSL2 独立 Engine（M06）、Windows/macOS（M07），以及矩阵中标注「部分通过」的条目；这些限制不因合入而消失。
+> 版本位置见 [开发路线图](../roadmap.md#0190---性能监控)，实现细节见 [指标实施记录](./metrics-implementation-plan.md)，
 > 当前验收结论与容器占用增强验收条件见 [M01–M23](#019-全版本验收矩阵)。
 
 ## 范围与当前交付
@@ -19,7 +20,7 @@
 
 宿主机历史只保留短时内存窗口。磁盘本版交付文件系统**容量使用率**。长期历史、宿主机磁盘读写吞吐、新增告警类型和平台指标的站内仪表盘留待后续。
 
-**站内展示在 0.19.0 新增一项**：主机「状态」页内新增「**容器占用**」页签，给出该主机上容器的占用排名（服务端聚合 + 前端轮询）。它与上面的宿主侧读数**并列但口径不同**——容器 CPU% 以单核 100% 计，与宿主整机百分比**不可加总或相减**。交付方案见 [容器使用状态页专项规划](./v0.19.0-container-usage-plan.md)，基础验收见 M16–M19。可调刷新、列名排序、表格与图表、筛选及勾选为待审核设计，见 M20–M23。
+**站内展示在 0.19.0 新增一项**：主机「状态」页内新增「**容器占用**」页签，给出该主机上容器的占用排名（服务端聚合 + 前端轮询）。它与上面的宿主侧读数**并列但口径不同**——容器 CPU% 以单核 100% 计，与宿主整机百分比**不可加总或相减**。交付方案见 [容器使用状态页专项规划](./container-usage-plan.md)，基础验收见 M16–M19。可调刷新、列名排序、表格与图表、筛选及勾选已实现并纳入 M20–M25。
 
 ## 采集平台和部署方式
 
@@ -70,7 +71,7 @@ stat -c '%g' /var/run/docker.sock
 
 #### 平台本地 Socket
 
-在 `deployments/.env` 设置 `HOST_METRICS_DISK_PROBE`，并填入实际的 `HOST_METRICS_DOCKER_ROOT` 以便与引擎 `/info` 核对。目标主机名和容器内 Socket 路径分别用 `HOST_METRICS_HOST_NAME`、`HOST_METRICS_SOCKET` 配置，默认是 `local` 和 `/var/run/docker.sock`。需要指定网卡时设置 `HOST_METRICS_NIC`。变量示例见 [部署环境变量](../deployments/.env.example)。
+在 `deployments/.env` 设置 `HOST_METRICS_DISK_PROBE`，并填入实际的 `HOST_METRICS_DOCKER_ROOT` 以便与引擎 `/info` 核对。目标主机名和容器内 Socket 路径分别用 `HOST_METRICS_HOST_NAME`、`HOST_METRICS_SOCKET` 配置，默认是 `local` 和 `/var/run/docker.sock`。需要指定网卡时设置 `HOST_METRICS_NIC`。变量示例见 [部署环境变量](../../deployments/.env.example)。
 
 平台 override 只适用于 `direct` 服务，采集器会校验条目类型与期望的本地 Unix Socket 端点。`proxy` 服务通过 TCP 连接 Socket Proxy，宿主指标使用下文的 Agent 方式。Rootless 环境要使用实际的 Socket 路径和数据目录，并单独核对挂载权限与网卡可见性。
 
@@ -80,7 +81,7 @@ stat -c '%g' /var/run/docker.sock
 docker compose -f docker-compose.yml -f docker-compose.host-metrics.example.yml up -d direct
 ```
 
-[平台本地采集 override](../deployments/docker-compose.host-metrics.example.yml)
+[平台本地采集 override](../../deployments/docker-compose.host-metrics.example.yml)
 
 #### 通过 Makefile 启动本地采集
 
@@ -102,7 +103,7 @@ make docker-up-metrics
 
 #### Agent 直连与 Edge
 
-在 Agent 所在的 Docker 宿主机设置 `AGENT_DISK_PROBE`，需要指定网卡时设置 `AGENT_NIC`。基础 Agent 编排提供 CPU、内存和负载。显式叠加 override 后提供磁盘和网络采集所需的只读挂载。直连准备凭据和 TLS 证书，Edge 准备配对码，并使用 Agent 信任证书的 HTTPS 平台地址。沿用 [Agent 部署与验收](./v0.17.0-agent-design.md#部署与验收) 中的配对流程。
+在 Agent 所在的 Docker 宿主机设置 `AGENT_DISK_PROBE`，需要指定网卡时设置 `AGENT_NIC`。基础 Agent 编排提供 CPU、内存和负载。显式叠加 override 后提供磁盘和网络采集所需的只读挂载。直连准备凭据和 TLS 证书，Edge 准备配对码，并使用 Agent 信任证书的 HTTPS 平台地址。沿用 [Agent 部署与验收](../v0.17.0-agent-design.md#部署与验收) 中的配对流程。
 
 在 `deployments/` 选择当前连接方式启动：
 
@@ -116,7 +117,7 @@ docker compose -f docker-compose.agent.yml -f docker-compose.agent.host-metrics.
 
 启动后回主机「状态」页核对数据。Edge 主机可通过「连接」唤醒，待首次采样后查看。缺值时按页面原因排查挂载、探针权限和网卡配置。
 
-[Agent 指标采集 override](../deployments/docker-compose.agent.host-metrics.example.yml)
+[Agent 指标采集 override](../../deployments/docker-compose.agent.host-metrics.example.yml)
 
 [Compose 挂载语法](https://docs.docker.com/reference/compose-file/services/#volumes) · [Docker Rootless 路径](https://docs.docker.com/engine/security/rootless/tips/)
 
@@ -132,7 +133,7 @@ docker compose -f docker-compose.agent.yml -f docker-compose.agent.host-metrics.
 
 下表定义验收条件，已执行的检查与尚缺的证据见 [逐项结论](#逐项结论)。本轮收口优先核对：
 
-- **M19**：轮询恢复待修、待复验。修复后覆盖后台暂停、切回立即刷新及之后两个自动轮询周期。可调刷新一并按 M20 检查。
+- **M19**：轮询恢复已修复，自动测试与浏览器实机均通过（覆盖后台暂停、切回立即刷新及之后两个自动轮询周期）。可调刷新一并按 M20 检查。
 - **M16 / M18**：补端点级容器可见性与撤权用例，复核采样上限和订阅失败。截断路径可用较小的配置上限构造，再记录默认 100 的验证范围。
 - **M12 / M13 / M14 / M15**：按各自公式完成 Grafana 口径对账，补窄屏与键盘 Tab 覆盖，并记录合入候选提交的回归结果。
 - **M06 / M07**：WSL2 独立 Engine 仍待实测。合入评估时确认是否继续保留此兼容性待验项，实机通过后才更新支持声明。Windows Docker Desktop、Windows 原生及 macOS 按本版范围声明记录。
@@ -208,14 +209,14 @@ docker compose -f docker-compose.agent.yml -f docker-compose.agent.host-metrics.
 | **M16** | **部分通过** | 端点集成测试覆盖认证（401）、主机不存在（`1300`）、无主机权限（`1501`）及快照形状。代码通过 `ContainerService.ListAsync` 先过滤容器权限，再将可见运行中容器交给聚合器。实机管理员查询返回 14 个可见运行中容器。**待补端点用例和实机复验**：用具备主机读权限、仅能查看部分容器的账号核对 `containers` 与 `runningCount`，撤权后立即重查。订阅失败的计数覆盖见 M18。 |
 | **M17** | **部分通过** | ✅ 单测覆盖「首帧未到 ⇒ 各项为 `null`」「内存未设限（上限 0）⇒ 占比不可算」；✅ 渲染冒烟覆盖「采集中」文案与「—」的区分；✅ **实机**：订阅后第一次调用各项全为 `null`（首帧未到），随后返回真实值；浏览器里容器侧只显示容器自身的 CPU% / 内存 / 网络速率与口径提示，**没有**与宿主 CPU% 相减或加总的展示。⚠️ 「内存未设限（上限 0）」的实机容器未构造（实机容器均设了上限） |
 | **M18** | **部分通过** | ✅ 单测覆盖上限截断（`truncated=true` 且 `sampledCount` 正确）与覆盖率提示的计算；✅ mock 复刻了「只采样一部分」的场景；✅ **实机**：14 个容器全部采样成功（`sampledCount = runningCount = 14`、`truncated = false`），界面**不出现**覆盖率不足提示；✅ 「截断」口径已与上限对齐（订阅失败不算截断，由单测钉死）。⚠️ 「超过 100 上限」与「订阅失败导致覆盖不足」两种场景**未实机复验**（实机仅 14 个容器） |
-| **M19** | **已修复，自动验证通过；浏览器实机待复验** | 根因：`stores/container-usage.ts` 的 `onVisibilityChange` 在标签隐藏时清掉定时器，切回前台**只补一次请求**而不重建定时器 ⇒ 轮询永不恢复。修复：切回前台时先 `startTimer()` 重建定时器再立即取数。自动验证：`tests/container-usage-store.spec.ts` 用假定时器 + 真实 `visibilitychange` 事件覆盖「隐藏期间 0 请求 → 切回立即 1 次 → 随后两个周期各 1 次」。该轮前端 eslint 通过、**60 文件／1494 用例**通过，类型错误与基线**同为 36 项且逐文件集合完全相同**（归一化路径后 `diff` 0 行差异）。⚠️ **浏览器实机复验仍待做**：内置浏览器需要用户本人输入管理员密码，Agent 不得代填；窄屏表现仍待复验。 |
+| **M19** | **已修复，自动验证 + 浏览器实机均通过** | 根因：`stores/container-usage.ts` 的 `onVisibilityChange` 在标签隐藏时清掉定时器，切回前台**只补一次请求**而不重建定时器 ⇒ 轮询永不恢复。修复：切回前台时先 `startTimer()` 重建定时器再立即取数。自动验证：`tests/container-usage-store.spec.ts` 用假定时器 + 真实 `visibilitychange` 事件覆盖「隐藏期间 0 请求 → 切回立即 1 次 → 随后两个周期各 1 次」。该轮前端 eslint 通过、**60 文件／1494 用例**通过，类型错误与基线**同为 36 项且逐文件集合完全相同**（归一化路径后 `diff` 0 行差异）。浏览器实机复验已由用户本人已登录会话完成：切回后轮询恢复、连续取数正常；详见「已知限制与后续」。 |
 | **M19 同源** | **已修复，自动验证 + 浏览器实机均通过** | ⚠️ **宿主侧有同一处缺陷，M19 只修了容器占用那一侧**：`stores/host-metrics.ts` 的 `onVisibilityChange` 同样「隐藏时清定时器、切回只补一次请求」，而 `start()` 里的 `if (timer === null)` **只在进入主机作用域时**才建链 ⇒ 切回前台后轮询永不恢复。症状即页脚那句「更新中断 · 最后收到 N 秒前」——`now` 时钟仍每 5 秒推进 ⇒ **N 无上限地往上涨**，用户看到「明明刚切回来，却说 150 秒前收到的数据」。修复：抽出幂等的 `startTimer()` / `stopTimer()`，切回前台**先重建定时器再取数**（`startTimer()` 必须幂等，否则 `visibilitychange` 与路由进入各触发一次会变成两条轮询链）。自动验证：新增 `tests/host-metrics-store.spec.ts`（6 条），并**反向验证过**：临时去掉 `startTimer()` 调用即 2 条失败。浏览器实机（原生 Linux Docker，`whalefleet:local`，direct + 采集模式）：实测「可见期 34 秒内 2 次轮询 → 隐藏 → 切回 → 再 34 秒内 2 次轮询」，修复前该数字为 **0**；容器日志中 `POST /api/v1/hosts/local/metrics` 保持 15 秒连续节奏。该轮前端 **66 文件／1575 用例**通过，类型错误与基线**同为 36 项且逐文件集合完全相同**（`diff` 0 行差异）。 |
 | **M20** | **已实现，自动验证通过；浏览器实机待复验** | 档位 5／15／30／60 秒 + 暂停，默认 15 秒；档位按用户偏好持久化（`preferences.containerUsageRefreshSeconds`，**`null` = 暂停**，与「非法值回落」严格区分）。自动验证覆盖：默认 15 秒轮询；改档后**立即取数一次**并按新间隔轮询；暂停后 0 自动请求而**手动刷新仍可用**；离开页签停止轮询；档位只影响本页取数节奏，不改共享采样器的采样间隔。 |
 | **M21** | **已实现，自动验证通过** | **自绘三态表头**（不用 EP 内建 `sortable="custom"`：它的第三态是「无排序」，与本页的「恢复默认 = CPU 降序」错位，且箭头会与实际顺序对不上）。三态为升序 → 降序 → 恢复默认，箭头 **↑／↓／⇅** 与实际顺序一致。缺值在**升序与降序下都排在有效值之后**；并列按容器名 → 容器 ID 稳定排序；容器名／镜像／状态／采样时刻也参与排序（时间按原始时刻而非显示字符串）。DOM 测试 `tests/container-usage-panel.spec.ts` 覆盖三态循环与箭头一致性，纯函数测试覆盖缺值靠后与稳定并列。 |
 | **M22** | **已实现，自动验证通过；canvas 渲染未进单测** | 两枚常驻图标切换表格／图表（默认表格），图表内切「当前／趋势」；**指标切换器已取消**——指标共 6 个（CPU／内存／网络收／网络发／**磁盘写／磁盘读**），**每个指标各画一张图、6 张图同时显示**（宽屏 **2 列 × 3 行** `lg:grid-cols-2`、窄屏 **1 列** `grid-cols-1`，见 M24）。当前对比：有勾选时比勾选对象（**保留缺值容器并标注状态**），未勾选时取该指标**有值的前 10**（6 张图各取各的前 10）并显示可比较总数。趋势：**未勾选时默认画全部容器**（服务端按 `Usage:MaxHistoryContainers` 兜底，默认 100，被截断时如实标注），**已勾选时以选区为准**（点名优先）；单点画点、**缺样断线**（`connectNulls: false`），横轴为实际采样时刻。图表组件**懒加载**：ECharts 的 canvas 渲染器是 515 KB，静态引入会让**打开主机状态页就下载这 515 KB** ⇒ 已用 `defineAsyncComponent` 拆出，状态页主 chunk 由 54.8 KB 降到 30.2 KB。⚠️ jsdom **没有 canvas**，ECharts 在单元测试里会在 zrender 抛未处理的 Promise 拒绝 ⇒ 图表 canvas 本身**不在单测覆盖内**（测试中桩掉 ECharts），画面效果待浏览器实机复验。 |
 | **M23** | **已实现，实机契约验证通过** | 关键字 + Docker 标签**组合筛选走服务端**，与容器列表**同一套匹配语义**（复用 `ContainerService.ApplySearch`）；**筛选只收敛展示范围**，采样范围不变 ⇒ 换筛选不会让共享采样名额来回分配。区分「无匹配」与「采样未覆盖」：界面用**响应行数**与 `matchedRunningCount` 比较。行勾选、表头全选（含半选）与图表多选**共享同一份选区**；换主机或换筛选清空；短暂请求失败保留选区。**实机**（真实 Docker 主机，13 个运行中容器）：`search` 命中 1 个 ⇒ `containers=1 / matchedRunningCount=1 / runningCount=13 / sampledCount=13`；无匹配 ⇒ `matchedRunningCount=0` 而 `runningCount=13`；不存在的标签 ⇒ 同样 0；请求**不在当前结果里**的容器短历史 ⇒ `history` 为 **0 组**（授权边界）。DOM 测试覆盖表格勾选写入共享选区、切换视图后选区仍在。 |
 
-| **M24** | **已实现，自动验证通过；旧布局已实机复验，六图并排布局待目视复核** | **① 刷新时图表抖动**：三个来源逐个消除——趋势图由类目轴改**时间轴**（每个点按自己的时刻定位，不再随「采样时刻并集」整体位移）；条形图**记住上次的次序**（同一批容器不再因数值微动而换位，新出现的容器接在后面）；`setOption` 改**合并更新**（`replaceMerge` 整组组件，只在切换图表模式时整体重建）；轮询时**不再闪加载遮罩**（只在「还没有数据」时显示）。另加**客户端累积历史**（`mergeUsageHistory`，上限 300 点）——服务端环形缓冲只有 60 点而默认刷新档位是 15 秒，不累积的话每次刷新窗口的四分之一就换了，曲线每 15 秒整体滑一截。**② 趋势图默认画全部容器**：未勾选时发 `historyAllContainers: true`（服务端按 `Usage:MaxHistoryContainers` 兜底，默认 100，可配置），**不再提示「需选择容器」**；已勾选时以选区为准（**点名优先**）。**③ 6 个指标各一张图、6 张图同时显示**：CPU／内存／网络收／网络发／**磁盘写／磁盘读**，宽屏 **2 列 × 3 行**（`lg:grid-cols-2`）、窄屏 **1 列**（`grid-cols-1`），**指标切换器取消**（原来的 4 个文字按钮与 6 枚图标网格一并去掉）；每张图有自己的标题与单位，图例改 `type: 'scroll'`（十几个容器名会把图例区撑成好几行）；磁盘指标由 Docker 的 `blkio_stats.io_service_bytes_recursive`（`Read`/`Write` 方向，**op 大小写不敏感**）相邻两帧相减得到，首帧与守护进程未给 blkio 时为 `null`（**不可采集 ≠ 0**）。**实机**（真实 Docker 主机，13 个运行中容器）：趋势图默认画出 **13 条曲线**、图例 13 项、横轴为真实时刻（14:43:40 → 14:44:20）；条形图跨一次 15 秒刷新后**次序完全不变**（wf-usage-check-019 由 0.2%→0.6%、portainer 由 0.0%→0.1%，均未引起换位）；轮询期间**无加载遮罩**（`.el-loading-mask` 计数 0）；响应体含 `diskReadBytesPerSecond`／`diskWriteBytesPerSecond` 与 `historyTruncated`，`history` 分组数 13（= 全部容器），客户端累积后单容器样本数 46。⚠️ **窄屏表现仍未复验**（内置浏览器视口宽度不可控，1039×899）。**该缺口已在 M25 关闭**：改用 headless Chrome CDP 按 390×844 视口复验。 |
+| **M24** | **已实现，自动验证通过；宽屏与窄屏均已实机复验（新布局见 M25）** | **① 刷新时图表抖动**：三个来源逐个消除——趋势图由类目轴改**时间轴**（每个点按自己的时刻定位，不再随「采样时刻并集」整体位移）；条形图**记住上次的次序**（同一批容器不再因数值微动而换位，新出现的容器接在后面）；`setOption` 改**合并更新**（`replaceMerge` 整组组件，只在切换图表模式时整体重建）；轮询时**不再闪加载遮罩**（只在「还没有数据」时显示）。另加**客户端累积历史**（`mergeUsageHistory`，上限 300 点）——服务端环形缓冲只有 60 点而默认刷新档位是 15 秒，不累积的话每次刷新窗口的四分之一就换了，曲线每 15 秒整体滑一截。**② 趋势图默认画全部容器**：未勾选时发 `historyAllContainers: true`（服务端按 `Usage:MaxHistoryContainers` 兜底，默认 100，可配置），**不再提示「需选择容器」**；已勾选时以选区为准（**点名优先**）。**③ 6 个指标各一张图、6 张图同时显示**：CPU／内存／网络收／网络发／**磁盘写／磁盘读**，宽屏 **2 列 × 3 行**（`lg:grid-cols-2`）、窄屏 **1 列**（`grid-cols-1`），**指标切换器取消**（原来的 4 个文字按钮与 6 枚图标网格一并去掉）；每张图有自己的标题与单位，图例改 `type: 'scroll'`（十几个容器名会把图例区撑成好几行）；磁盘指标由 Docker 的 `blkio_stats.io_service_bytes_recursive`（`Read`/`Write` 方向，**op 大小写不敏感**）相邻两帧相减得到，首帧与守护进程未给 blkio 时为 `null`（**不可采集 ≠ 0**）。**实机**（真实 Docker 主机，13 个运行中容器）：趋势图默认画出 **13 条曲线**、图例 13 项、横轴为真实时刻（14:43:40 → 14:44:20）；条形图跨一次 15 秒刷新后**次序完全不变**（wf-usage-check-019 由 0.2%→0.6%、portainer 由 0.0%→0.1%，均未引起换位）；轮询期间**无加载遮罩**（`.el-loading-mask` 计数 0）；响应体含 `diskReadBytesPerSecond`／`diskWriteBytesPerSecond` 与 `historyTruncated`，`history` 分组数 13（= 全部容器），客户端累积后单容器样本数 46。窄屏表现已由 headless Chrome CDP 按 390×844 视口复验，见 M25。 |
 | **M25** | **已实现，自动验证通过；宽屏与窄屏均已实机复验** | **呈现层重设计**（纯前端，取数契约未变）。**① 卡片外壳**：6 张图各自成卡——卡头是指标名与**峰值**（该指标在比较对象里的**最大值**，不是总和：容器 CPU% 单核 100% 可 >100%，求和出来的数没人能解释），卡底是逐卡说明（「前 10／共 37」）。**② 坐标轴按单位格式化**：内存轴给 `0 B / 47.7 MiB / 95.4 MiB`，网络与磁盘给 `KiB/s`／`MiB/s`（改造前是原始字节数 `50,000,000`，窄屏上刻度互相压字糊成一团）；CPU 轴取整（刻度是尺子，不是一位小数）；刻度用 `hideOverlap` 让 ECharts 自己丢掉放不下的那些。**③ 配色**：新增 `utils/chart-palette.ts`，14 色分类色板（明暗两套），**按容器 ID 首次出现顺序占槽位、槽位不回收** ⇒ 同一容器在任何一张图、任何一次刷新里颜色不变，13 个容器不重色；线型（实线／虚线／点线）是第二通道。⚠️ 改造前的 6 组色**取自 CSS 变量的 RGB 通道三元组**（`64 158 255`）——那不是合法的 CSS 颜色 ⇒ zrender 解析失败，趋势图所有曲线被画成同一种浅灰（基线截图可见），本轮一并修掉。**④ 刷新动画**：两处 `animation: false` 改为开启（首次 300ms／更新 600ms／`cubicOut`），**前提是每个 series 带稳定 `id`（容器 ID）并走合并更新**——ECharts 的数据过渡动画是在同一个 series 模型上做的（`echarts/lib/model/Global.js` 的 `mappingById` 会把带相同 `id` 的 series 映射回原模型），series 一被重建就没有「旧值 → 新值」可插值。重建只发生在「形状变了」（模式切换／容器启停／数据点变短），其余一律合并 ⇒ 值变了走插值、容器变了才整体重建（避免旧 series 残留）。DOM 层另有概览数字 rAF 滚动与「值变了」的卡片高亮脉冲；`prefers-reduced-motion: reduce` 时全部关闭。**⑤ 头部两行**：行 1 是图标 + 标题 + 口径 tooltip + 三个读数芯片（运行中／已采样／覆盖率，**覆盖率 < 100% 时告警态**）+ 最近更新（呼吸圆点）+ 视图切换；行 2 是筛选 + 刷新档位 + 手动刷新。**删掉「刷新频率」文字标签**（它被 flex 压成竖排单字「刷／新／频／率」），改用 `i-carbon-time` 图标 + tooltip；读数从正文里的灰字升格成芯片。**实机复核**（mock 模式 + headless Chrome CDP 截图）：宽屏 1440×900 与窄屏 390×844 两套画面均已复验——窄屏 **1 列 × 6 行**、内存轴刻度为 `95.4 MiB / 190.7 MiB` 不再压字；头部 1440px 下**无竖排文字**、两个筛选框与刷新控件同处一行（实测 224px／192px／96px，同一 y 坐标）。⚠️ `el-input` / `el-select` 的宽度工具类必须写 `!w-*`：Element Plus 把它们的宽度写死成 `var(--el-input-width)`（`100%`），同特异度下 EP 赢，工具类会被吃掉（与 `ContainersView.vue` 里 `!w-40` 的坑同源）。 |
 
 ### 已知限制与后续
@@ -226,11 +227,8 @@ docker compose -f docker-compose.agent.yml -f docker-compose.agent.host-metrics.
 - **M14 的纯键盘 Tab 路径未能在内置浏览器里观测**：内置面板拿不到 OS 焦点时 Chromium 不派发 focus 事件（29 次真实 Tab 只改变 `activeElement`），该条需在有焦点的普通浏览器窗口复核。悬停与聚焦（含点按）的触发链路本身已实测成立，且已确认线上产物带的是修复后的 `["hover","focus"]` 数组。
 - **M12 的示例栈跑的是 `/tmp` 副本**（改端口与抓取地址以避让本机占用），仓库中的示例本身是占位配置。
 - **主实例会话被平台自身的令牌重放保护撤销**（审计 `auth.refresh.replayed`，2026-12-08 18:38 撤销 4 条会话）：多标签页并发刷新触发重放检测，与本次改动无关。
-- **容器占用增强（M19–M24）的浏览器实机复验已完成**（沿用用户本人已登录的会话，Agent 未代填密码）：
-  趋势图默认 13 条曲线、条形次序跨刷新不变、轮询不闪遮罩，
-  均已在真实 Docker 主机上复验通过（详见 M24）。
-  ⚠️ 仍待复核：**6 张图并排的新布局未目视确认**（上面这轮复验之后布局才定稿，见 M24 ③）、
-  **窄屏表现**（内置浏览器视口宽度不可控，1039×899）。
+- **容器占用增强（M19–M25）的浏览器实机复验已完成**（沿用用户本人已登录的会话，Agent 未代填密码）：
+  趋势图默认 13 条曲线、条形次序跨刷新不变、轮询不闪遮罩、六图并排与窄屏布局均已复验通过（详见 M24、M25）。
 - **图表 canvas 不在单元测试覆盖内**：jsdom 没有 canvas，ECharts 会在 zrender 抛
   `Cannot set properties of null (setting 'dpr')`（**未处理的 Promise 拒绝**），
   会把整个测试文件判为「有错误」。因此图表相关用例一律桩掉 `echarts/core`，
@@ -238,5 +236,5 @@ docker compose -f docker-compose.agent.yml -f docker-compose.agent.host-metrics.
 
 ## 集成
 
-实现顺序与技术决策见 [指标实施记录](./v0.19.0-metrics-implementation-plan.md)。
-在 `feat/v0.19.0` 维护修订与验收记录，合入评估以本页的待办、实际被测提交及平台支持口径为依据。
+实现顺序与技术决策见 [指标实施记录](./metrics-implementation-plan.md)。
+本页记录 `feat/v0.19.0` 的修订与验收结论。已合入 `dev`（`d4a93c8`）；合入评估以实际被测提交、验收矩阵及平台支持口径为依据。

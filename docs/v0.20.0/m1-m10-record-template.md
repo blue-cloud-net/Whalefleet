@@ -192,7 +192,7 @@
 
 ## 5. 我这边已经替你验掉的部分
 
-真机之外的部分已在浏览器自动化里验过（见 [v0.20.0-mobile-progress.md](../v0.20.0-mobile-progress.md)）：
+真机之外的部分已在浏览器自动化里验过（见 [v0.20.0/mobile-progress.md](./mobile-progress.md)）：
 
 | 项 | 结论 |
 |---|---|

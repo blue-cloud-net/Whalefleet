@@ -11,7 +11,9 @@
 #   bash scripts/mobile-acceptance.sh shots      # 只拍截图
 set -uo pipefail
 
-ROOT="/workspace/projects/Whalefleet/.worktrees/feat-v0.20.0"
+# ⚠️ 仓库根由脚本自身位置推导，不写死绝对路径：
+#    写死会在 worktree 被回收后指向不存在的目录，且换机器就失效。
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 UI="$ROOT/src/Whalefleet.UI"
 OUT="${OUT:-/tmp/wf-acceptance}"
 DEV="${DEV:-http://127.0.0.1:30133}"
