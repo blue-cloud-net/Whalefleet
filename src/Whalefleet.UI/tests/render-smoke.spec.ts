@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import ElementPlus from 'element-plus'
@@ -112,6 +112,41 @@ vi.mock('../src/api/variables', () => ({
   removeComposeVariable: vi.fn(async () => null)
 }))
 
+// ⚠️ **渲染守卫不该发网络请求**（本文件自己的约定）。
+// `api/volume` / `api/network` / `api/notification` 之前从来没被 mock 过，
+// 挂到用到它们的视图时 jsdom 会真的往 `http://127.0.0.1:3000` 发请求——
+// 本机 3000 端口上恰好有东西在跑时，守卫拿到的数据就不可控。
+vi.mock('../src/api/volume', () => ({
+  listVolumes: vi.fn(async () => ({ items: [], total: 0, pageIndex: 0, pageSize: 20, warnings: [] })),
+  inspectVolume: vi.fn(async () => ({ name: '', driver: '', mountPoint: '', scope: 'local', labels: {} })),
+  createVolume: vi.fn(),
+  removeVolume: vi.fn(),
+  batchRemoveVolumes: vi.fn(),
+  pruneVolumes: vi.fn()
+}))
+
+vi.mock('../src/api/network', () => ({
+  listNetworks: vi.fn(async () => ({ items: [], total: 0, pageIndex: 0, pageSize: 20 })),
+  inspectNetwork: vi.fn(async () => ({
+    id: '',
+    name: '',
+    driver: '',
+    scope: 'local',
+    labels: {},
+    containers: []
+  })),
+  createNetwork: vi.fn(),
+  removeNetwork: vi.fn(),
+  connectNetwork: vi.fn(),
+  disconnectNetwork: vi.fn()
+}))
+
+vi.mock('../src/api/notification', () => ({
+  listNotifications: vi.fn(async () => ({ items: [], total: 0, unread: 0, pageIndex: 0, pageSize: 20 })),
+  markNotificationsRead: vi.fn(async () => 0),
+  removeNotifications: vi.fn(async () => 0)
+}))
+
 vi.mock('../src/api/image-update', () => ({
   listImageUpdatePolicies: vi.fn(async () => []),
   createImageUpdatePolicy: vi.fn(),
@@ -163,6 +198,67 @@ vi.mock('../src/api/compose', () => ({
 // 日志页会真的去拉日志并建立 SignalR 连接；渲染守卫不该发网络请求，
 // 也不该在 jsdom 里连 WebSocket。
 vi.mock('../src/api/container', () => ({
+  /**
+   * 容器详情（inspect）。
+   *
+   * ⚠️ 这个 mock **必须存在**：终端页的卡片只在 `detail` 拿到之后才渲染
+   * （拿不到就是「主机不可达」，不能给一张空壳卡片），
+   * 而 `inspectContainer` 之前根本没有被 mock ⇒ `detail` 永远是 null
+   * ⇒ 「容器终端页可独立渲染」这条用例只能验到页头，验不到终端本体。
+   *
+   * 字段给全是因为详情页会读它们：`effectivePermissions` 决定写操作是否禁用，
+   * `state.status` 决定「能不能开终端」（`exited` ⇒ 禁用），
+   * `mounts` / `networks` / `ports` 是 `.length` 的来源。
+   * 用 `exited` 而不是 `running`：运行中会让终端组件去申请令牌并开 WebSocket，
+   * jsdom 里拿不到，只会把「模板有没有告警」这条断言搅浑。
+   */
+  inspectContainer: vi.fn(async () => ({
+    id: 'abc123',
+    name: 'demo-web',
+    created: '2026-10-20T10:00:00Z',
+    image: 'nginx:1.27',
+    imageId: 'sha256:deadbeef',
+    effectivePermissions: ['container.read', 'container.write'],
+    state: {
+      status: 'exited',
+      running: false,
+      paused: false,
+      restarting: false,
+      startedAt: null,
+      finishedAt: '2026-10-20T11:00:00Z',
+      exitCode: 0,
+      oomKilled: false,
+      restartCount: 0
+    },
+    // ⚠️ `config` / `hostConfig` 必须**给全**：
+    // `ContainerConfigDetail` 的字段都是必填（`labels` / `env` / `cmd` …），
+    // 详情页会直接 `Object.keys(detail.config.labels)` ——
+    // 少给一个字段就是 `Cannot convert undefined or null to object`。
+    config: {
+      image: 'nginx:1.27',
+      cmd: [],
+      entrypoint: [],
+      env: ['TZ=UTC'],
+      labels: { 'app': 'demo-web' },
+      workingDir: '/',
+      hostname: 'demo-web',
+      user: '',
+      tty: false
+    },
+    hostConfig: {
+      logDriver: 'json-file',
+      readOnlyRootFilesystem: false,
+      restartPolicy: 'unless-stopped',
+      autoRemove: false,
+      networkMode: 'bridge',
+      privileged: false,
+      memoryLimitBytes: null,
+      nanoCpus: null
+    },
+    mounts: [],
+    networks: [],
+    ports: []
+  })),
   getContainerLogs: vi.fn(async () => ({
     containerId: 'smoke-container',
     lines: [
@@ -240,6 +336,14 @@ vi.mock('../src/realtime/connection', () => ({
   createHubConnection: vi.fn(() => ({
     on: vi.fn(),
     onreconnected: vi.fn(),
+    // ⚠️ 必须补齐：`useContainerLogStream` 会调 `hub.onreconnecting(...)`
+    // （重连中）与 `hub.onclose(...)`（连接关闭）。
+    // 缺任何一个，真实调用都会抛 `TypeError: hub.xxx is not a function`，
+    // 而它是**未捕获的 Promise 拒绝** ⇒ 报错会落到**后面**那条用例头上，
+    // 症状是「毫不相干的用例突然失败」（本次就踩到过：
+    // 「密码策略卡片」用例因为日志流的未捕获拒绝而莫名失败）。
+    onreconnecting: vi.fn(),
+    onclose: vi.fn(),
     start: vi.fn(async () => undefined),
     stop: vi.fn(async () => undefined),
     invoke: vi.fn(async () => ({ success: true, code: null, message: null }))
@@ -407,6 +511,40 @@ const routes: RouteRecordRaw[] = [
     path: '/hosts/:hostId/composes/:name',
     name: 'host-compose-detail',
     component: { template: '<div />' }
+  },
+  {
+    // ⚠️ 容器详情是**嵌套路由**（0.20.0）：概览 / 日志 / 终端 / 文件四个标签
+    // 都挂在 `ContainerDetailLayout` 下面。
+    // 路由表里没有它们 ⇒ `route.params.hostId` / `params.id` 都是空
+    // ⇒ 页面里的 `load()` 直接 early-return，冒烟用例只能验到页头。
+    //
+    // ⚠️ 这里用的是**真实的壳与真实的页面**（不是 `<div/>` 桩）：
+    // 壳页头的「⋯」菜单内容**由子页面登记**（`useRegisterContainerDetailActions`），
+    // 用桩页面的话菜单永远是空的，「只有一个 ⋯」这条断言就验不到东西。
+    path: '/hosts/:hostId/containers/:id',
+    component: () => import('../src/layouts/ContainerDetailLayout.vue'),
+    children: [
+      {
+        path: 'inspect',
+        name: 'host-container-inspect',
+        component: () => import('../src/views/ContainerInspectView.vue')
+      },
+      {
+        path: 'logs',
+        name: 'host-container-logs',
+        component: () => import('../src/views/ContainerLogsView.vue')
+      },
+      {
+        path: 'terminal',
+        name: 'host-container-terminal',
+        component: { template: '<div />' }
+      },
+      {
+        path: 'files',
+        name: 'host-container-files',
+        component: { template: '<div />' }
+      }
+    ]
   }
 ]
 
@@ -467,6 +605,37 @@ async function mountSmoke(component: unknown, options: MountOptions = {}): Promi
     global: { plugins: [pinia, router, i18n, ElementPlus] },
     props: options.props
   })
+}
+
+/**
+ * 让 `useMobileLayout()` 在挂载期间返回 true。
+ *
+ * ## 为什么需要它
+ * `useMobileLayout` 读的是 `window.matchMedia(MOBILE_MEDIA_QUERY)`，
+ * 而 jsdom 的 `matchMedia` **恒返回 false** ⇒ 组件永远走桌面分支。
+ * 手机分支于是**一条用例都覆盖不到**——而它恰恰是 0.20.0 的全部工作量。
+ *
+ * 只让**含 `max-width: 639px`** 的查询命中，主题的 `prefers-color-scheme`
+ * 查询不受影响（否则会顺带把主题切到暗色，干扰断言）。
+ */
+async function withMobileLayout<T>(run: () => Promise<T>): Promise<T> {
+  const original = window.matchMedia
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes('max-width: 639px'),
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false
+  })) as typeof window.matchMedia
+
+  try {
+    return await run()
+  } finally {
+    window.matchMedia = original
+  }
 }
 
 describe('仓库配置页渲染冒烟（0.4.0）', () => {
@@ -882,9 +1051,13 @@ describe('0.5.0 实时通道组件渲染冒烟', () => {
     await wrapper.vm.$nextTick()
 
     expect(templateBugs(), '渲染期告警').toEqual([])
+    // ⚠️ 对话框带 `append-to-body`（手机端要脱离页面容器的层叠上下文）：
+    // 内容被传送到 body，`wrapper.text()` 里**看不到**它——必须查 document.body。
+    // 与上面「新建容器对话框」那条用例是同一个道理。
+    const body = document.body.textContent ?? ''
     // ⚠️ 这两个选项的副作用不可逆且不可见，必须真的摆给用户看
-    expect(wrapper.text()).toContain('拉取最新镜像')
-    expect(wrapper.text()).toContain('清理多余的容器')
+    expect(body).toContain('拉取最新镜像')
+    expect(body).toContain('清理多余的容器')
     wrapper.unmount()
   })
 
@@ -925,6 +1098,70 @@ describe('0.5.0 实时通道组件渲染冒烟', () => {
     // 页头标题与卡片说明都在（模板改过最容易在这里炸）
     expect(wrapper.text()).toContain('终端')
     expect(wrapper.text()).toContain('交互式 shell')
+    wrapper.unmount()
+  })
+})
+
+describe('容器详情壳的手机端形态（0.20.0）', () => {
+  it('详情壳页头给出容器名、四个标签与唯一的「⋯」', async () => {
+    // 挂 `<RouterView/>`：让真实的壳与真实的概览页一起渲染，
+    // 概览页会把自己的动作登记到壳的「⋯」菜单里。
+    const wrapper = await withMobileLayout(() => mountSmoke(
+      { template: '<RouterView />' },
+      { path: '/hosts/prod-01/containers/abc123/inspect' }
+    ))
+
+    await wrapper.vm.$nextTick()
+    await Promise.resolve()
+    await Promise.resolve()
+    await wrapper.vm.$nextTick()
+
+    expect(templateBugs(), '渲染期告警').toEqual([])
+    // 页头要有容器名（`inspectContainer` 的 mock 返回 demo-web）
+    expect(wrapper.text()).toContain('demo-web')
+    // 四个标签：概览 / 日志 / 终端 / 文件
+    const tabs = wrapper.findAll('.mobile-detail-tabs a')
+    expect(tabs).toHaveLength(4)
+    // 页头**只有一个**「⋯」入口（动作全收在这里）
+    expect(wrapper.findAll('.mobile-detail-more')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('容器概览页手机端：页头交给壳，概览是单一滚动流', async () => {
+    const wrapper = await withMobileLayout(() => mountSmoke(
+      { template: '<RouterView />' },
+      { path: '/hosts/prod-01/containers/abc123/inspect' }
+    ))
+
+    // 详情是**异步**取的（inspectContainer → Promise），
+    // 一次 flushPromises 把微任务队列排空，再补两拍让渲染跟上。
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    expect(templateBugs(), '渲染期告警').toEqual([])
+    // 手机端的页头由壳渲染 ⇒ 页面里**不应**再有桌面那套 PageHeader
+    expect(wrapper.findComponent({ name: 'PageHeader' }).exists()).toBe(false)
+    // 概览首屏的内容要在（状态 / 镜像 / 端口）
+    expect(wrapper.text()).toContain('nginx:1.27')
+    wrapper.unmount()
+  })
+
+  it('容器日志页手机端：工具条与日志正文都在', async () => {
+    const LogsView = (await import('../src/views/ContainerLogsView.vue')).default
+
+    const wrapper = await withMobileLayout(() => mountSmoke(LogsView, {
+      path: '/hosts/prod-01/containers/abc123/logs'
+    }))
+
+    await wrapper.vm.$nextTick()
+    await Promise.resolve()
+    await Promise.resolve()
+    await wrapper.vm.$nextTick()
+
+    expect(templateBugs(), '渲染期告警').toEqual([])
+    expect(wrapper.text()).toContain('hello from smoke')
     wrapper.unmount()
   })
 })

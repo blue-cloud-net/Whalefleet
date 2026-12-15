@@ -2,6 +2,7 @@ import { request } from '@/api'
 import type {
   ComposeProjectDetail,
   ComposeProjectListResult,
+  ComposeProjectStatus,
   ResourceTaskAccepted,
   ResourceTaskSnapshot,
   ComposeWebhookInfo
@@ -20,10 +21,20 @@ import type {
  * 因此端点立刻返回任务标识，进度靠实时通道推送、状态靠轮询任务快照。
  */
 
-/** 编排列表（服务端内存分页，与容器 / 镜像 / 卷同一套口径）。 */
+/**
+ * 编排列表（服务端内存分页，与容器 / 镜像 / 卷同一套口径）。
+ *
+ * ⚠️ `status` 是**服务端**筛选：编排状态是按容器聚合出来的，
+ * 前端过滤只能筛到当前页（页脚说 100 个、翻过去只剩 3 个）。
+ */
 export function listComposeProjects(
   hostId: string,
-  params: { search?: string; pageIndex?: number; pageSize?: number } = {}
+  params: {
+    search?: string
+    status?: ComposeProjectStatus
+    pageIndex?: number
+    pageSize?: number
+  } = {}
 ): Promise<ComposeProjectListResult> {
   return request<ComposeProjectListResult>({
     url: `/api/v1/hosts/${encodeURIComponent(hostId)}/composes/list`,

@@ -184,7 +184,10 @@
       "anyTarget": "全部类型",
       "outcome": "结果",
       "search": "目标 / 主机 / 说明",
-      "targetType": "目标类型"
+      "targetType": "目标类型",
+      "timeRange": "时间范围",
+      "from": "开始日期",
+      "to": "结束日期"
     },
     "loadFailed": "审计日志加载失败",
     "outcome": {
@@ -255,15 +258,16 @@
   },
   "container": {
     "runCommand": {
+      "title": "生成启动命令",
+      "subtitleDockerRun": "可直接在目标主机上执行的 docker run 命令。复制后请自行确认卷与端口再运行。",
+      "subtitleCompose": "与本容器等价的 compose 片段，适合纳入编排项目统一管理。",
+      "sensitiveHint": "命令里可能包含环境变量等敏感信息，生成后请妥善保管。",
       "copied": "已复制到剪贴板",
-      "copy": "复制",
-      "copyFailed": "复制失败，请从文本框手动复制。",
-      "save": "保存为文件",
-      "sensitiveHint": "这段定义里可能含明文环境变量（如口令），复制前请确认去处。",
-      "subtitleCompose": "可直接粘进 Compose 文件 services: 之下的片段。",
-      "subtitleDockerRun": "可直接粘进终端的 docker run 命令。",
-      "title": "生成可复制的启动定义"
-    },    "imageUpdate": {
+      "copyFailed": "复制失败，请手动选中后复制",
+      "save": "存为文件",
+      "copy": "复制"
+    },
+    "imageUpdate": {
       "title": "镜像更新",
       "checkAll": "全部检查",
       "check": "检查",
@@ -487,7 +491,9 @@
       "volumeInvalid": "第 {line} 行格式不正确，应为 来源:容器内路径[:ro|rw]",
       "volumes": "卷挂载",
       "warnings": "守护进程的提示",
-      "workingDir": "工作目录"
+      "workingDir": "工作目录",
+      "logDriver": "日志驱动",
+      "user": "运行用户"
     },
     "detail": {
       "overview": "概览",
@@ -692,6 +698,8 @@
       "unknown": "未知"
     },
     "terminal": {
+      "openKeyboard": "打开键盘",
+      "hideKeyboard": "收起键盘",
       "advanced": "自定义命令",
       "close": "关闭",
       "closed": "会话已断开，容器里的进程也随之结束。",
@@ -1138,6 +1146,171 @@
     "total": "共 {total} 个",
     "usedBy": "{count} 个容器"
   },
+  "mobile": {
+    "navigation": "主导航",
+    "overview": "概览",
+    "resources": "资源",
+    "activity": "动态",
+    "manage": "管理",
+    "logs": "日志",
+    "terminal": "终端",
+    "files": "文件",
+    "containerDetail": {
+      "back": "容器",
+      "mainConfig": "主要配置",
+      "more": "更多操作",
+      "tabs": "容器详情标签"
+    },
+    "discardDraftTitle": "放弃修改？",
+    "discardDraftMessage": "对当前目标的修改尚未保存。",
+    "discardDraft": "放弃修改",
+    "continueEditing": "继续编辑",
+    "logsReconnecting": "正在重连",
+    "logOptions": "日志设置",
+    "recentLogs": "最近容器日志",
+    "noRecentLogs": "暂无最近访问的容器日志",
+    "chooseContainer": "去资源选择容器",
+    "chooseHost": "选择主机",
+    "currentHost": "当前主机",
+    "switchHost": "切换主机",
+    "switchCurrentHost": "切换当前主机 {host}",
+    "searchHosts": "搜索主机",
+    "noHosts": "没有匹配的主机",
+    "retry": "重试",
+    "activityUnread": "动态，{count} 条未读通知",
+    "containers": {
+      "filters": "筛选",
+      "apply": "应用",
+      "clear": "清除筛选",
+      "results": "命中 {count} 项",
+      "filterHint": "应用后才更新列表，取消保留原条件。",
+      "summary": {
+        "label": "标签 {value}",
+        "search": "搜索 {value}",
+        "grouped": "分组视图",
+        "allMode": "全部模式"
+      },
+      "sort": "排序",
+      "defaultOrder": "默认排序",
+      "ascending": "{field}升序",
+      "descending": "{field}降序",
+      "batch": "批量选择",
+      "exit": "退出选择",
+      "page": "第 {page} 页",
+      "pageActions": "容器列表操作",
+      "batchResultTitle": "批量{action}结果",
+      "batchSubtitle": "{host} · {count} 个容器"
+    },
+    "hosts": {
+      "connection": "连接",
+      "group": "分组",
+      "observed": "观测",
+      "lastObserved": "最后观测 {time}",
+      "connectionType": {
+        "socket": "本地 Docker socket",
+        "tcp": "TCP",
+        "agent": "Agent 接入"
+      },
+      "manage": "主机管理",
+      "summary": "{total} 台主机 · {offline} 台离线",
+      "performance": "机器性能",
+      "performanceHint": "CPU 核数与内存总量是静态规格，不随采样更新。",
+      "docker": "Docker 情况",
+      "dockerHint": "引擎版本、存储驱动与四类资源占用。",
+      "cpuCores": "{count} 核",
+      "containersRunning": "容器 {running}/{total}",
+      "allContainers": "查看全部容器",
+      "noContainers": "这台主机上还没有容器"
+    },
+    "common": {
+      "filter": "筛选",
+      "sort": "排序",
+      "apply": "应用",
+      "exitSelection": "退出选择",
+      "selectItems": "批量选择",
+      "resultsUnavailable": "结果不可用",
+      "retryConnection": "重试连接",
+      "state": {
+        "empty": "暂无数据",
+        "noMatch": "没有符合当前筛选条件的结果。",
+        "forbidden": "无权限访问此资源",
+        "forbiddenHint": "需要主机范围授权，请联系管理员在「管理 → 主机」中分配。",
+        "error": "加载失败",
+        "offline": "主机离线。",
+        "offlineSnapshot": "以下为 {time} 的最后已知状态，连接恢复后可刷新。",
+        "offlineNoSnapshot": "无法连接主机，暂无可用快照。",
+        "unknown": "状态未知"
+      },
+      "clearFilters": "清除筛选",
+      "backToOverview": "返回概览",
+      "entries": "共 {count} 个入口"
+    },
+    "volumes": {
+      "hits": "命中 {count} 项",
+      "usage": "用量",
+      "noMatchHint": "没有匹配当前条件的数据卷",
+      "clearFilters": "清除筛选",
+      "sortDefault": "默认排序",
+      "browseFiles": "浏览文件",
+      "nameTaken": "同名的数据卷已存在",
+      "batchResultTitle": "批量删除结果"
+    },
+    "networks": {
+      "sort": {
+        "default": "默认排序",
+        "asc": "{field}升序",
+        "desc": "{field}降序"
+      },
+      "remove": {
+        "hint": "仍有容器接入时无法删除，请先断开连接。"
+      }
+    },
+    "images": {
+      "hits": "命中 {count} 项",
+      "sortDefault": "默认排序",
+      "sortAsc": "{field}升序",
+      "sortDesc": "{field}降序",
+      "updateAvailable": "可更新",
+      "noMatchHint": "试试清除筛选条件，或换个关键字。",
+      "batchResultTitle": "批量删除结果"
+    },
+    "danger": {
+      "name": {
+        "title": "{action}{object}",
+        "subtitle": "确认范围：{host} 上的 {object}（{action}）。此操作不可撤销。",
+        "confirm": "确认删除",
+        "placeholder": "输入资源名以确认",
+        "prompt": "输入 **{object}** 以确认。",
+        "fieldLabel": "确认输入",
+        "matched": "确认内容匹配。",
+        "mismatch": "输入与 {object} 不一致。"
+      },
+      "phrase": {
+        "title": "{action}{scope}",
+        "subtitle": "确认范围：{host} 上的 {scope}（{action}）。此操作不可撤销。",
+        "confirm": "确认清理",
+        "placeholder": "输入固定短语以确认",
+        "prompt": "输入 **{phrase}** 以确认。",
+        "fieldLabel": "确认输入",
+        "matched": "确认内容匹配。",
+        "mismatch": "输入与 {phrase} 不一致。"
+      }
+    },
+    "batch": {
+      "subtitle": "{host} · {count} 个对象",
+      "allSucceeded": "全部成功",
+      "partial": "部分成功",
+      "allFailed": "全部失败",
+      "succeededBadge": "{count} 项成功",
+      "failedBadge": "{count} 项失败",
+      "successDetail": "已完成",
+      "retryHint": "失败项仍留在列表的选区里，可直接再试一次。",
+      "backToList": "返回列表",
+      "refreshList": "刷新列表"
+    },
+    "activityHits": "命中 {count} 项",
+    "activityDetail": "查看详情"
+  },
   "nav": {
     "alerts": "告警规则",
     "audit": "操作审计",
@@ -1292,7 +1465,10 @@
     "imageUpdate": {
       "available": "镜像「{image}」（{host}）有新版本",
       "failed": "镜像「{image}」（{host}）更新失败：{detail}"
-    }
+    },
+    "markRead": "标记已读",
+    "severityAll": "全部级别",
+    "sourceAll": "全部来源"
   },
   "alert": {
     "tab": {
@@ -1378,7 +1554,7 @@
   },
   "page": {
     "alerts": {
-      "subtitle": "配置容器与主机的告警规则，按严重度分级并通过通知渠道下发。"
+      "subtitle": "按条件触发告警，并绑定要推送到的通知渠道。"
     },
     "containers": {
       "subtitle": "查看主机上的容器，启动 / 停止 / 重启 / 删除，或从镜像新建一个。"
@@ -1418,7 +1594,10 @@
     }
   },
   "permission": {
-    "platform": { "backup": "备份与恢复", "siteSettingsWrite": "站点设置" },
+    "platform": {
+      "backup": "备份与恢复",
+      "siteSettingsWrite": "站点设置"
+    },
     "audit": {
       "read": "查看操作审计"
     },
@@ -1522,6 +1701,12 @@
     "result": {
       "count": "实际清理了 {count} 项",
       "reclaimed": "回收空间 {size}"
+    },
+    "verb": "清理",
+    "scope": {
+      "dangling": "悬空镜像",
+      "all": "未使用镜像",
+      "volumes": "未使用数据卷"
     }
   },
   "repository": {
@@ -1786,6 +1971,8 @@
       "refreshInterval": "刷新频率",
       "refreshSeconds": "{seconds} 秒",
       "sampling": "采集中",
+      "sortMemory": "按内存",
+      "sortCpu": "按 CPU",
       "scope": "共 {running} 个可见运行中容器，匹配 {matched} 个",
       "searchPlaceholder": "容器名 / 镜像 / ID",
       "selectAll": "全选当前结果",
@@ -1802,7 +1989,13 @@
       "viewChart": "图表视图",
       "viewSwitch": "视图切换",
       "viewTable": "表格视图"
-    }
+    },
+    "unsupported": "不支持",
+    "realtimeHint": "宿主机级 CPU / 内存 / 网络不在支持范围——Docker API 无此端点；容器级指标请看容器列表。磁盘用量来自 system/df。",
+    "realtime": "实时指标",
+    "network": "网络 I/O",
+    "memory": "内存使用率",
+    "cpu": "CPU 使用率"
   },
   "theme": {
     "color": {
@@ -2205,7 +2398,8 @@
     "volume": {
       "title": "卷文件",
       "helperHint": "浏览卷时后端会临时创建一个辅助容器挂载它，用完立即删除"
-    }
+    },
+    "reselectFile": "重新选择文件"
   },
   "transfer": {
     "download": "下载",
@@ -2241,10 +2435,10 @@
     "secretHint": "标记为密钥（界面遮罩显示，且不可被 Webhook 覆盖）",
     "webhookOverridableHint": "允许 Webhook 的查询串覆盖此变量（密钥永远不可覆盖）",
     "error": {
-      "nameInvalid": "变量名不合法：只允许字母、数字与下划线，且不能以数字开头",
       "1909": "变量名不合法：只允许字母、数字与下划线，且不能以数字开头",
       "1913": "变量不存在，可能已被删除",
-      "1914": "同一作用域内已有同名变量"
+      "1914": "同一作用域内已有同名变量",
+      "nameInvalid": "变量名不合法：只允许字母、数字与下划线，且不能以数字开头"
     },
     "global": {
       "title": "全局变量",

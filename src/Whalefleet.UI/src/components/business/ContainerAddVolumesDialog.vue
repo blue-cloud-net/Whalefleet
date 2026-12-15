@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import { addContainerVolumes } from '@/api/container'
 import VolumeMountEditor from '@/components/business/VolumeMountEditor.vue'
 import { toVolumePayload, type VolumeMount } from '@/utils/container-input'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
 
 /**
  * 为已存在容器追加挂载（0.3.0）。
@@ -19,6 +20,12 @@ import { toVolumePayload, type VolumeMount } from '@/utils/container-input'
  * ## 为什么文案要强调「旧容器保留」
  * 后端把旧容器**改名保留**（`whalefleet-replaced-*`）而不是删除——那是重建失败时的后手。
  * 成功后它会以一个陌生名字留在列表里，不说清楚的话用户既不敢删、也不知道是什么。
+ *
+ * ## 手机上改为全屏单栏面板（0.20.0，任务 S11）
+ * 手机布局下扩成全屏单栏（`useMobileFormDialog`），内容区自己滚，
+ * 取消与「追加并重建」固定在底部，软键盘弹出时提交仍然够得着；
+ * 填过的挂载没提交就离开会问「放弃修改？」——
+ * 挂载是**逐行**填的，重填一遍比改名麻烦得多。
  */
 const { t } = useI18n()
 
@@ -46,6 +53,14 @@ const submitting = ref(false)
  */
 const start = ref<boolean | null>(null)
 
+/**
+ * 手机上的全屏单栏面板：内容区自己滚，取消 / 追加并重建固定在底部。
+ *
+ * ⚠️ `dirty` 保护**填过的挂载行**与「是否随重建一起启动」这个选择：
+ * 挂载是逐行填的，误触返回后重填一遍的成本远高于改个名字。
+ */
+const { mobile, dirty, style, close, beforeClose } = useMobileFormDialog(visible, submitting)
+
 const hasInputError = computed(() => volumeError.value !== null)
 
 const canSubmit = computed(
@@ -60,8 +75,32 @@ watch(visible, (open) => {
   start.value = null
 })
 
+// ⚠️ 只有**用户动过**才算草稿：打开时的复位（挂载清空、开关回默认）不算。
+watch([volumeEntries, start], () => {
+  if (!visible.value) return
+
+  dirty.value = volumeEntries.value.length > 0 || start.value !== null
+})
+
+/**
+ * 取消。
+ *
+ * ⚠️ 手机上走 `close()`（带草稿保护），桌面上保持原来的「直接关闭」。
+ */
+function cancel(): void {
+  if (mobile.value) {
+    close()
+    return
+  }
+
+  visible.value = false
+}
+
 async function submit(): Promise<void> {
-  const volumes = toVolumePayload(volumeEntries.value)
+  // ⚠️ `toVolumePayload` 是**单条**映射器（与 `ContainerConfigForm` 同一个用法）：
+  // 直接把数组丢进去会得到 `source/destination` 全是 `undefined` 的一条，
+  // 而后端要的是「挂载列表」——症状是请求发得出去、挂载却一条都没加上。
+  const volumes = volumeEntries.value.map((mount) => toVolumePayload(mount))
 
   submitting.value = true
 
@@ -97,6 +136,12 @@ async function submit(): Promise<void> {
 <template>
   <el-dialog
     :model-value="visible"
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
+    :style="style"
+    :before-close="beforeClose"
+    :footer-class="mobile ? 'sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-line-subtle bg-surface-card' : ''"
+    :body-class="mobile ? 'pb-4' : ''"
     :title="t('container.addVolumes.title')"
     :width="560"
     @close="visible = false"
@@ -130,10 +175,20 @@ async function submit(): Promise<void> {
     </el-form>
 
     <template #footer>
-      <el-button @click="visible = false">
+      <!--
+        ⚠️ 手机上按钮**等宽铺满**（触控目标够宽），桌面上保持原来的右对齐小按钮。
+        同一套 DOM、两套互斥的类名——不会出现「手机与桌面同时生效」的中间态。
+      -->
+      <el-button :class="mobile ? 'flex-1' : ''" @click="cancel">
         {{ t('common.cancel') }}
       </el-button>
-      <el-button type="warning" :loading="submitting" :disabled="!canSubmit" @click="submit">
+      <el-button
+        :class="mobile ? 'flex-1' : ''"
+        type="warning"
+        :loading="submitting"
+        :disabled="!canSubmit"
+        @click="submit"
+      >
         {{ t('container.addVolumes.submit') }}
       </el-button>
     </template>

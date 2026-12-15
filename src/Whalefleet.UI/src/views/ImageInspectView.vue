@@ -10,6 +10,7 @@ import ImageSize from '@/components/business/ImageSize.vue'
 import ImageAutoUpdateCard from '@/components/business/ImageAutoUpdateCard.vue'
 import { inspectImage } from '@/api/image'
 import { ApiRequestError } from '@/api'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 import { isDangling, primaryImageName, shortDigest } from '@/utils/image-display'
 import { formatDateTime } from '@/utils/datetime'
 import { splitEnvEntry } from '@/utils/env'
@@ -29,11 +30,20 @@ import type { ImageDetail } from '@/types/api'
  * ## 为什么 env 与 labels 要贴警示
  * 有人把凭据写进 `ENV` / `LABEL`（构建参数、私有仓库口令）。后端已在类型注释里写明，
  * 前端再警示一次：这是本页唯一「展示出来就可能造成泄漏」的区域。
+ *
+ * ## 手机呈现（0.20.0，任务 A6-2）
+ * - 桌面页头（标题 + 返回 + 刷新）在手机上**不适用**：一排按钮会把镜像名挤没，
+ *   因此手机端改成「返回镜像列表 + 镜像名」的紧凑页头。
+ * - 返回走**现有路由**（`host-images`），列表页据此还原查询与锚点
+ *   （见 `ImagesView.vue` 的「列表来源记录」）。
+ * - 详情内容沿用桌面同一套分组卡片：`.app-facts` 在窄屏会收成单列，
+ *   字段名在值上方，不需要另做一套手机布局。
  */
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
+const mobile = useMobileLayout()
 const hostId = computed(() => String(route.params.hostId ?? ''))
 // `route.params.id` 已由路由解码（段内 `sha256%3A…` → `sha256:…`），不要再手动 decode
 const imageId = computed(() => String(route.params.id ?? ''))
@@ -80,7 +90,12 @@ watch(imageId, load, { immediate: true })
 
 <template>
   <div v-loading="loading">
+    <!--
+      ⚠️ **桌面端才用这一行页头**：手机端的页头是下面那个紧凑版
+      （返回 + 镜像名）——桌面页头里的一排按钮会把镜像名挤没。
+    -->
     <PageHeader
+      v-if="!mobile"
       icon="i-carbon-archive"
       :title="t('image.detail.title')"
       :resource-name="imageName"
@@ -93,6 +108,20 @@ watch(imageId, load, { immediate: true })
         </el-button>
       </template>
     </PageHeader>
+
+    <!--
+      手机页头：**一个**返回入口 + 镜像名。
+      ⚠️ 返回按钮是 44px 的触控目标（手机上低于这个尺寸难点）。
+    -->
+    <header v-if="mobile" class="mb-3 flex flex-col gap-1">
+      <button type="button" class="mobile-image-back" @click="backToList">
+        <span class="i-carbon-chevron-left" aria-hidden="true" />
+        {{ t('image.backToList') }}
+      </button>
+      <h1 class="break-words text-lg font-semibold text-content-strong">
+        {{ imageName ?? t('image.detail.title') }}
+      </h1>
+    </header>
 
     <div v-if="error" class="app-section">
       <EmptyState icon="i-carbon-warning-alt" :description="error">
@@ -248,3 +277,26 @@ watch(imageId, load, { immediate: true })
     </div>
   </div>
 </template>
+<style scoped>
+/*
+  手机页头的返回入口：触控目标 ≥ 44×44 CSS px。
+  ⚠️ 高度不能省——它是一个纯文字按钮，视觉上很矮，但手指点得到才是关键。
+*/
+.mobile-image-back {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  align-self: flex-start;
+  gap: .25rem;
+  padding: 0 .5rem 0 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: rgb(var(--text-muted));
+  font: inherit;
+  font-size: .875rem;
+}
+.mobile-image-back:focus-visible {
+  outline: 2px solid rgb(var(--brand-500));
+}
+</style>

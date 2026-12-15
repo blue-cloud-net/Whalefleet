@@ -10,9 +10,18 @@ import {
   isNonTerminating,
   validateSignal
 } from '@/utils/signals'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
 
 /**
  * 容器终止对话框（0.7.0，等价于 `docker kill [-s SIGNAL]`）。
+ *
+ * ## ⚠️ 这里**没有**「强制」开关，而且不该有
+ *
+ * `docker kill` **本身就是立即发信号**：它没有「温和一点 / 再狠一点」两档，
+ * 「强制」是 `docker rm -f` 的概念（跳过停止流程）。
+ * 后端的终止端点也只接受 `containerId` 与 `signal` 两个参数——
+ * 给一个后端压根不认的开关，用户按下去会以为「强制了」，
+ * 而结果与不按完全一样：一个**按了没用的选项**比没有更糟。
  *
  * ## 为什么要有这个对话框
  *
@@ -60,11 +69,40 @@ const nonTerminating = computed(() => isNonTerminating(normalizedSignal.value))
 
 const canSubmit = computed(() => !submitting.value && props.targets.length > 0)
 
+/**
+ * 手机上的全屏单栏面板：内容区自己滚，取消 / 终止固定在底部。
+ *
+ * ⚠️ `dirty` 保护**换过的信号**：手机上「误触返回」比桌面常见得多，
+ * 而信号是从一串下拉里挑的，重挑一次并不省事。
+ */
+const { mobile, dirty, style, close, beforeClose } = useMobileFormDialog(visible, submitting)
+
 watch(visible, (open) => {
   if (open) {
     signal.value = DEFAULT_SIGNAL
   }
 })
+
+// ⚠️ 只有**用户换过信号**才算草稿：打开时复位成默认信号不算。
+watch(signal, () => {
+  if (!visible.value) return
+
+  dirty.value = signal.value !== DEFAULT_SIGNAL
+})
+
+/**
+ * 取消。
+ *
+ * ⚠️ 手机上走 `close()`（带草稿保护），桌面上保持原来的「直接关闭」。
+ */
+function cancel(): void {
+  if (mobile.value) {
+    close()
+    return
+  }
+
+  visible.value = false
+}
 
 async function submit(): Promise<void> {
   submitting.value = true
@@ -91,6 +129,12 @@ async function submit(): Promise<void> {
 <template>
   <el-dialog
     :model-value="visible"
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
+    :style="style"
+    :before-close="beforeClose"
+    :footer-class="mobile ? 'sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-line-subtle bg-surface-card' : ''"
+    :body-class="mobile ? 'pb-4' : ''"
     :title="t('container.kill.confirm.title')"
     :width="460"
     @close="visible = false"
@@ -134,10 +178,22 @@ async function submit(): Promise<void> {
     </el-form>
 
     <template #footer>
-      <el-button @click="visible = false">
+      <el-button :class="mobile ? 'flex-1' : ''" @click="cancel">
         {{ t('common.cancel') }}
       </el-button>
-      <el-button type="danger" :loading="submitting" :disabled="!canSubmit" @click="submit">
+      <!--
+        ⚠️ 危险动作用**描边**（`plain`），不是实心红块：
+        实心红块在手机满屏时像警报器，而这里要传达的是「这一步不可逆」，
+        不是「这里出事了」。设计稿 `assets/proto.css` 的 `.btn.danger` 也是描边红。
+      -->
+      <el-button
+        :class="mobile ? 'flex-1' : ''"
+        type="danger"
+        plain
+        :loading="submitting"
+        :disabled="!canSubmit"
+        @click="submit"
+      >
         {{ t('container.kill.confirm.submit') }}
       </el-button>
     </template>

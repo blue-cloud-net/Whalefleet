@@ -3,6 +3,12 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import MobileResourceList from '@/components/common/MobileResourceList.vue'
+import MobileComposeCard from '@/components/business/MobileComposeCard.vue'
+import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import type { MobileStateAction, MobileStateKind } from '@/components/common/MobileStateBlock.vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -13,7 +19,7 @@ import StatusBadge from '@/components/common/StatusBadge.vue'
 import ComposeApplyDialog from '@/components/business/ComposeApplyDialog.vue'
 import { useListSearch } from '@/composables/useListSearch'
 import { useComposeTask } from '@/composables/useComposeTask'
-import { deployComposeProject, listComposeProjects, removeComposeProject, stopComposeProject, updateComposeProject } from '@/api/compose'
+import { deployComposeProject, inspectComposeProject, listComposeProjects, removeComposeProject, stopComposeProject, updateComposeProject } from '@/api/compose'
 import { ApiRequestError } from '@/api'
 import { formatDateTime } from '@/utils/datetime'
 import { composeStatusKey, composeTone } from '@/utils/compose-display'
@@ -48,6 +54,15 @@ const pageSize = ref<number>(usePreferencesStore().pageSize)
 const loading = ref(false)
 const error = ref<string | null>(null)
 
+/**
+ * 失败时的错误码。
+ *
+ * ⚠️ 它和 `error`（给人看的那句话）是**两件事**：页面上要区分
+ * 「你没权限」（1500 / 1501）与「主机连不上」（1301）——
+ * 而这两者的下一步完全不同：前者是找管理员授权，后者是重连。
+ */
+const errorCode = ref<number | null>(null)
+
 /** 状态筛选。 */
 const statusFilter = ref<ComposeProjectStatus | 'all'>('all')
 
@@ -56,12 +71,19 @@ const busyNames = ref<Set<string>>(new Set())
 
 /** 部署 / 更新对话框。 */
 const applyVisible = ref(false)
+const applySubmitting = ref(false)
+const applyError = ref<string | null>(null)
+watch(applyVisible, (open) => {
+  if (open) applyError.value = null
+})
 /** 对话框模式：部署还是更新。 */
 const applyMode = ref<'deploy' | 'update'>('deploy')
 /** 对话框当前操作的 Compose 项目（更新时）。 */
 const applyTarget = ref<ComposeProjectSummary | null>(null)
+const applyContent = ref<string | null>(null)
+const loadingApply = ref(false)
 
-const { task, busy: taskBusy, percent, step, run } = useComposeTask()
+const { task, busy: taskBusy, error: taskError, percent, step, run } = useComposeTask()
 
 /** URL 上的 hostId。**以它为准**而不是 store.currentId：深链进入时 store 可能还没被守卫写入。 */
 const hostId = computed(() => String(route.params.hostId ?? ''))
@@ -131,8 +153,10 @@ async function load(): Promise<void> {
     if (pageSize.value !== PAGE_SIZE_ALL) pageSize.value = result.pageSize
 
     error.value = null
+    errorCode.value = null
   } catch (e) {
     error.value = e instanceof ApiRequestError ? e.message : t('compose.loadFailed')
+    errorCode.value = e instanceof ApiRequestError ? e.code : null
   } finally {
     loading.value = false
   }
@@ -160,16 +184,34 @@ async function onStatusFilterChange(next: ComposeProjectStatus | 'all'): Promise
 
 /** 打开部署对话框。 */
 function openDeploy(): void {
+  if (loadingApply.value) return
   applyMode.value = 'deploy'
   applyTarget.value = null
+  applyContent.value = null
   applyVisible.value = true
 }
 
 /** 打开更新对话框。 */
-function openUpdate(compose: ComposeProjectSummary): void {
-  applyMode.value = 'update'
-  applyTarget.value = compose
-  applyVisible.value = true
+async function openUpdate(compose: ComposeProjectSummary): Promise<void> {
+  if (!compose.managed || loadingApply.value) return
+
+  const targetHost = hostId.value
+  loadingApply.value = true
+  try {
+    const inspect = await inspectComposeProject(targetHost, compose.name)
+    if (hostId.value !== targetHost) return
+
+    applyMode.value = 'update'
+    applyTarget.value = inspect.summary
+    applyContent.value = inspect.composeContent
+    applyVisible.value = true
+  } catch (err) {
+    if (hostId.value === targetHost) {
+      ElMessage.error(err instanceof ApiRequestError ? err.message : t('compose.loadFailed'))
+    }
+  } finally {
+    loadingApply.value = false
+  }
 }
 
 /**
@@ -183,23 +225,27 @@ async function onApply(payload: {
   pullAlways: boolean
   pruneOrphans: boolean
 }): Promise<void> {
+  if (applySubmitting.value || taskBusy.value) return
+  applySubmitting.value = true
+  applyError.value = null
+  const targetHost = hostId.value
   const isUpdate = applyMode.value === 'update'
   const target = applyTarget.value?.name ?? payload.name
 
   busyNames.value = new Set([...busyNames.value, target])
 
   const snapshot = await run(
-    hostId.value,
+    targetHost,
     (taskId) =>
       isUpdate
-        ? updateComposeProject(hostId.value, {
+        ? updateComposeProject(targetHost, {
             name: payload.name,
             composeContent: payload.composeContent,
             taskId,
             pullAlways: payload.pullAlways,
             pruneOrphans: payload.pruneOrphans
           })
-        : deployComposeProject(hostId.value, {
+        : deployComposeProject(targetHost, {
             name: payload.name,
             composeContent: payload.composeContent,
             taskId,
@@ -211,15 +257,14 @@ async function onApply(payload: {
 
   busyNames.value.delete(target)
 
-  if (!snapshot) {
-    ElMessage.error(t('compose.task.failed'))
+  applySubmitting.value = false
+  if (hostId.value !== targetHost) return
+  if (snapshot?.status !== 'succeeded') {
+    applyError.value = snapshot?.errorMessage || taskError.value || t('compose.task.failed')
     return
   }
 
-  if (snapshot.status === 'failed') {
-    ElMessage.error(snapshot.errorMessage || t('compose.task.failed'))
-    return
-  }
+  applyVisible.value = false
 
   ElMessage.success(t('compose.task.succeeded'))
 }
@@ -296,17 +341,136 @@ watch(
   () => route.params.hostId,
   () => {
     error.value = null
+    errorCode.value = null
     statusFilter.value = 'all'
     pageIndex.value = 0
     void load()
   },
   { immediate: true }
 )
+const mobile = useMobileLayout()
+useHideMobileBottomBar(() => mobile.value && (applyVisible.value))
+
+const mobilePageActions = computed<MobileResourceAction[]>(() => [
+  { label: t('compose.action.deploy'), run: openDeploy },
+  { label: t('common.refresh'), run: load }
+])
+
+/**
+ * 行级动作（进卡片右侧唯一的 `⋯`）。
+ *
+ * ⚠️ **外部项目不给「更新」入口**：它没有 YAML，更新必然失败。
+ * 手机端的菜单项放不下提示文案（桌面上那个按钮挂着「外部项目不能更新」的 hint），
+ * 一个永远点不动的灰项只会被读成「功能坏了」——
+ * 不给入口，让卡片上的「外部项目」标记去解释，语义更完整。
+ */
+function mobileRowActions(row: ComposeProjectSummary): MobileResourceAction[] {
+  return [
+    ...(row.managed
+      ? [
+          {
+            label: t('compose.action.update'),
+            disabled: loadingApply.value || busyNames.value.has(row.name),
+            run: () => openUpdate(row)
+          }
+        ]
+      : []),
+    {
+      label: t('compose.action.stop'),
+      disabled: busyNames.value.has(row.name) || row.runningCount === 0,
+      run: () => stopComposeProjectByName(row)
+    },
+    {
+      label: t('common.delete'),
+      danger: true,
+      disabled: busyNames.value.has(row.name),
+      run: () => removeComposeProjectByName(row)
+    }
+  ]
+}
+
+function applyMobileFilters(keyword: string, choice: string) {
+  search.value = keyword
+  statusFilter.value = (statusOptions.value.find(({ value }) => value === choice)?.value ?? 'all') as ComposeProjectStatus | 'all'
+  searchNow()
+}
+
+/**
+ * 手机端是否带着筛选条件。
+ *
+ * 只有「没有结果」这一种情况需要区分「本来就没有」与「筛掉了」——
+ * 前者要给「部署第一个」的出口，后者要给「清除筛选」的出口。
+ */
+const hasMobileFilter = computed(() => search.value.trim().length > 0 || statusFilter.value !== 'all')
+
+/**
+ * 手机端的**反馈态**（六态）。
+ *
+ * | 情况 | 状态 | 为什么这么分 |
+ * |------|------|-------------|
+ * | 加载中 | `loading` | **只出骨架，不出文案** |
+ * | 权限不足（1500 / 1501） | `forbidden` | 说清缺什么权限、找谁开，而不是一句「加载失败」 |
+ * | 主机不可达（1301） | `offline` | 这里**没有快照** ⇒ 显示「状态未知」，绝不是 0 |
+ * | 其它失败 | `error` | 显示服务端给的原因 |
+ * | 有筛选但没结果 | `no-match` | 与「这台机器真的没有编排项目」区分开 |
+ * | 什么都没有 | `empty` | 给「部署第一个」的出口 |
+ */
+const mobileState = computed<MobileStateKind | null>(() => {
+  if (loading.value) return 'loading'
+  if (error.value !== null) {
+    if (errorCode.value === 1500 || errorCode.value === 1501) return 'forbidden'
+    if (errorCode.value === 1301) return 'offline'
+    return 'error'
+  }
+  if (composeProjects.value.length === 0) return hasMobileFilter.value ? 'no-match' : 'empty'
+  return null
+})
+
+/** 清除全部筛选条件（搜索 + 状态）并重新查询。 */
+function clearMobileFilters(): void {
+  search.value = ''
+  statusFilter.value = 'all'
+  searchNow()
+}
+
+/**
+ * 反馈态的**下一步**。
+ *
+ * - **空清单** → 「部署编排项目」（不是「清除筛选」——后者会把用户引到一条走不通的路上）；
+ * - **筛选无结果** → 「清除筛选」；
+ * - **权限不足** → 「返回概览」（权限不足时待在这页没有出路）。
+ *
+ * 失败与离线不给这里：它们由 `MobileResourceList` 自己给「重试」。
+ */
+const mobileStateAction = computed<MobileStateAction | undefined>(() => {
+  if (mobileState.value === 'empty') {
+    return { label: t('compose.action.deploy'), icon: 'i-carbon-add', run: openDeploy }
+  }
+  if (mobileState.value === 'no-match') {
+    return {
+      label: t('mobile.common.clearFilters'),
+      icon: 'i-carbon-filter-remove',
+      run: clearMobileFilters
+    }
+  }
+  if (mobileState.value === 'forbidden') {
+    return {
+      label: t('mobile.common.backToOverview'),
+      icon: 'i-carbon-arrow-left',
+      run: () => {
+        void router.push('/overview')
+      }
+    }
+  }
+  return undefined
+})
+
 </script>
 
 <template>
   <div>
     <PageHeader
+      v-if="!mobile"
       icon="i-carbon-layers"
       :title="t('nav.composes')"
       :title-tip="t('page.composes.subtitle')"
@@ -336,7 +500,42 @@ watch(
       </el-alert>
     </div>
 
-    <SectionCard density="flush">
+    <!--
+      手机端：**只挂载这一份**。
+      ⚠️ 桌面端的 `<el-table>` 在下面（`v-else`），手机视口下**不会**被渲染——
+      一千行表格挂到手机上会直接把页面拖垮。
+    -->
+    <MobileResourceList
+      v-if="mobile"
+      :title="t('nav.composes')"
+      :total-label="t('compose.total', { total })"
+      :actions="mobilePageActions"
+      :loading="loading"
+      :error="error"
+      :state="mobileState ?? undefined"
+      :state-title="mobileState === 'empty' ? t('compose.empty') : undefined"
+      :state-action="mobileStateAction"
+      :search="search"
+      :search-placeholder="t('compose.search.placeholder')"
+      :filter-label="t('compose.column.status')"
+      :filter-value="statusFilter"
+      :filter-choices="statusOptions"
+      :page-index="pageIndex"
+      :page-count="pageCount"
+      @apply="applyMobileFilters"
+      @change-page="goToPage"
+      @retry="load"
+    >
+      <MobileComposeCard
+        v-for="row in composeProjects"
+        :key="row.name"
+        :row="row"
+        :actions="mobileRowActions(row)"
+        @activate="openDetail(row)"
+      />
+    </MobileResourceList>
+
+    <SectionCard v-else density="flush">
       <template #actions>
         <ListToolbar>
           <template #filters>
@@ -488,7 +687,7 @@ watch(
                   icon="i-carbon-edit"
                   :label="t('compose.action.update')"
                   placement="bottom"
-                  :disabled="!row.managed || busyNames.has(row.name)"
+                  :disabled="!row.managed || loadingApply || busyNames.has(row.name)"
                   :hint="row.managed ? undefined : t('compose.managed.hint')"
                   appearance="outlined"
                   @click="openUpdate(row)"
@@ -518,7 +717,7 @@ watch(
     </SectionCard>
 
     <ListPagination
-      v-if="!isEmpty && !error"
+      v-if="!mobile && !isEmpty && !error"
       :total="total"
       :loading="loading"
       :page-index="pageIndex"
@@ -530,8 +729,12 @@ watch(
 
     <ComposeApplyDialog
       v-model:visible="applyVisible"
+      :host-id="hostId"
+      :submitting="applySubmitting"
+      :error-message="applyError"
       :mode="applyMode"
       :compose="applyTarget"
+      :compose-content="applyContent"
       @submit="onApply"
     />
   </div>

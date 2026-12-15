@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
 import { useI18n } from 'vue-i18n'
 import type { ComposeProjectSummary } from '@/types/api'
 
@@ -31,6 +32,9 @@ const props = defineProps<{
   compose?: ComposeProjectSummary | null
   /** 更新时预填的 YAML 原文。 */
   composeContent?: string | null
+  hostId?: string
+  submitting?: boolean
+  errorMessage?: string | null
 }>()
 
 /** 与父组件的 `v-model:visible` 对接。 */
@@ -62,10 +66,11 @@ const pullAlways = ref(false)
 const pruneOrphans = ref(true)
 
 /** 提交中。 */
-const submitting = ref(false)
+const submitting = computed(() => !!props.submitting)
+const { mobile, dirty, style, close, beforeClose } = useMobileFormDialog(visible, submitting)
 
 /** 错误消息。 */
-const errorMessage = ref<string | null>(null)
+const validationError = ref<string | null>(null)
 
 /** 是否是更新模式。 */
 const isUpdate = computed(() => props.mode === 'update')
@@ -86,8 +91,7 @@ const nameValid = computed(() => /^[a-z0-9][a-z0-9_-]*$/.test(name.value.trim())
 watch(visible, (open) => {
   if (!open) return
 
-  errorMessage.value = null
-  submitting.value = false
+  validationError.value = null
 
   if (isUpdate.value) {
     name.value = props.compose?.name ?? ''
@@ -103,6 +107,12 @@ watch(visible, (open) => {
   pullAlways.value = false
 })
 
+watch([name, content, pullAlways, pruneOrphans], () => {
+  dirty.value = name.value !== (isUpdate.value ? props.compose?.name ?? '' : '') ||
+    content.value !== (isUpdate.value ? props.composeContent ?? '' : '') ||
+    pullAlways.value || !pruneOrphans.value
+})
+
 /**
  * 提交。
  *
@@ -110,22 +120,21 @@ watch(visible, (open) => {
  * 既用于订阅进度也用于查任务快照），因此这里只把内容交出去。
  */
 function submit(): void {
-  errorMessage.value = null
+  if (submitting.value) return
+  validationError.value = null
 
   const trimmedName = name.value.trim()
   const trimmedContent = content.value.trim()
 
   if (!nameValid.value) {
-    errorMessage.value = t('compose.apply.nameInvalid')
+    validationError.value = t('compose.apply.nameInvalid')
     return
   }
 
   if (trimmedContent.length === 0) {
-    errorMessage.value = t('compose.apply.contentRequired')
+    validationError.value = t('compose.apply.contentRequired')
     return
   }
-
-  submitting.value = true
 
   emit('submit', {
     name: trimmedName,
@@ -135,20 +144,22 @@ function submit(): void {
   })
 }
 
-/** 关闭。 */
-function close(): void {
-  visible.value = false
-}
 </script>
 
 <template>
   <el-dialog
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
+    :style="style"
+    :before-close="beforeClose"
     v-model="visible"
     :title="title"
+    append-to-body
     width="min(760px, 94vw)"
     :close-on-click-modal="!submitting"
     :close-on-press-escape="!submitting"
   >
+    <p v-if="mobile && hostId" class="mb-3 break-all text-sm text-content-muted">{{ hostId }}</p>
     <el-form label-position="top" @submit.prevent>
       <el-form-item :label="t('compose.apply.name')" required>
         <el-input
@@ -163,7 +174,7 @@ function close(): void {
         <el-input
           v-model="content"
           type="textarea"
-          :rows="14"
+          :rows="mobile ? 10 : 14"
           :placeholder="t('compose.apply.contentPlaceholder')"
           :disabled="submitting"
           class="font-mono text-xs"
@@ -195,19 +206,33 @@ function close(): void {
       </el-form-item>
 
       <el-alert
-        v-if="errorMessage"
+        v-if="validationError || props.errorMessage"
         class="mt-1"
         type="error"
         :closable="false"
-        :title="errorMessage"
+        :title="validationError || props.errorMessage || undefined"
       />
     </el-form>
 
     <template #footer>
-      <el-button @click="close">{{ t('common.cancel') }}</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit">
-        {{ submitLabel }}
-      </el-button>
+      <!--
+        取消与提交**等宽并排**（只在手机形态下放开宽度）：
+        整屏面板里右对齐的两个按钮会挤在右下角，
+        而「提交」是这一步最该被点到的按钮——它不该只有一行字的宽度。
+      -->
+      <div class="flex gap-2">
+        <el-button :class="mobile ? 'flex-1' : ''" @click="close">
+          {{ t('common.cancel') }}
+        </el-button>
+        <el-button
+          :class="mobile ? 'flex-1' : ''"
+          type="primary"
+          :loading="submitting"
+          @click="submit"
+        >
+          {{ submitLabel }}
+        </el-button>
+      </div>
     </template>
   </el-dialog>
 </template>

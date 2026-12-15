@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import { ErrorCode, fail, httpStatusOf, ok } from '../envelope'
+import { resolveScenario, type MockScenario } from '../scenarios'
 import {
   MOCK_ALERT_RULES,
   MOCK_NOTIFICATION_CHANNELS,
@@ -12,6 +13,41 @@ import type {
   SaveAlertRuleRequest,
   SaveNotificationChannelRequest
 } from '@/types/api'
+
+/**
+ * 当前场景。
+ *
+ * ⚠️ 告警 handler **没有场景注入**（`alertHandlers()` 不接收参数），
+ * 而 `mocks/index.ts` 不在本轮可改范围内——因此这里按同一套优先级自己解析：
+ * query > 环境变量 > default（见 `scenarios.ts` 的 `resolveScenario`）。
+ * 与注入式场景的唯一差别是 node 环境下恒为 default，而那里没有浏览器可看。
+ */
+function currentScenario(): MockScenario {
+  const search = typeof window === 'undefined' ? '' : window.location.search
+
+  return resolveScenario(search, import.meta.env.VITE_MOCK_SCENARIO)
+}
+
+/** `notify` 场景下每次请求新增一条通知（序号单调递增）。 */
+let notificationSeq = 0
+
+/** 造一条新的站内通知（`notify` 场景用）。 */
+function nextNotification(): NotificationDto {
+  notificationSeq += 1
+
+  return {
+    id: `n-live-${notificationSeq}`,
+    sourceKind: 'alert-fired',
+    severity: 'warning',
+    messageKey: 'notification.alert.hostOffline',
+    params: { host: 'prod-01' },
+    hostId: null,
+    hostName: 'prod-01',
+    read: false,
+    readAt: null,
+    occurredAt: new Date().toISOString()
+  }
+}
 
 /** 会话内可变状态（不原地改夹具，测试可重置）。 */
 let rules: AlertRule[] = [...MOCK_ALERT_RULES]
@@ -196,6 +232,12 @@ export function alertHandlers() {
     }),
 
     http.post('/api/v1/notifications/list', async ({ request }) => {
+      // `notify` 场景：每次请求都**新增一条**通知——
+      // 「有新通知」这件事必须能被反复触发，否则通知中心的增量路径根本走不到。
+      if (currentScenario() === 'notify') {
+        notifications = [nextNotification(), ...notifications]
+      }
+
       const body = await readBody<{
         unreadOnly?: boolean | null
         severity?: string | null

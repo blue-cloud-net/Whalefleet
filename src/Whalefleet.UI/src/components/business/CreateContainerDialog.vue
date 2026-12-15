@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import {
@@ -60,6 +61,7 @@ const emit = defineEmits<{
 }>()
 
 const submitting = ref(false)
+const { mobile, dirty, style, close, beforeClose } = useMobileFormDialog(visible, submitting)
 const createdContainerId = ref<string | null>(null)
 const warnings = ref<string[]>([])
 
@@ -83,6 +85,7 @@ async function submit(payload: CreateContainerPayload): Promise<void> {
   try {
     const result = await createContainer(props.hostId, payload)
 
+    dirty.value = false
     createdContainerId.value = result.containerId
     // ⚠️ warnings **不是错误**：创建已经成功。这些提示（例如「端口未映射」）恰恰是
     // 「容器起来了但访问不通」的原因，必须让用户看见，但绝不能因此把表单当成失败。
@@ -119,12 +122,19 @@ function createOnly(): void {
 
 <template>
   <el-dialog
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
+    :style="style"
+    :before-close="beforeClose"
+    :footer-class="mobile ? 'sticky bottom-0 z-10 border-t border-line-subtle bg-surface-card' : ''"
+    :body-class="mobile ? 'pb-4' : ''"
     v-model="visible"
     :title="t('container.create.title')"
     width="min(720px, 94vw)"
     top="6vh"
     append-to-body
   >
+    <p v-if="mobile" class="mb-3 break-all text-sm text-content-muted">{{ hostId }}</p>
     <!-- 创建成功后的二次状态：不再显示表单，避免「再点一次创建」重复创建。 -->
     <div v-if="createdContainerId" class="flex flex-col gap-4 py-2">
       <el-alert type="success" :closable="false" :title="t('container.create.success')" />
@@ -143,20 +153,33 @@ function createOnly(): void {
       v-else
       ref="formRef"
       :host-id="hostId"
+      @input="dirty = $event"
+      @change="dirty = $event"
       @submit="submit"
       @validity-change="formValid = $event"
     />
 
     <template #footer>
-      <div v-if="createdContainerId" class="flex justify-end gap-2">
-        <el-button @click="createOnly">{{ t('common.close') }}</el-button>
-        <el-button type="primary" :loading="submitting" @click="createAndStart">
+      <!--
+        ⚠️ 手机上按钮**等宽铺满**（触控目标够宽），桌面上保持原来的右对齐小按钮。
+        同一个 `div` 用两套类名，而不是写两份 DOM：两套类名互斥，
+        不会出现「手机与桌面同时生效」的中间态。
+      -->
+      <div v-if="createdContainerId" :class="mobile ? 'flex gap-2' : 'flex justify-end gap-2'">
+        <el-button :class="mobile ? 'flex-1' : ''" @click="createOnly">{{ t('common.close') }}</el-button>
+        <el-button
+          :class="mobile ? 'flex-1' : ''"
+          type="primary"
+          :loading="submitting"
+          @click="createAndStart"
+        >
           {{ t('container.create.startNow') }}
         </el-button>
       </div>
-      <div v-else class="flex justify-end gap-2">
-        <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
+      <div v-else :class="mobile ? 'flex gap-2' : 'flex justify-end gap-2'">
+        <el-button :class="mobile ? 'flex-1' : ''" @click="close">{{ t('common.cancel') }}</el-button>
         <el-button
+          :class="mobile ? 'flex-1' : ''"
           type="primary"
           :loading="submitting"
           :disabled="!formValid"

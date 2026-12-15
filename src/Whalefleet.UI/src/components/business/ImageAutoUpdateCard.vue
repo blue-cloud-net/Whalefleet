@@ -12,6 +12,7 @@ import {
 import { ApiRequestError } from '@/api'
 import { isDangling, primaryImageName } from '@/utils/image-display'
 import { formatDateTime } from '@/utils/datetime'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
@@ -42,6 +43,15 @@ const props = defineProps<{
 }>()
 
 const { t, te } = useI18n()
+
+/**
+ * 是否手机布局。
+ *
+ * 卡片头（`actions` 插槽）里放的是 `size="small"` 的按钮与开关，
+ * 在手机上只有 24px 高 ⇒ 触控目标不够。桌面端不动，
+ * 所以判定走 JS（`useMobileLayout`，与 `utils/mobile-breakpoint.ts` 同一份媒体查询）。
+ */
+const mobile = useMobileLayout()
 
 /** 该镜像在本主机上的策略；可能不存在。 */
 const policy = ref<ImageUpdatePolicy | null>(null)
@@ -239,6 +249,8 @@ watch(() => [props.hostId, reference.value], load, { immediate: true })
 <template>
   <SectionCard
     v-if="trackable"
+    class="image-update-card"
+    :class="{ 'is-mobile': mobile }"
     :title="t('imageUpdate.title')"
     :description="t('imageUpdate.hint')"
   >
@@ -327,3 +339,26 @@ watch(() => [props.hostId, reference.value], load, { immediate: true })
     </div>
   </SectionCard>
 </template>
+
+<style scoped>
+/*
+  手机上的控件尺寸（0.20.0 移动端适配）。
+
+  ⚠️ 为什么用 `.is-mobile` 而不是再写一份媒体查询：
+  「是不是手机」已经由 JS 用同一个媒体查询（`utils/mobile-breakpoint.ts`）判过了
+  （`mobile`）。在这里再写一份媒体查询，就多出一处可能漂移的副本，
+  而漂移的后果是「手机壳配桌面尺寸」。
+
+  ⚠️ 为什么不用 `height`：`size="small"` 的按钮有自己的行高与内边距，
+  硬写 `height` 会把文字挤偏；`min-height` 只抬下限。
+*/
+.image-update-card.is-mobile :deep(.el-button) {
+  min-height: 44px;
+}
+/*
+  开关（`size="small"`，轨道只有 30px 宽）与执行模式单选组的触控目标，
+  由**全局窄屏块**统一兜底（`styles/main.css` 的
+  `.el-switch` / `.el-radio-button__inner`）——
+  通用控件只留一处规则，避免各页面各改一份而彼此漂移。
+*/
+</style>

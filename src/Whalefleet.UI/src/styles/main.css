@@ -672,10 +672,69 @@ html.dark {
 .el-dialog__header { padding-bottom: var(--space-4); }
 .el-dialog__title { font-weight: 600; }
 .el-dialog__footer { padding-top: var(--space-4); }
+.el-dialog.mobile-form-dialog {
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  height: var(--mobile-form-height, 100dvh);
+  margin-block: var(--mobile-form-offset, 0px) 0;
+  overflow: auto;
+  padding: max(var(--space-4), env(safe-area-inset-top))
+    max(var(--space-4), env(safe-area-inset-right))
+    max(var(--space-4), env(safe-area-inset-bottom))
+    max(var(--space-4), env(safe-area-inset-left));
+}
+
+.mobile-form-dialog .el-dialog__body {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+.mobile-form-dialog .el-dialog__header,
+.mobile-form-dialog .el-dialog__footer {
+  flex: none;
+}
+
+/*
+  ⚠️ 选择器是「对话框里的**所有**按钮」，不只是页脚里的：
+  Element Plus 的按钮默认 32px 高，而正文里的按钮（「查询分配与角色」「分配角色」
+  这类）同样是要用手指点的 —— 只抬页脚会漏掉它们。
+*/
+.mobile-form-dialog .el-button {
+  min-height: 44px;
+}
+
+/* 手机全屏表单壳的**字段触控目标**（0.20.0，任务 S11）。
+ *
+ * ⚠️ 为什么用 `.mobile-form-dialog` 而不是再写一遍媒体查询：
+ * 这个类**只在 `useMobileFormDialog` 判定为手机布局时**才加到对话框根节点上，
+ * 也就是「是不是手机」已经由 JS 用同一个媒体查询（`utils/mobile-breakpoint.ts`）
+ * 判过了。在这里再写一份媒体查询，就多出一处可能漂移的副本——
+ * 而漂移的后果不是「多了一行 CSS」，而是「手机壳配桌面尺寸」。
+ *
+ * ⚠️ 为什么只改高度：
+ * Element Plus 的输入框 / 下拉默认 32px 高（`min-height`），低于手机上
+ * 44×44 的触控目标门槛。这里只把**高度**抬到 44，不动宽度与内边距，
+ * 因此不会引起横向溢出（实测 320px 视口下 `scrollWidth == clientWidth`）。
+ */
+.el-dialog.mobile-form-dialog .el-input__wrapper,
+.el-dialog.mobile-form-dialog .el-select__wrapper {
+  min-height: 44px;
+}
+
+/* 复选框：勾选框本身只有 14px 见方，整行才是真正能点到的目标。 */
+.el-dialog.mobile-form-dialog .el-checkbox {
+  min-height: 44px;
+}
+
 .el-tabs__item { font-weight: 500; }
 .el-pagination { font-variant-numeric: tabular-nums; }
 
-@media (max-width: 639px) {
+/* ⚠️ 这条查询必须与 `src/utils/mobile-breakpoint.ts` 的 `MOBILE_MEDIA_QUERY`
+   逐字相同（守卫测试 `tests/mobile-breakpoint.spec.ts` 会比对）。
+   ⚠️ **不要退回 `max-width: 639px`**：那只是「窄屏」，
+   手机横屏（宽 932 CSS px、粗指针）不在其中 ⇒ 手机壳套桌面 CSS ⇒ 横向溢出。 */
+@media (max-width: 639px), (pointer: coarse) and (max-width: 1023px) {
   :root { --spacing-page: var(--space-4); --spacing-panel: var(--space-4); }
   .app-section-header { flex-wrap: wrap; }
   .app-section-header > :last-child { max-width: 100%; }
@@ -688,7 +747,90 @@ html.dark {
      搜索框改成「吃掉剩余空间」。写在这里而不是每个列表页里改宽度类，
      是为了让「窄屏下搜索框撑满」这条约定只有一个地方。 */
   .app-list-toolbar__filters > .el-input { flex: 1 1 0%; min-width: 0; }
+  /*
+    ── 通用控件的触控目标（≥ 44×44）──
+    Element Plus 有三个控件在手机上默认尺寸偏小：
+    - `.el-radio-button__inner`：24px 高，宽度随文字长短变化（36–46px）；
+    - `.el-radio`：单选行的高度由里面的圆点决定（32px）；
+    - `.el-switch`：**根节点没有固定宽度**，宽度由内部轨道 `.el-switch__core`
+      的 `min-width` 决定（默认 40px、小尺寸 30px）⇒ 命中区宽度不够。
+
+    抬到 44×44 的同时**不改变可见尺寸**：
+    - 单选按钮只补最小宽高，文字与内边距不变；
+    - 开关只把**根节点**撑到 44 并让 30/40px 的轨道居中，旋钮几何完全不变。
+
+    ⚠️ 为什么改**布局盒**而不是用伪元素外扩命中区：
+    外扩出来的部分不属于布局位 ⇒ 会盖到邻居身上（与 §3.9.7 记录的复制按钮
+    是同一类 bug），而且「命中区 = 布局盒」这条审计口径会失效。
+  */
+  .el-radio-button__inner {
+    display: inline-flex;
+    min-height: 44px;
+    min-width: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+  .el-radio {
+    min-height: 44px;
+    align-items: center;
+  }
+  .el-switch {
+    height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+  /*
+    对话框里的表单控件：`.mobile-form-dialog` 那一组只覆盖**手机全屏表单壳**，
+    而主机表单 / Agent 表单这类对话框在手机上仍是普通对话框
+    ⇒ 它们的输入框与按钮只有 32px 高。
+    这里按「凡是手机上的对话框都算」兜底（通用控件，改一次即可）。
+  */
+  .el-dialog .el-button {
+    min-height: 44px;
+  }
+  .el-dialog .el-input__wrapper,
+  .el-dialog .el-select__wrapper {
+    min-height: 44px;
+  }
+  /*
+    el-input-number 的**增减键**（0.20.0 移动端触控目标修复）。
+
+    ## 缺陷
+    EP 把增减键排成输入框**右侧的竖排窄条**：宽度写死成 `--el-input-height`
+    （默认 32px、小尺寸 24px），高度撑满输入框（实测 32×42）。
+    ⇒ 宽只有 32px，是根手指按不中的窄条；高度 42px 也差 2px。
+
+    ## 为什么加宽而不是只补高度
+    宽度是 EP 用 `width: var(--el-input-height)` 写死的，
+    **与输入框高度无关** ⇒ 只把控件抬高，键还是 32px 宽。
+    这里把键宽改成 44px，并同步给输入框的左右内边距留出位置
+    （EP 默认 `padding: 0 42px`，正好等于键宽 + 余量 ⇒ 键加宽后要跟着加）。
+
+    ## 为什么还要动 `top` / `bottom`
+    EP 把键写成 `position:absolute; top:1px; bottom:1px; height:auto`
+    ⇒ 键高 = 控件本体高 − 2px。控件本体在手机上是 44px（`.el-input__wrapper`
+    的 min-height 44px 撑起来的），键实测只有 42px ⇒ 差的那 2px 就在这 1px+1px 上。
+    把 `top`/`bottom` 归零，键才真正吃满 44px 的布局盒。
+    （与 `AlertRulesView.vue` 里告警对话框那份同类修复保持同一写法。）
+
+    ## 为什么改**布局盒**而不是用伪元素外扩命中区
+    与上面 `.el-switch` 同理：外扩出来的那圈不属于布局位，
+    会盖到邻居身上，而「命中区 = 布局盒」这条审计口径就失效了。
+  */
+  .el-input-number__increase,
+  .el-input-number__decrease {
+    width: 44px;
+    min-height: 44px;
+    top: 0;
+    bottom: 0;
+  }
+  .el-input-number .el-input__wrapper {
+    padding-left: 46px;
+    padding-right: 46px;
+  }
 }
-@media (min-width: 640px) and (max-width: 1023px) {
+/* 平板间距只给**精细指针**：粗指针设备在 ≤1023px 走的是手机布局
+   （上面那块已经把 --spacing-page 压回 space-4），这里不能再抬回 space-5。 */
+@media (min-width: 640px) and (pointer: fine) and (max-width: 1023px) {
   :root { --spacing-page: var(--space-5); }
 }

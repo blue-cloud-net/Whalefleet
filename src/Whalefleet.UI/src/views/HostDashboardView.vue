@@ -1,16 +1,27 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { useHostStore } from '@/stores/host'
+import { useHostMetricsStore } from '@/stores/host-metrics'
 import { useHostMetricsStatus } from '@/composables/useHostMetricsStatus'
-import type { HostOverview } from '@/types/api'
+import { listContainers } from '@/api/container'
+import type { ContainerSummary, HostOverview } from '@/types/api'
 import { formatBytes, type ByteUnits } from '@/utils/container-status'
 import { formatDateTime } from '@/utils/datetime'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 import HostHero from '@/components/business/HostHero.vue'
 import HostPerformanceCards from '@/components/business/HostPerformanceCards.vue'
+import MobileResourceMenu from '@/components/common/MobileResourceMenu.vue'
+import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import MetricsHelpLink from '@/components/business/MetricsHelpLink.vue'
+import MobileStateBlock from '@/components/common/MobileStateBlock.vue'
+import MobileHostOfflineNotice from '@/components/business/MobileHostOfflineNotice.vue'
+import { clockOf, resolveObservedAt } from '@/components/business/mobile-host-facts'
+import { hostTone, HOST_TONE_CHIP, HOST_TONE_LABEL_KEY } from '@/utils/host-status'
 import ResourceTile from '@/components/business/ResourceTile.vue'
+import ContainerStatusBadge from '@/components/business/ContainerStatusBadge.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 
 /**
@@ -28,6 +39,7 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const host = useHostStore()
+const isMobile = useMobileLayout()
 
 const hostId = computed(() => String(route.params.hostId ?? ''))
 const currentHost = computed<HostOverview | null>(
@@ -113,6 +125,21 @@ const containerBreakdown = computed<
  */
 const { text: metricsStatusText } = useHostMetricsStatus()
 
+/**
+ * 是否拿得到**真实读数**（而不是静态规格）。
+ *
+ * ⚠️ 判据是 store 的 `hasReadings`（新鲜度判定里算出来的），
+ * 不是「state 是不是 ok」：
+ * 「更新中断」（stale）时**旧读数仍然要显示**——那比退回静态规格有用；
+ * 而「还没采到 / 需要 Agent / 查询失败」这三种状态本来就没有读数，
+ * 这时才退回静态规格（核数 / 内存总量）。
+ *
+ * 状态文案由 `useHostMetricsStatus` 给出，七种状态各说各的处境，
+ * 不在这里另写一套。
+ */
+const hostMetrics = useHostMetricsStore()
+const hasRealMetrics = computed(() => hostMetrics.hasReadings)
+
 /** 进入趋势页（状态页）。 */
 function goTrends(): void {
   router.push({ name: 'host-status', params: { hostId: hostId.value } })
@@ -163,6 +190,9 @@ async function onRefresh(): Promise<void> {
 
   await host.loadHosts()
 
+  // 手机端的下半部分是容器列表：刷新必须连它一起重拉，否则数字与列表会不同步
+  if (isMobile.value) await loadContainers()
+
   if (host.error !== null) {
     ElMessage({ type: 'error', message: t('state.loadFailed'), showClose: true })
     return
@@ -199,17 +229,13 @@ interface InfoSection {
 }
 
 /**
- * 主机信息：**这台机器本身**（操作系统 / 架构 / 内核 / CPU / 内存）。
+ * 宿主机的**规格**三行（操作系统 / 架构 / 内核）。
  *
- * 早先这些字段与存储驱动、运行时、插件混在同一张卡里，看上去像是
- * 「Docker 引擎的配置」——其实它们描述的是**宿主操作系统**。
- * 守护进程只是**恰好知道**这些值（`/info` 顺带返回），并不代表它们属于引擎配置：
- * 把「24 核」「62.5 GiB」放在「引擎信息」里，读者的第一反应是「引擎用了多少核」。
- *
- * 缺失字段用占位符而非跳过整行：离线主机这块直接消失、页面只剩四个破折号，
- * 看起来像加载失败。
+ * ⚠️ 这三行是**规格**，不是性能——它们永远有值（守护进程给不给都是「—」），
+ * 与「当前 CPU 用了多少」不是一回事。所以它们**常驻显示**，
+ * 不参与「真实指标来了就让位」那套取舍。
  */
-const hostRows = computed<InfoRow[]>(() => {
+const hostSpecRows = computed<InfoRow[]>(() => {
   const h = currentHost.value
   if (!h) return []
 
@@ -225,7 +251,24 @@ const hostRows = computed<InfoRow[]>(() => {
   return [
     { label: t('host.info.os'), value: osText || v?.os || MISSING },
     { label: t('host.info.arch'), value: d?.architecture || v?.arch || MISSING },
-    { label: t('host.info.kernel'), value: d?.kernelVersion ?? MISSING },
+    { label: t('host.info.kernel'), value: d?.kernelVersion ?? MISSING }
+  ]
+})
+
+/**
+ * 宿主机的**容量**两行（CPU 核数 / 内存总量）。
+ *
+ * ⚠️ 这两行是**上限**而不是当前占用。
+ * 有真实采样时由性能卡接管（同一台机器出现两个内存数字只会让人怀疑），
+ * 只有在**采不到**真实读数时才作为降级态显示——这时它们仍比「—」有用。
+ */
+const hostCapacityRows = computed<InfoRow[]>(() => {
+  const h = currentHost.value
+  if (!h) return []
+
+  const d = h.daemon
+
+  return [
     {
       label: t('host.info.cpus'),
       value: d && d.cpuCount > 0 ? String(d.cpuCount) : MISSING
@@ -236,6 +279,19 @@ const hostRows = computed<InfoRow[]>(() => {
     }
   ]
 })
+
+/**
+ * 主机信息：**这台机器本身**（操作系统 / 架构 / 内核 / CPU / 内存）。
+ *
+ * 早先这些字段与存储驱动、运行时、插件混在同一张卡里，看上去像是
+ * 「Docker 引擎的配置」——其实它们描述的是**宿主操作系统**。
+ * 守护进程只是**恰好知道**这些值（`/info` 顺带返回），并不代表它们属于引擎配置：
+ * 把「24 核」「62.5 GiB」放在「引擎信息」里，读者的第一反应是「引擎用了多少核」。
+ *
+ * 缺失字段用占位符而非跳过整行：离线主机这块直接消失、页面只剩四个破折号，
+ * 看起来像加载失败。
+ */
+const hostRows = computed<InfoRow[]>(() => [...hostSpecRows.value, ...hostCapacityRows.value])
 
 /**
  * 引擎信息：**Docker 引擎自身**的版本与配置。
@@ -466,9 +522,542 @@ const infoSections = computed<InfoSection[]>(() => {
 
   return sections
 })
+
+/* ==================================================================
+ * 手机端（0.20.0 移动端适配）
+ * ================================================================== */
+
+/**
+ * 手机端页头 `⋯` 里的动作（每一项都带文字——纯图标在手机上没法读）。
+ *
+ * ⚠️ 不放「编辑主机」：那属于主机管理页（`HostsView`），
+ * 这一页是「看这台机器」的，看的人未必有管理权限。
+ */
+const mobilePageActions = computed<MobileResourceAction[]>(() => [
+  { label: t('common.refresh'), icon: 'i-carbon-renew', run: onRefresh },
+  { label: t('host.actions.status'), icon: 'i-carbon-activity', run: openStatusView }
+])
+
+/** 跳到该主机的状态页（手机端与桌面端同一条路）。 */
+function openStatusView(): void {
+  void router.push({ name: 'host-status', params: { hostId: hostId.value } })
+}
+
+/** 连接方式（socket / tcp / agent）的 i18n key：显式登记，不在模板里拼。 */
+const CONNECTION_TYPE_KEY: Record<'socket' | 'tcp' | 'agent', string> = {
+  socket: 'mobile.hosts.connectionType.socket',
+  tcp: 'mobile.hosts.connectionType.tcp',
+  agent: 'mobile.hosts.connectionType.agent'
+}
+
+const mobileTypeLabel = computed(() => {
+  const target = currentHost.value
+  if (!target) return '—'
+
+  return t(CONNECTION_TYPE_KEY[target.type])
+})
+
+const mobileTone = computed(() => hostTone(currentHost.value?.status))
+const mobileStatusLabel = computed(() => t(HOST_TONE_LABEL_KEY[mobileTone.value]))
+
+/**
+ * 最后观测时刻。
+ *
+ * ⚠️ socket / tcp 主机**没有**通用的「最后一次连上是什么时候」字段（后端契约里
+ * 只有 Agent 模式专属的 `agentLastSeenAt`），拿不到就显示「状态未知」——
+ * **不编造**。
+ */
+const mobileObservedAt = computed(() => {
+  const target = currentHost.value
+  if (!target) return null
+
+  return resolveObservedAt(target, host.lastSyncedAt)
+})
+
+const mobileObservedClock = computed(() => {
+  const at = mobileObservedAt.value
+  if (!at) return ''
+
+  return clockOf(at)
+})
+
+/**
+ * 手机端「Docker 情况」卡里的分组行。
+ *
+ * 引擎信息（版本 / 存储与驱动 / 运行时与组件 / 插件）与「仓库与安全」合并成一张卡：
+ * 它们回答的是同一个问题——**这台机器上的 Docker 是什么状况**。
+ * 拆成两张卡只会让人以为「仓库与安全」是另一件事。
+ */
+const dockerGroups = computed<InfoGroup[]>(() => {
+  const groups: InfoGroup[] = [...engineGroups.value]
+
+  if (securityRows.value.length > 0) {
+    groups.push({ title: t('host.security.title'), rows: securityRows.value })
+  }
+
+  return groups
+})
+
+/* ==================================================================
+ * 容器列表（详情页下半部分）
+ * ================================================================== */
+
+/**
+ * 详情页只预览前 N 个容器。
+ *
+ * 这一页回答的是「这台机器上跑着什么」，不是「全部容器」——
+ * 翻页、筛选、批量操作属于容器列表页（卡片右上角「查看全部容器」）。
+ */
+const CONTAINER_PREVIEW_SIZE = 20
+
+const containerRows = ref<ContainerSummary[]>([])
+const containerTotal = ref(0)
+const containersLoading = ref(false)
+const containersError = ref<string | null>(null)
+
+/**
+ * 拉取该主机的容器清单。
+ *
+ * ⚠️ 离线主机上这次请求必然失败——而失败**不整页替换**：
+ * 上半部分的性能与 Docker 情况仍然要看（那是上次同步时的样子），
+ * 容器列表只在自己的卡里显示错误原因。
+ */
+async function loadContainers(): Promise<void> {
+  if (!hostId.value) return
+
+  containersLoading.value = true
+  containersError.value = null
+
+  try {
+    const result = await listContainers(hostId.value, {
+      all: true,
+      pageIndex: 0,
+      pageSize: CONTAINER_PREVIEW_SIZE
+    })
+
+    containerRows.value = result.items
+    containerTotal.value = result.total
+  } catch (err) {
+    containersError.value = err instanceof Error ? err.message : String(err)
+    containerRows.value = []
+    containerTotal.value = 0
+  } finally {
+    containersLoading.value = false
+  }
+}
+
+/** 进容器详情（手机端的容器详情是独立路由页，自带页头）。 */
+function openContainer(row: ContainerSummary): void {
+  void router.push({ name: 'host-container-inspect', params: { hostId: hostId.value, id: row.id } })
+}
+
+onMounted(() => {
+  // ⚠️ **只在手机端拉**：桌面分支不显示容器列表，
+  // 多发一次 `containers/list` 就是白花一次 RTT（而且它不便宜）。
+  if (isMobile.value) void loadContainers()
+})
+
+// 切换主机时重拉：否则会把上一台机器的容器留在页面上
+watch(hostId, () => {
+  if (isMobile.value) void loadContainers()
+})
+
+// 从桌面切到手机时补拉一次：容器列表只存在于手机分支
+watch(isMobile, (mobile) => {
+  if (mobile && containerRows.value.length === 0) void loadContainers()
+})
+
+/** 这台主机一个状态字段都没同步下来（离线且没有概览数据）。 */
+const hasAnyHostData = computed(() => {
+  const target = currentHost.value
+  if (!target) return false
+
+  return !!(target.counts || target.version || target.daemon)
+})
+
+/**
+ * 手机端的反馈态（五态）。
+ *
+ * - `loading`：主机列表还在加载；
+ * - `error`：主机列表加载失败；
+ * - `forbidden`：这台主机不在当前账号可见的主机列表里；
+ * - `offline`：主机离线 —— **横幅形态**，页面内容照常展示（快照还要看）；
+ * - `empty`：主机可见，但一条状态数据都没同步下来。
+ *
+ * ⚠️ 容器列表的失败**不算**页面级反馈态：上半部分的性能与 Docker 情况
+ * 仍然有值，整页替换会把要看的东西藏起来。
+ */
+const mobileState = computed<
+  'loading' | 'error' | 'forbidden' | 'offline' | 'empty' | undefined
+>(() => {
+  if (host.loading && !currentHost.value) return 'loading'
+  if (host.error) return 'error'
+  if (!currentHost.value) return 'forbidden'
+  if (currentHost.value.status === 'offline') return 'offline'
+  if (!hasAnyHostData.value) return 'empty'
+
+  return undefined
+})
+
+/**
+ * 反馈态是否**整页替换**内容。
+ *
+ * ⚠️ `offline` 是唯一的例外：离线时页面上仍是「上次同步时的样子」，
+ * 整页替换等于把用户要看的东西藏起来。
+ */
+const blockingState = computed(() => {
+  const state = mobileState.value
+  if (state === undefined || state === 'offline') return undefined
+
+  return state
+})
+
+/** 反馈态的下一步：每一种都有一条走得通的路。 */
+const stateAction = computed(() => {
+  if (blockingState.value === 'error') {
+    return {
+      label: t('common.retry'),
+      icon: 'i-carbon-renew',
+      run: () => {
+        void host.loadHosts()
+      }
+    }
+  }
+
+  if (blockingState.value === 'forbidden') {
+    return {
+      label: t('mobile.common.backToOverview'),
+      icon: 'i-carbon-arrow-left',
+      run: () => {
+        void router.push('/overview')
+      }
+    }
+  }
+
+  return undefined
+})
+
+
 </script>
 
 <template>
+
+  <template v-if="isMobile">
+    <!--
+      页头：**主机名**当标题（这就是「这台机器」），副标题给状态与连接方式。
+      ⚠️ 标题字号与其它手机页一致（`text-xl`）——先前这里用的是 `text-lg`，
+      于是主机页比容器页 / 资源页矮一号，看着像另一个层级。
+    -->
+    <header class="mb-3 flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="text-xl font-semibold text-content-strong break-all">
+          {{ currentHost?.name ?? hostId }}
+        </h1>
+        <p class="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-content-muted">
+          <span class="app-chip shrink-0" :class="HOST_TONE_CHIP[mobileTone]">
+            {{ mobileStatusLabel }}
+          </span>
+          <span class="min-w-0 truncate">{{ mobileTypeLabel }}</span>
+        </p>
+      </div>
+      <MobileResourceMenu
+        :label="`${currentHost?.name ?? hostId} · ${t('common.actions')}`"
+        :actions="mobilePageActions"
+      />
+    </header>
+
+    <!--
+      离线横幅：**不整页替换**。
+      快照里的计数与信息仍然要看得到，只是必须标清「这是什么时候的」。
+    -->
+    <MobileHostOfflineNotice
+      v-if="mobileState === 'offline'"
+      class="mb-3"
+      :observed-at="mobileObservedClock"
+      @retry="onRefresh"
+    />
+
+    <!-- 其余反馈态（loading / error / forbidden / empty / no-match）：整页替换。 -->
+    <MobileStateBlock
+      v-if="blockingState"
+      :kind="blockingState"
+      :description="blockingState === 'error' ? (host.error ?? undefined) : undefined"
+      :action="stateAction"
+    />
+
+    <template v-else>
+      <!--
+        身份：**端点与观测时刻**。
+        主机名与连接状态在页头，这里只留页头放不下的两行——
+        端点可能很长（TCP + TLS），必须折行而不是截断。
+      -->
+      <section class="app-card px-4 py-3.5">
+        <dl class="grid gap-2">
+          <div v-if="currentHost?.endpoint" class="flex items-baseline gap-3">
+            <dt class="w-20 shrink-0 text-xs text-content-muted">{{ t('host.col.endpoint') }}</dt>
+            <dd class="min-w-0 flex-1 text-[13px] font-mono text-content-muted break-all">
+              {{ currentHost.endpoint }}
+            </dd>
+          </div>
+          <div class="flex items-baseline gap-3">
+            <dt class="w-20 shrink-0 text-xs text-content-muted">{{ t('mobile.hosts.observed') }}</dt>
+            <dd class="min-w-0 flex-1 text-[13px] text-content-body app-tabular">
+              {{ mobileObservedClock || t('mobile.common.state.unknown') }}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <!--
+        **机器性能**（上半）：这台机器现在怎么样。
+        ⚠️ 0.19.0 之后这里显示的是**真实读数**（与桌面概览页同组件同数据），
+        不再是只有「核数 / 内存总量」的静态规格——后者在采不到读数时降级显示。
+      -->
+      <section class="app-card mt-3 px-4 py-3.5">
+        <h2 class="text-sm font-semibold text-content-strong">{{ t('mobile.hosts.performance') }}</h2>
+
+        <!--
+          状态文案（与页脚、状态页同源）：说清这些数字**什么时候**的，
+          以及**为什么是破折号**。
+
+          ⚠️ **两种状态都给它**：有真实读数时是「多久前更新」，
+          没有时是「需要 Agent / 暂未收到采样 / 更新失败」——
+          后者正是降级态缺的那句「为什么」。
+        -->
+        <p class="mt-0.5 text-xs text-content-muted">{{ metricsStatusText }}</p>
+
+        <!--
+          「配置帮助」出口（批次 C2）：状态不正常时才出现，
+          与桌面页脚浮层的 `needsHelp()` 同一口径。
+        -->
+        <MetricsHelpLink class="mt-1" />
+
+        <!--
+          真实读数：与桌面概览页**同一个组件**（`HostPerformanceCards`），
+          手机上是单列。数值与桌面逐项一致。
+        -->
+        <HostPerformanceCards v-if="hasRealMetrics" class="mt-3" />
+
+        <!--
+          降级态：**没有真实读数**时（还没采到 / 需要 Agent / 查询失败），
+          退回静态规格——上限也比一片破折号有用。
+          ⚠️ 显示破折号而不是 0：0 是「确实没有」的意思。
+        -->
+        <dl v-else class="mt-3 grid gap-2">
+          <div
+            v-for="row in hostCapacityRows"
+            :key="row.label"
+            class="flex items-baseline gap-3"
+          >
+            <dt class="w-20 shrink-0 text-xs text-content-muted">{{ row.label }}</dt>
+            <dd
+              class="min-w-0 flex-1 text-[13px] break-all"
+              :class="row.value === MISSING ? 'text-content-faint' : 'text-content-body'"
+            >
+              {{ row.value }}
+            </dd>
+          </div>
+        </dl>
+
+        <!--
+          降级态的补充说明：**这两行是静态规格**，不是实时占用。
+          ⚠️ 措辞不能再说「Docker API 不提供宿主机级实时占用」——
+          0.19 之后平台本地采集与 Agent 都已提供真实读数，
+          那句话会让用户以为这台机器采不到性能（这正是批次 A1 要纠正的「假话」）。
+        -->
+        <p v-if="!hasRealMetrics" class="mt-2 text-xs text-content-faint">
+          {{ t('mobile.hosts.performanceHint') }}
+        </p>
+
+        <!--
+          **规格**三行（操作系统 / 架构 / 内核）：**常驻**。
+          它们描述的是「这台机器是什么」，不是「它现在怎么样」——
+          与有没有采到性能读数无关，所以不参与上面那套取舍。
+        -->
+        <dl class="mt-3 grid gap-2">
+          <div
+            v-for="row in hostSpecRows"
+            :key="row.label"
+            class="flex items-baseline gap-3"
+          >
+            <dt class="w-20 shrink-0 text-xs text-content-muted">{{ row.label }}</dt>
+            <dd
+              class="min-w-0 flex-1 text-[13px] break-all"
+              :class="row.value === MISSING ? 'text-content-faint' : 'text-content-body'"
+            >
+              {{ row.value }}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <!--
+        **Docker 情况**（上半）：引擎版本、存储驱动、运行时与四类资源占用。
+        四个计数磁贴点击直达对应资源页；计数缺失时显示「—」而不是 0
+        （0 会被读成「真的没有」）。
+      -->
+      <section class="app-card mt-3 px-4 py-3.5">
+        <h2 class="text-sm font-semibold text-content-strong">{{ t('mobile.hosts.docker') }}</h2>
+        <p class="mt-0.5 text-xs text-content-muted">{{ t('mobile.hosts.dockerHint') }}</p>
+
+        <div class="mt-2.5 grid grid-cols-2 gap-2">
+          <button
+            v-for="r in resources"
+            :key="r.key"
+            type="button"
+            class="app-card app-card-interactive flex min-h-11 flex-col items-start gap-0.5 px-3 py-2.5 text-left"
+            :title="missingHint"
+            @click="goResource(r.key)"
+          >
+            <span class="flex w-full items-center gap-1.5">
+              <span class="text-sm text-content-faint" :class="r.icon" aria-hidden="true" />
+              <span class="min-w-0 flex-1 text-xs text-content-muted app-truncate">{{ r.label }}</span>
+            </span>
+            <span
+              class="text-xl font-semibold leading-none app-tabular"
+              :class="countOf(r.key) == null ? 'text-content-faint' : 'text-content-strong'"
+            >
+              {{ countOf(r.key) ?? MISSING }}
+            </span>
+          </button>
+        </div>
+
+        <!--
+          容器状态明细：运行 / 停止 / 健康 / 不健康。
+          四个数回答的是不同的问题（有没有挂掉的、服务还活着吗），
+          所以单独一行列出，不塞进磁贴里挤成一团。
+        -->
+        <ul v-if="containerBreakdown" class="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5">
+          <li
+            v-for="item in containerBreakdown"
+            :key="item.key"
+            class="flex items-center gap-1.5"
+          >
+            <span class="shrink-0 text-xs leading-none" :class="[item.icon, item.tone]" aria-hidden="true" />
+            <span class="text-xs font-semibold app-tabular text-content-body">{{ item.value }}</span>
+            <span class="min-w-0 truncate text-xs text-content-muted">{{ item.label }}</span>
+          </li>
+        </ul>
+
+        <!-- 镜像层占用的磁盘空间：只给大小，单位自带语义 -->
+        <p v-if="imagesDiskUsage" class="mt-3 flex items-center gap-1.5 text-xs text-content-muted">
+          <span class="i-carbon-data-base shrink-0 text-sm text-content-faint" aria-hidden="true" />
+          <span class="app-tabular">{{ imagesDiskUsage }}</span>
+        </p>
+
+        <!--
+          引擎与安全：分组行。
+          值允许折行而不是截断——存储驱动、插件列表这些值本来就长。
+        -->
+        <div v-for="group in dockerGroups" :key="group.title ?? '_'" class="mt-3 first:mt-0">
+          <h3 v-if="group.title" class="mb-1 text-xs font-medium text-content-muted">
+            {{ group.title }}
+          </h3>
+          <dl class="grid gap-2">
+            <div
+              v-for="row in group.rows"
+              :key="row.label"
+              class="border-b border-dashed border-line-subtle pb-2 last:border-0 last:pb-0"
+            >
+              <dt class="text-xs text-content-muted">{{ row.label }}</dt>
+              <dd
+                class="mt-0.5 text-[13px] font-mono break-all"
+                :class="row.value === MISSING ? 'text-content-faint' : 'text-content-body'"
+              >
+                {{ row.value }}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <!--
+          全部资源入口：镜像 / 卷 / 网络 / 编排的完整清单在资源页。
+          ⚠️ `min-w-11`：宽度不足 44px（实测 42×44）——
+          高度达标了，宽度还差一点，于是它在 44px 的尺子上仍然不合格。
+        -->
+        <RouterLink
+          :to="{ name: 'host-resources', params: { hostId } }"
+          class="mt-3 inline-flex min-h-11 min-w-11 items-center gap-1 text-xs text-brand-600 dark:text-brand-400"
+        >
+          {{ t('mobile.resources') }}
+          <span class="i-carbon-chevron-right" aria-hidden="true" />
+        </RouterLink>
+      </section>
+
+      <!--
+        **容器列表**（下半）：这台主机上跑着什么。
+        只预览前 N 个——这一页回答的是「这台机器上有什么」，
+        翻页 / 筛选 / 批量操作属于容器列表页（右上角「查看全部容器」）。
+      -->
+      <section class="app-card mt-3 px-4 py-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-content-strong">{{ t('nav.containers') }}</h2>
+          <RouterLink
+            :to="{ name: 'host-containers', params: { hostId } }"
+            class="inline-flex min-h-11 shrink-0 items-center text-xs text-brand-600 dark:text-brand-400"
+          >
+            {{ t('mobile.hosts.allContainers') }} ›
+          </RouterLink>
+        </div>
+        <!--
+          命中数：**只在拿到结果时显示**。
+          ⚠️ 加载中与失败时都显示「命中 0 项」会被读成「这台机器没有容器」——
+          而真相是「还没查到 / 查不到」；容器一张都没有时下面另有空态说明。
+        -->
+        <p
+          v-if="!containersLoading && !containersError && containerTotal > 0"
+          class="mt-0.5 text-xs text-content-muted"
+        >
+          {{ t('mobile.containers.results', { count: containerTotal }) }}
+        </p>
+
+        <p v-if="containersLoading" class="mt-3 text-xs text-content-faint">{{ t('common.loading') }}</p>
+        <p v-else-if="containersError" class="mt-3 text-xs text-status-down">{{ containersError }}</p>
+        <p v-else-if="containerRows.length === 0" class="mt-3 text-xs text-content-muted">
+          {{ t('mobile.hosts.noContainers') }}
+        </p>
+
+        <!--
+          ⚠️ **`grid-cols-1` 不是可省**：单列 `grid` 的隐式轨道是 `auto`，
+          尺寸按 max-content 算 ⇒ 容器名越长，轨道越宽 ⇒
+          里面的 `truncate` 失去作用（`truncate` 要的是**被约束**的宽度），
+          内容于是溢出到卡片外（实测 320 视口：281 > 254，超 27px）。
+          `grid-cols-1` = `minmax(0, 1fr)`，轨道宽度等于容器宽度，`truncate` 才生效。
+        -->
+        <ul v-else class="mt-2 grid grid-cols-1 gap-1">
+          <li v-for="row in containerRows" :key="row.id" class="min-w-0">
+            <button
+              type="button"
+              class="flex min-h-11 w-full flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left hover:bg-surface-card-hover"
+              @click="openContainer(row)"
+            >
+              <span class="flex min-w-0 items-center gap-2">
+                <span class="min-w-0 flex-1 truncate text-sm text-content-strong">{{ row.name }}</span>
+                <ContainerStatusBadge :status="row.state" :dot="false" />
+              </span>
+              <span class="min-w-0 truncate text-xs text-content-muted">{{ row.image }}</span>
+            </button>
+          </li>
+        </ul>
+      </section>
+
+      <!-- 引擎自报的告警：单独成块，样式上区别于普通信息卡 -->
+      <div
+        v-if="engineWarnings.length > 0"
+        class="app-card mt-3 border-status-warn/40 bg-status-warn-soft/60 px-4 py-3"
+      >
+        <p class="flex items-center gap-2 text-sm font-semibold text-status-warn">
+          <span class="i-carbon-warning-alt" aria-hidden="true" />
+          {{ t('host.engine.warnings') }}
+        </p>
+        <ul class="mt-2 space-y-1 text-xs text-content-body">
+          <li v-for="(warning, i) in engineWarnings" :key="i" class="break-all">{{ warning }}</li>
+        </ul>
+      </div>
+    </template>
+  </template>
+
+  <template v-else>
   <div class="app-stack">
     <HostHero :host="currentHost" :host-id="hostId" @refresh="onRefresh" />
 
@@ -617,4 +1206,5 @@ const infoSections = computed<InfoSection[]>(() => {
       </ul>
     </div>
   </div>
+  </template>
 </template>

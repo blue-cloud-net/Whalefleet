@@ -43,6 +43,7 @@ const props = withDefaults(
     row: ContainerSummary
     /** 该容器正在执行操作（转圈 / 置灰）。 */
     busy?: boolean
+    mobile?: boolean
   }>(),
   { busy: false }
 )
@@ -272,9 +273,48 @@ const moreActions = computed<MoreAction[]>(() => [
     disabled: !canWrite.value
   }
 ])
+const mobileActions = computed(() => [
+  ...flatActions.value.filter(({ key }) => key !== 'remove'),
+  ...moreActions.value.filter(({ key }) => key !== 'detail' && !(key === 'resume' && paused.value)),
+  ...flatActions.value.filter(({ key }) => key === 'remove')
+].map((action) => {
+  const writeAction = !['logs', 'terminal', 'export'].includes(action.key)
+  const disabled = action.disabled || (writeAction && props.busy)
+  const hint = disabled && writeAction && !canWrite.value
+    ? t('container.action.disabled.permission')
+    : action.hint
+  return { ...action, hint, disabled }
+}))
 </script>
 
 <template>
+  <el-dropdown v-if="mobile" trigger="click" :persistent="false" :max-height="340">
+    <button
+      type="button"
+      class="size-11 shrink-0 rounded-md border border-line-subtle bg-surface-card-hover flex items-center justify-center"
+      :aria-label="`${row.name}: ${t('container.action.more')}`"
+    >
+      <span class="i-carbon-overflow-menu-horizontal" aria-hidden="true" />
+    </button>
+    <template #dropdown>
+      <el-dropdown-menu>
+        <el-dropdown-item
+          v-for="action in mobileActions"
+          :key="action.key"
+          :disabled="action.disabled"
+          class="!min-h-11"
+          @click="emit('action', action.key)"
+        >
+          <span :class="action.icon" aria-hidden="true" />
+          <span class="ml-2 py-1 leading-tight">
+            <span class="block">{{ action.label }}</span>
+            <small v-if="action.hint" class="block max-w-48 whitespace-normal">{{ action.hint }}</small>
+          </span>
+        </el-dropdown-item>
+      </el-dropdown-menu>
+    </template>
+  </el-dropdown>
+  <template v-else>
   <!--
     ⚠️ 平铺区用 `appearance="outlined"`：一排等大的**方形描边**按钮
     （28px 见方、1px 描边、图标着色）读成一个按钮组，
@@ -371,4 +411,5 @@ const moreActions = computed<MoreAction[]>(() => [
       </el-dropdown-menu>
     </template>
   </el-dropdown>
+  </template>
 </template>

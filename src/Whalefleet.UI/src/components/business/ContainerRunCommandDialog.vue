@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { buildContainerRunSpec } from '@/api/transfer'
 import { saveText } from '@/utils/download'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
 import type { ContainerRunSpec, ContainerRunSpecFormat } from '@/types/api'
 
 /**
@@ -17,6 +18,12 @@ import type { ContainerRunSpec, ContainerRunSpecFormat } from '@/types/api'
  * ## 两档一定要有两个标题
  * 「docker run」与「compose 片段」是两种语法，同一个标题会让人分不清自己在看
  * 哪一档；而且**副标题的口径不同**（前者粘进终端、后者粘进 `services:` 之下）。
+ *
+ * ## 手机上改为全屏单栏面板（0.20.0，任务 S11）
+ * 手机布局下扩成全屏单栏（`useMobileFormDialog`）：命令正文自己滚，
+ * 关闭 / 存为文件 / 复制固定在底部，软键盘弹出时复制仍然够得着。
+ * ⚠️ 本对话框**没有草稿**：内容是服务端生成的只读结果，
+ * 关掉再打开重新生成一次即可，问「放弃修改？」反而是噪音。
  */
 
 const props = defineProps<{
@@ -40,6 +47,17 @@ const visible = computed({
   get: () => props.modelValue,
   set: (value: boolean) => emit('update:modelValue', value)
 })
+
+/** 复制 / 存文件进行中（很短，但要有「点了有反应」的状态）。 */
+const submitting = ref(false)
+
+/**
+ * 手机上的全屏单栏面板：命令正文自己滚，操作固定在底部。
+ *
+ * ⚠️ 本对话框**不启用草稿保护**：内容是服务端生成的只读结果，
+ * 没有「用户填了一半的东西」可丢。
+ */
+const { mobile, style, close, beforeClose } = useMobileFormDialog(visible, submitting)
 
 watch(
   () => [props.modelValue, format.value, props.containerId] as const,
@@ -72,6 +90,8 @@ async function copy(): Promise<void> {
     return
   }
 
+  submitting.value = true
+
   try {
     await navigator.clipboard.writeText(spec.value.content)
     ElMessage.success(t('container.runCommand.copied'))
@@ -79,6 +99,8 @@ async function copy(): Promise<void> {
     // 非安全上下文（http + 非 localhost）下剪贴板不可用：
     // 这时不该静默失败，让用户知道要手动选中复制
     ElMessage.warning(t('container.runCommand.copyFailed'))
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -103,7 +125,18 @@ const subtitle = computed(() =>
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="t('container.runCommand.title')" width="720px" destroy-on-close>
+  <el-dialog
+    v-model="visible"
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
+    :style="style"
+    :before-close="beforeClose"
+    :footer-class="mobile ? 'sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-line-subtle bg-surface-card' : ''"
+    :body-class="mobile ? 'pb-4' : ''"
+    :title="t('container.runCommand.title')"
+    width="720px"
+    destroy-on-close
+  >
     <div class="flex flex-col gap-3">
       <el-radio-group v-model="format" size="small">
         <el-radio-button value="dockerRun">docker run</el-radio-button>
@@ -118,17 +151,24 @@ const subtitle = computed(() =>
         {{ error }}
       </div>
 
+      <!--
+        命令正文：桌面上限 320px，手机上给到 45vh——
+        全屏面板里还只给 320px 的话，用户会以为「命令就这几行」。
+      -->
       <pre
         v-else
         v-loading="loading"
-        class="max-h-80 overflow-auto rounded bg-surface-sunken p-3 text-xs leading-relaxed"
+        class="overflow-auto rounded bg-surface-sunken p-3 text-xs leading-relaxed"
+        :class="mobile ? 'max-h-[45vh]' : 'max-h-80'"
       ><code>{{ spec?.content ?? '' }}</code></pre>
     </div>
 
     <template #footer>
-      <el-button @click="visible = false">{{ t('common.close') }}</el-button>
-      <el-button :disabled="!spec" @click="save">{{ t('container.runCommand.save') }}</el-button>
-      <el-button type="primary" :disabled="!spec" @click="copy">
+      <el-button :class="mobile ? 'flex-1' : ''" @click="close">{{ t('common.close') }}</el-button>
+      <el-button :class="mobile ? 'flex-1' : ''" :disabled="!spec" @click="save">
+        {{ t('container.runCommand.save') }}
+      </el-button>
+      <el-button :class="mobile ? 'flex-1' : ''" type="primary" :disabled="!spec" @click="copy">
         {{ t('container.runCommand.copy') }}
       </el-button>
     </template>

@@ -12,11 +12,22 @@ import { preferencesSyncError, retryPreferencesSync } from '@/composables/useAcc
 import { useAuthStore } from '@/stores/auth'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 
 const { t, locale } = useI18n()
 const auth = useAuthStore()
 const theme = useThemeStore()
 const prefs = usePreferencesStore()
+
+/**
+ * 手机布局判定（0.20.0 移动端适配，任务 S15）。
+ *
+ * ⚠️ 与 UnoCSS 的 `mobile:` 变体同源（`utils/mobile-breakpoint.ts`）：
+ * 这张页面的开关 / 输入要按手机的触控目标尺寸重排，
+ * 而那些尺寸写在**子组件的 scoped 样式**里——那里够不到这里的类名，
+ * 所以两边各按自己的方式取同一个判定（JS 侧 `isMobile`、CSS 侧 `mobile:` 变体）。
+ */
+const isMobile = useMobileLayout()
 
 const themeModes: { value: ThemeMode; label: string }[] = [
   { value: 'light', label: 'theme.mode.light' },
@@ -47,9 +58,14 @@ function onLocaleChange(next: AppLocale) {
 </script>
 
 <template>
-  <div>
+  <div class="settings-page" :class="{ 'is-mobile': isMobile }">
     <PageHeader icon="i-carbon-settings-adjust" :title="t('settings.title')" :subtitle="t('settings.subtitle')" narrow />
 
+    <!--
+      单栏卡片式布局（桌面与手机同源）。
+      ⚠️ **卡片内部需要二维滚动的内容**（变量表的宽列）由它自己的表格容器滚动，
+      不让页面出现横向滚动条——横向溢出是 0.20.0 的硬验收项。
+    -->
     <div class="max-w-3xl space-y-4">
       <div v-if="preferencesSyncError" class="flex items-center gap-3" role="status">
         <span>{{ t('settings.preferencesSyncError') }}</span>
@@ -83,11 +99,11 @@ function onLocaleChange(next: AppLocale) {
           <div class="flex items-center justify-between gap-4 flex-wrap">
             <span class="text-sm text-content-body">{{ t('theme.color.title') }}</span>
             <!-- 色板选择比单选按钮更直观 -->
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               <button
                 v-for="c in themeColors"
                 :key="c.value"
-                class="flex items-center gap-2 rounded-full pl-1.5 pr-3 py-1 transition-all duration-200"
+                class="flex items-center gap-2 rounded-full pl-1.5 pr-3 py-1 transition-all duration-200 mobile:min-h-11"
                 :class="[
                   theme.color === c.value
                     ? 'bg-brand-500/12 ring-1 ring-brand-500/30'
@@ -186,3 +202,56 @@ function onLocaleChange(next: AppLocale) {
     </div>
   </div>
 </template>
+
+<style scoped>
+/*
+  手机上的控件尺寸（0.20.0 移动端适配，任务 S15）。
+
+  ⚠️ 为什么在这里改，而不是在 `styles/main.css` 里：
+  全局窄屏块只能改**通用**控件，而这张页面要改的是「标签 + 控件」这一行
+  的排布——那是页面自己的布局。全局块一旦开始管页面级排布，
+  别的页面会跟着被改。
+
+  ⚠️ 为什么用 `.is-mobile` 而不是再写一份媒体查询：
+  「是不是手机」已经由 JS 用同一个媒体查询（`utils/mobile-breakpoint.ts`）判过了
+  （`isMobile`）。在这里再写一份媒体查询，就多出一处可能漂移的副本，
+  而漂移的后果是「手机壳配桌面尺寸」。
+*/
+.settings-page.is-mobile :deep(.el-switch) {
+  height: 44px;
+}
+.settings-page.is-mobile :deep(.el-input__wrapper),
+.settings-page.is-mobile :deep(.el-select__wrapper) {
+  min-height: 44px;
+}
+.settings-page.is-mobile :deep(.el-input-number .el-input__wrapper) {
+  min-height: 44px;
+}
+/*
+  单选按钮组在手机上要能**换行**：
+  「每页条数」有 5 个档位（10 / 20 / 50 / 100 / 全部），
+  硬塞进 390px 会把最后一个挤到屏幕外。
+*/
+.settings-page.is-mobile :deep(.el-radio-group) {
+  flex-wrap: wrap;
+}
+/*
+  按钮在手机上要 ≥ 44px 高。
+  ⚠️ **不要用 `height`**：`size="small"` 的按钮有自己的行高与内边距，
+  硬写 `height` 会把文字挤偏；`min-height` 只抬下限。
+*/
+.settings-page.is-mobile :deep(.el-button) {
+  min-height: 44px;
+}
+/*
+  开关：Element Plus 的轨道宽固定 40px（旋钮位移也是写死的），
+  所以不能改宽度，改成**外扩命中区**：
+  `.el-switch` 是 `position: relative`，伪元素向左右各扩 2px ⇒ 44×44，
+  视觉完全不变。
+*/
+.settings-page.is-mobile :deep(.el-switch)::after {
+  content: '';
+  position: absolute;
+  inset: 0 -2px;
+}
+</style>

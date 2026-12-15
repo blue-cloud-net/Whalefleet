@@ -58,10 +58,14 @@ void load()
 <template>
   <SectionCard :description="t('container.detail.inspectSensitive')">
     <template #actions>
-      <el-button :loading="loading" @click="load">
+      <!--
+        ⚠️ 手机端这两个按钮是**触控目标**：EP 默认 32px < 44px 门槛。
+        用 `mobile:` 变体只抬高手机端，桌面端保持 32px 不变。
+      -->
+      <el-button class="mobile:!min-h-11" :loading="loading" @click="load">
         {{ error ? t('common.retry') : t('container.action.refresh') }}
       </el-button>
-      <el-button :disabled="!content" type="primary" @click="copy">
+      <el-button class="mobile:!min-h-11" :disabled="!content" type="primary" @click="copy">
         {{ t('container.detail.copyJson') }}
       </el-button>
     </template>

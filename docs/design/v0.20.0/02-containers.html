@@ -1,0 +1,1299 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>0.20.0 移动端 · 02 容器列表与筛选 · v3</title>
+    <link rel="stylesheet" href="assets/tokens.css" />
+    <link rel="stylesheet" href="assets/proto.css" />
+    <link rel="stylesheet" href="assets/icons.css" />
+  </head>
+  <body>
+    <div class="stage">
+      <header class="stage-head">
+        <a class="gallery-back" href="index.html">‹ 设计图目录</a>
+        <h1>02 · 容器列表与筛选</h1>
+        <p>A4–A5 · 条件摘要和服务端命中数并列。普通浏览和批量选择各用一层底栏。</p>
+      </header>
+
+      <section class="shots">
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>1 · 常态</b>
+            <span>
+              页头只有返回、标题与一个 ⋯；列表头只有「筛选」入口和一行摘要，命中数来自服务端。
+              卡片主体进详情，右侧只有<b>一个</b>行级 ⋯，没有常驻行内动作按钮。
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">容器 · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>24</b> 项</span></div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-api</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-api:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">8080→8080/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">postgres</span>
+                          <span class="badge warn">镜像可更新</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">postgres:16</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">5432→5432/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">redis</span>
+                          <span class="badge idle">已停止</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">redis:7-alpine</span></div>
+                          <div class="row"><span class="k">退出</span><span class="v">退出码 0</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">backup-runner</span>
+                          <span class="badge down">失败</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/backup-runner:0.4.1</span></div>
+                          <div class="row"><span class="k">退出</span><span class="v">退出码 137</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+
+
+              </div>
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>2 · 筛选面板</b>
+            <span>
+              搜索、状态、标签、排序全部集中在这里，页头上不再有搜索框与状态 chips。
+              面板打开期间列表<b>仍是原条件</b>（摘要仍是「全部 · 命中 24 项」）：只有点「应用」才更新共用查询，「取消」保留原条件。
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">容器 · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>24</b> 项</span></div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-api</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-api:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">8080→8080/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">postgres</span>
+                          <span class="badge warn">镜像可更新</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">postgres:16</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">5432→5432/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">redis</span>
+                          <span class="badge idle">已停止</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">redis:7-alpine</span></div>
+                          <div class="row"><span class="k">退出</span><span class="v">退出码 0</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">backup-runner</span>
+                          <span class="badge down">失败</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/backup-runner:0.4.1</span></div>
+                          <div class="row"><span class="k">退出</span><span class="v">退出码 137</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+              </div>
+
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+
+              <div class="scrim"></div>
+              <div class="sheet">
+                <div class="sheet-grip"></div>
+                <div class="sheet-head">
+                  <div class="sheet-title">筛选</div>
+                </div>
+                <div class="sheet-body">
+                  <div class="field">
+                    <div class="field-label">搜索</div>
+                    <div class="search filled"><span class="ico i-carbon-search"></span>api</div>
+                  </div>
+                  <div class="field">
+                    <div class="field-label">状态</div>
+                    <div class="chips">
+                      <button class="chip">全部<span class="n">24</span></button>
+                      <button class="chip active">运行中<span class="n">18</span></button>
+                      <button class="chip">已停止<span class="n">5</span></button>
+                      <button class="chip">失败<span class="n">1</span></button>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <div class="field-label">标签</div>
+                    <div class="chips">
+                      <button class="chip active">prod</button>
+                      <button class="chip">staging</button>
+                      <button class="chip">backup</button>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <div class="field-label">排序</div>
+                    <div class="select-row">
+                      <span>名称 · 升序</span>
+                      <span class="ico i-carbon-chevron-down"></span>
+                    </div>
+                  </div>
+                  <div class="field-note">应用后才更新列表，取消保留原条件。</div>
+                </div>
+                <div class="sheet-foot">
+                  <button class="btn block">取消</button>
+                  <button class="btn primary block">应用</button>
+                </div>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap"><b>3 · 已应用筛选</b><span>条件摘要单行省略，命中数单独保留。筛选按钮显示已应用条件数。</span></figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">容器 · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn on">
+                    <span class="ico i-carbon-filter"></span>筛选<span class="count">3</span>
+                  </button>
+                  <div class="summary"><span class="summary-context">运行中 · 标签 prod · 搜索 api</span><span class="summary-result">命中 <b>3</b> 项</span></div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-api</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-api:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">8080→8080/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-worker</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-worker:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">未映射端口</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">api-gateway</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/api-gateway:2.3.0</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">9000→9000/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+
+
+              </div>
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>4 · 页面 ⋯ 菜单</b>
+            <span>
+              页头只留一个 ⋯，把<b>新建容器、刷新、列表↔分组切换、批量选择</b>全部收进去。
+              页头上因此不再有常驻的刷新、视图切换与批量按钮。
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">容器 · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>24</b> 项</span></div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-api</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-api:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">8080→8080/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">postgres</span>
+                          <span class="badge warn">镜像可更新</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">postgres:16</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">5432→5432/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">redis</span>
+                          <span class="badge idle">已停止</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">redis:7-alpine</span></div>
+                          <div class="row"><span class="k">退出</span><span class="v">退出码 0</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">backup-runner</span>
+                          <span class="badge down">失败</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/backup-runner:0.4.1</span></div>
+                          <div class="row"><span class="k">退出</span><span class="v">退出码 137</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+              </div>
+
+              <div class="menu-anchor top-right">
+                <div class="menu">
+                  <div class="menu-item"><span class="ico i-carbon-add"></span>新建容器</div>
+                  <div class="menu-item"><span class="ico i-carbon-renew"></span>刷新</div>
+                  <div class="menu-item"><span class="ico i-carbon-tree-view"></span>切换为分组</div>
+                  <div class="menu-item"><span class="ico i-carbon-checkbox"></span>批量选择</div>
+                </div>
+              </div>
+
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>5 · 卡片 ⋯ 菜单</b>
+            <span>
+              行级 ⋯ 打开<b>带文字</b>的动作菜单，动作按容器状态给出：运行中是停止 / 重启 / 编辑 / 删除，
+              已停止是启动 / 编辑 / 删除（没有停止与重启）。删除用危险色。
+              菜单项沿用有效权限、资源状态与禁用原因。
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">容器 · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>24</b> 项</span></div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-api</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-api:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">8080→8080/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">postgres</span>
+                          <span class="badge warn">镜像可更新</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">postgres:16</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">5432→5432/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">redis</span>
+                          <span class="badge idle">已停止</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">redis:7-alpine</span></div>
+                          <div class="row"><span class="k">退出</span><span class="v">退出码 0</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">backup-runner</span>
+                          <span class="badge down">失败</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/backup-runner:0.4.1</span></div>
+                          <div class="row"><span class="k">退出</span><span class="v">退出码 137</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+
+
+              </div>
+
+              <!-- 锚在第一张卡片（web-api · 运行中）的行级 ⋯ 下方 -->
+              <div class="menu-anchor card-right" style="top: 168px; right: 8px">
+                <div class="menu">
+                  <div class="menu-item"><span class="ico i-carbon-stop"></span>停止</div>
+                  <div class="menu-item"><span class="ico i-carbon-restart"></span>重启</div>
+                  <div class="menu-item"><span class="ico i-carbon-edit"></span>编辑</div>
+                  <div class="menu-item danger"><span class="ico i-carbon-trash-can"></span>删除</div>
+                </div>
+              </div>
+
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap"><b>6 · 批量选择</b><span>页头显示已选数量和退出入口，底部只有批量操作栏。点卡片主体或复选框切换选中。</span></figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead selection-head">
+                <div class="ph-main"><div class="ph-title">已选 2 项</div><div class="ph-sub">容器 · prod-nas-01</div></div>
+                <button type="button" class="btn"><span class="ico i-carbon-close" aria-hidden="true"></span>退出选择</button>
+              </header>
+              <div class="page tight">
+
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <span class="check"><i></i></span>
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-api</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-api:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">8080→8080/tcp</span></div>
+                        </div>
+                      </button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard sel">
+                      <span class="check on"><i><span class="ico i-carbon-checkmark"></span></i></span>
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">postgres</span>
+                          <span class="badge warn">镜像可更新</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">postgres:16</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">5432→5432/tcp</span></div>
+                        </div>
+                      </button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard sel">
+                      <span class="check on"><i><span class="ico i-carbon-checkmark"></span></i></span>
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-worker</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-worker:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">未映射端口</span></div>
+                        </div>
+                      </button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+              </div>
+
+
+
+              <div class="bottombar selection-bar">
+                <div class="bottombar-row">
+                  <button class="btn block disabled"><span class="ico i-carbon-play"></span>启动</button>
+                  <button class="btn block"><span class="ico i-carbon-stop"></span>停止</button>
+                  <button class="btn block danger"><span class="ico i-carbon-trash-can"></span>删除</button>
+                </div>
+              </div>
+
+
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>7 · Compose 分组</b>
+            <span>
+              分组视图由页面 ⋯ 菜单切换；组头给项目名、<b>已运行 / 总服务数</b>与折叠箭头，成员沿用同一张容器卡片。
+              未归组容器保留独立行，不塞进任何组。
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">容器 · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary"><span class="summary-context">分组视图</span><span class="summary-result">命中 <b>24</b> 项</span></div>
+                </div>
+
+                <div class="group-head">
+                  <span class="ico i-carbon-layers"></span>
+                  <span class="g-name">blog</span>
+                  <span class="g-count">3/4 运行</span>
+                  <span class="spacer"></span>
+                  <span class="ico i-carbon-chevron-down caret"></span>
+                </div>
+                <div class="group-members">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">blog-db</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">postgres:16</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">5432→5432/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">blog-web</span>
+                          <span class="badge idle">已停止</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">nginx:1.27-alpine</span></div>
+                          <div class="row"><span class="k">退出</span><span class="v">退出码 0</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="group-head">
+                  <span class="ico i-carbon-layers"></span>
+                  <span class="g-name">web-stack</span>
+                  <span class="g-count">4/4 运行</span>
+                  <span class="spacer"></span>
+                  <span class="ico i-carbon-chevron-right caret"></span>
+                </div>
+
+                <div class="group-head">
+                  <span class="ico i-carbon-layers"></span>
+                  <span class="g-name">monitoring</span>
+                  <span class="g-count">0/2 运行</span>
+                  <span class="spacer"></span>
+                  <span class="ico i-carbon-chevron-right caret"></span>
+                </div>
+
+                <div class="section-title">未归组容器</div>
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-api</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-api:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">8080→8080/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+              </div>
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>8 · 「全部」模式（1000 行）</b>
+            <span>
+              「全部」不分页：1000 行结果用<b>固定行高窗口</b>排布，行高常量含卡片间距，窗口只渲染可见行 + 上下缓冲行。
+              虚拟窗口向现有 <code>visibleRows</code> 链路报告容器，健康与指标仍由同一页面刷新。
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">容器 · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary"><span class="summary-context">全部模式</span><span class="summary-result">命中 <b>1000</b> 项</span></div>
+                </div>
+
+
+
+                <!-- 固定行高窗口：容器高 480px，内部 6 行（96px 步进），上移 44px 让首尾两行只露出一半 -->
+                <div style="height: 480px; overflow: hidden">
+                  <div class="card-list" style="margin-top: -44px">
+                    <article class="card" style="height: 88px; opacity: 0.45">
+                      <div class="rcard">
+                        <button class="rcard-body" style="gap: 2px">
+                          <div class="rcard-top">
+                            <span class="rcard-name">nginx-proxy</span>
+                            <span class="badge ok">运行中</span>
+                          </div>
+                          <div class="rcard-meta">
+                            <div class="row"><span class="k">镜像</span><span class="v">nginx:1.27-alpine</span></div>
+                            <div class="row"><span class="k">端口</span><span class="v">80→80/tcp · 443→443/tcp</span></div>
+                          </div>
+                        </button>
+                        <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                      </div>
+                    </article>
+
+                    <article class="card" style="height: 88px">
+                      <div class="rcard">
+                        <button class="rcard-body" style="gap: 2px">
+                          <div class="rcard-top">
+                            <span class="rcard-name">web-api</span>
+                            <span class="badge ok">运行中</span>
+                          </div>
+                          <div class="rcard-meta">
+                            <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-api:1.8.2</span></div>
+                            <div class="row"><span class="k">端口</span><span class="v">8080→8080/tcp</span></div>
+                          </div>
+                        </button>
+                        <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                      </div>
+                    </article>
+
+                    <article class="card" style="height: 88px">
+                      <div class="rcard">
+                        <button class="rcard-body" style="gap: 2px">
+                          <div class="rcard-top">
+                            <span class="rcard-name">web-worker</span>
+                            <span class="badge ok">运行中</span>
+                          </div>
+                          <div class="rcard-meta">
+                            <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-worker:1.8.2</span></div>
+                            <div class="row"><span class="k">端口</span><span class="v">未映射端口</span></div>
+                          </div>
+                        </button>
+                        <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                      </div>
+                    </article>
+
+                    <article class="card" style="height: 88px">
+                      <div class="rcard">
+                        <button class="rcard-body" style="gap: 2px">
+                          <div class="rcard-top">
+                            <span class="rcard-name">postgres</span>
+                            <span class="badge warn">镜像可更新</span>
+                            <span class="badge ok">运行中</span>
+                          </div>
+                          <div class="rcard-meta">
+                            <div class="row"><span class="k">镜像</span><span class="v">postgres:16</span></div>
+                            <div class="row"><span class="k">端口</span><span class="v">5432→5432/tcp</span></div>
+                          </div>
+                        </button>
+                        <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                      </div>
+                    </article>
+
+                    <article class="card" style="height: 88px">
+                      <div class="rcard">
+                        <button class="rcard-body" style="gap: 2px">
+                          <div class="rcard-top">
+                            <span class="rcard-name">redis</span>
+                            <span class="badge idle">已停止</span>
+                          </div>
+                          <div class="rcard-meta">
+                            <div class="row"><span class="k">镜像</span><span class="v">redis:7-alpine</span></div>
+                            <div class="row"><span class="k">退出</span><span class="v">退出码 0</span></div>
+                          </div>
+                        </button>
+                        <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                      </div>
+                    </article>
+
+                    <article class="card" style="height: 88px; opacity: 0.45">
+                      <div class="rcard">
+                        <button class="rcard-body" style="gap: 2px">
+                          <div class="rcard-top">
+                            <span class="rcard-name">backup-runner</span>
+                            <span class="badge down">失败</span>
+                          </div>
+                          <div class="rcard-meta">
+                            <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/backup-runner:0.4.1</span></div>
+                            <div class="row"><span class="k">退出</span><span class="v">退出码 137</span></div>
+                          </div>
+                        </button>
+                        <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                      </div>
+                    </article>
+                  </div>
+                </div>
+
+                <div class="muted" style="font-size: 12px">
+                  窗口报告：可见 <b>4</b> 项 · 已渲染 <b>6</b> 项（含上下各 1 行缓冲）
+                </div>
+              </div>
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot compact">
+          <figcaption class="shot-cap"><b>9 · 窄屏筛选 · 320 × 568</b><span>英文长主机名、多条件叠加时，筛选入口、命中数和右侧菜单仍完整。</span></figcaption>
+          <div class="phone compact" lang="en">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>Resources</button>
+                <div class="ph-main">
+                  <div class="ph-title">Containers <span class="list-host">prod-nas-01-us-east-1-production</span></div>
+                </div>
+                <button class="ph-more" aria-label="List actions"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn on">
+                    <span class="ico i-carbon-filter"></span>Filter<span class="count">3</span>
+                  </button>
+                  <div class="summary"><span class="summary-context">Running · Label: production · Search: api-gateway</span><span class="summary-result"><b>3</b> results</span></div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">production-payment-web-api</span>
+                          <span class="badge ok">Running</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">Image</span><span class="v">ghcr.io/acme/web-api:1.8.2</span></div>
+                          <div class="row"><span class="k">Port</span><span class="v">8080→8080/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">production-payment-web-worker</span>
+                          <span class="badge ok">Running</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">Image</span><span class="v">ghcr.io/acme/web-worker:1.8.2</span></div>
+                          <div class="row"><span class="k">Port</span><span class="v">No published ports</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">api-gateway</span>
+                          <span class="badge ok">Running</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">Image</span><span class="v">ghcr.io/acme/api-gateway:2.3.0</span></div>
+                          <div class="row"><span class="k">Port</span><span class="v">9000→9000/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>Page 1</span>
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+
+
+              </div>
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>Overview</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>Resources</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>Activity</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>Manage</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot wide">
+          <figcaption class="shot-cap"><b>10 · 横屏批量选择 · 844 × 390</b><span>左右留出安全区，首屏保留操作栏和退出入口。</span></figcaption>
+          <div class="phone land">
+
+            <div class="screen">
+              <header class="pagehead selection-head">
+                <div class="ph-main"><div class="ph-title">已选 2 项</div><div class="ph-sub">容器 · prod-nas-01</div></div>
+                <button type="button" class="btn"><span class="ico i-carbon-close" aria-hidden="true"></span>退出选择</button>
+              </header>
+              <div class="page tight">
+
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <span class="check"><i></i></span>
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-api</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-api:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">8080→8080/tcp</span></div>
+                        </div>
+                      </button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard sel">
+                      <span class="check on"><i><span class="ico i-carbon-checkmark"></span></i></span>
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">postgres</span>
+                          <span class="badge warn">镜像可更新</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">postgres:16</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">5432→5432/tcp</span></div>
+                        </div>
+                      </button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard sel">
+                      <span class="check on"><i><span class="ico i-carbon-checkmark"></span></i></span>
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-worker</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-worker:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">未映射端口</span></div>
+                        </div>
+                      </button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+              </div>
+
+
+
+              <div class="bottombar selection-bar">
+                <div class="bottombar-row">
+                  <button class="btn block disabled"><span class="ico i-carbon-play"></span>启动</button>
+                  <button class="btn block"><span class="ico i-carbon-stop"></span>停止</button>
+                  <button class="btn block danger"><span class="ico i-carbon-trash-can"></span>删除</button>
+                </div>
+              </div>
+
+
+            </div>
+
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>11 · 暗色校验（= 第 1 张同构）</b>
+            <span>检查亮暗主题下的状态、文字和控件边界。</span>
+          </figcaption>
+          <div class="phone dark">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">容器 · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>24</b> 项</span></div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">web-api</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/web-api:1.8.2</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">8080→8080/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">postgres</span>
+                          <span class="badge warn">镜像可更新</span>
+                          <span class="badge ok">运行中</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">postgres:16</span></div>
+                          <div class="row"><span class="k">端口</span><span class="v">5432→5432/tcp</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">redis</span>
+                          <span class="badge idle">已停止</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">redis:7-alpine</span></div>
+                          <div class="row"><span class="k">退出</span><span class="v">退出码 0</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">backup-runner</span>
+                          <span class="badge down">失败</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">镜像</span><span class="v">ghcr.io/acme/backup-runner:0.4.1</span></div>
+                          <div class="row"><span class="k">退出</span><span class="v">退出码 137</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+
+
+              </div>
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+      </section>
+    </div>
+  </body>
+</html>

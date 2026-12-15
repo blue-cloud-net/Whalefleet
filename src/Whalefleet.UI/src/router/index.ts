@@ -39,6 +39,25 @@ const routes: RouteRecordRaw[] = [
     children: [
       // ===== 全局作用域 =====
       {
+        path: 'resources',
+        name: 'mobile-resources',
+        component: () => import('@/views/MobileResourcesView.vue'),
+        meta: { scope: 'global', showInSidebar: false, title: 'mobile.resources' }
+      },
+      {
+        path: 'manage',
+        name: 'mobile-manage',
+        component: () => import('@/views/MobileManageView.vue'),
+        meta: { scope: 'global', showInSidebar: false, title: 'mobile.manage' }
+      },
+      {
+        path: 'activity/logs',
+        name: 'mobile-recent-logs',
+        component: () => import('@/views/MobileRecentLogsView.vue'),
+        meta: { scope: 'global', showInSidebar: false, title: 'mobile.recentLogs' }
+      },
+
+      {
         path: 'overview',
         name: 'overview',
         component: () => import('@/views/OverviewView.vue'),
@@ -210,6 +229,13 @@ const routes: RouteRecordRaw[] = [
 
       // ===== 主机作用域（hosts/:hostId/...）=====
       {
+        path: 'hosts/:hostId/resources',
+        name: 'host-resources',
+        component: () => import('@/views/MobileResourcesView.vue'),
+        meta: { scope: 'host', showInSidebar: false, title: 'mobile.resources' }
+      },
+
+      {
         // 纯重定向：必须标记 showInSidebar=false，否则会被侧边栏派生逻辑当成菜单项
         // （无 meta.title → t(undefined) 抛 "Invalid arguments"）
         path: 'hosts/:hostId',
@@ -271,38 +297,45 @@ const routes: RouteRecordRaw[] = [
         meta: { scope: 'host', icon: 'i-carbon-cube', title: 'nav.containers' }
       },
       {
-        // 容器详情。两级而非一级：列表页要先能进，详情才有意图可循。
-        // 与 logs 同理不进侧边栏——它们是从列表跳进去的下级页，不是菜单项。
-        // narrow：正文是环境变量 / 挂载 / 连接串这类长文本，1600px 的行宽没法读。
-        path: 'hosts/:hostId/containers/:id/inspect',
-        name: 'host-container-inspect',
-        component: () => import('@/views/ContainerInspectView.vue'),
-        meta: { scope: 'host', showInSidebar: false, title: 'container.detail.title', narrow: true }
-      },
-      {
-        // 容器日志：同样按长文本页收窄，理由同 inspect。
-        path: 'hosts/:hostId/containers/:id/logs',
-        name: 'host-container-logs',
-        component: () => import('@/views/ContainerLogsView.vue'),
-        meta: { scope: 'host', showInSidebar: false, title: 'container.logs.title', narrow: true }
-      },
-      {
-        // 容器终端：从详情页的「终端」按钮跳进来。
-        // ⚠️ 刻意**不设 narrow**：详情 / 日志收窄是因为正文是一行行长文本，
-        // 而终端要的是列数——一屏越宽，一次能看到的输出越多。
-        path: 'hosts/:hostId/containers/:id/terminal',
-        name: 'host-container-terminal',
-        component: () => import('@/views/ContainerTerminalView.vue'),
-        meta: { scope: 'host', showInSidebar: false, title: 'container.terminal.title' }
-      },
-      {
-        // 容器文件浏览（0.14.0）：从详情页与列表行的「文件」入口进来。
-        // 与详情页同属「从列表跳进来的下级页」，因此不进侧边栏。
-        // ⚠️ 刻意**不设 narrow**：文件列表吃横向空间（名称 + 大小 + 时间 + 操作）。
-        path: 'hosts/:hostId/containers/:id/files',
-        name: 'host-container-files',
-        component: () => import('@/views/ContainerFilesView.vue'),
-        meta: { scope: 'host', showInSidebar: false, title: 'fileBrowser.container.title' }
+        path: 'hosts/:hostId/containers/:id',
+        component: () => import('@/layouts/ContainerDetailLayout.vue'),
+        meta: { scope: 'host', showInSidebar: false },
+        children: [
+          {
+            // 容器详情。两级而非一级：列表页要先能进，详情才有意图可循。
+            // 与 logs 同理不进侧边栏——它们是从列表跳进去的下级页，不是菜单项。
+            // narrow：正文是环境变量 / 挂载 / 连接串这类长文本，1600px 的行宽没法读。
+            path: 'inspect',
+            name: 'host-container-inspect',
+            component: () => import('@/views/ContainerInspectView.vue'),
+            meta: { scope: 'host', showInSidebar: false, title: 'container.detail.title', narrow: true }
+          },
+          {
+            // 容器日志：同样按长文本页收窄，理由同 inspect。
+            path: 'logs',
+            name: 'host-container-logs',
+            component: () => import('@/views/ContainerLogsView.vue'),
+            meta: { scope: 'host', showInSidebar: false, title: 'container.logs.title', narrow: true }
+          },
+          {
+            // 容器终端：从详情页的「终端」按钮跳进来。
+            // ⚠️ 刻意**不设 narrow**：详情 / 日志收窄是因为正文是一行行长文本，
+            // 而终端要的是列数——一屏越宽，一次能看到的输出越多。
+            path: 'terminal',
+            name: 'host-container-terminal',
+            component: () => import('@/views/ContainerTerminalView.vue'),
+            meta: { scope: 'host', showInSidebar: false, title: 'container.terminal.title' }
+          },
+          {
+            // 容器文件浏览（0.14.0）：从详情页与列表行的「文件」入口进来。
+            // 与详情页同属「从列表跳进来的下级页」，因此不进侧边栏。
+            // ⚠️ 刻意**不设 narrow**：文件列表吃横向空间（名称 + 大小 + 时间 + 操作）。
+            path: 'files',
+            name: 'host-container-files',
+            component: () => import('@/views/ContainerFilesView.vue'),
+            meta: { scope: 'host', showInSidebar: false, title: 'fileBrowser.container.title' }
+          },
+        ]
       },
       {
         path: 'hosts/:hostId/images',
@@ -405,7 +438,8 @@ router.beforeEach(async (to) => {
   // 主机作用域：把 URL 上的 hostId 同步到 store；未知主机回退总览，避免停在死路上
   if (isHostScope) {
     const hostId = String(to.params.hostId ?? '')
-    const known = host.hosts.some((h) => h.id === hostId)
+    const known = host.hosts.some((h) => h.id === hostId) ||
+      host.navigationHosts.some((h) => h.id === hostId)
     if (!hostId || (hostsAvailable && host.hosts.length > 0 && !known)) {
       return { name: 'overview' }
     }

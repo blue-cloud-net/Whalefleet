@@ -3,6 +3,7 @@ import { useAuthStore } from '@/stores/auth'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 import { assignUserRole, listRoles, listUserRoleAssignments, revokeUserRole } from '@/api/role'
 import type { RoleAssignmentSummary, RoleSummary } from '@/types/api'
 import IconActionButton from '@/components/common/IconActionButton.vue'
@@ -53,6 +54,14 @@ const effectivePermissions = computed(() => {
 })
 const busy = ref(false)
 const error = ref('')
+/**
+ * 手机布局（0.20.0 移动端适配，任务 S14）。
+ *
+ * ⚠️ 「撤销分配」在桌面是 28px 的图标按钮，
+ * 那个尺寸在手机上既不可发现也不够 44px 触控门槛，
+ * 因此手机端换成带文字的 44px 按钮（桌面分支不动）。
+ */
+const mobile = useMobileLayout()
 watch(
   () => props.userId,
   (value) => {
@@ -167,7 +176,11 @@ async function revoke(row: RoleAssignmentSummary) {
       <el-form-item v-if="!props.containerId" :label="t('containerRbac.container')">
         <el-input v-model="container" />
       </el-form-item>
-      <el-button :loading="busy" :disabled="!user" @click="load">
+      <!--
+        ⚠️ 手机端这两个按钮是**触控目标**：EP 默认 32px < 44px 门槛。
+        用 `mobile:` 变体只抬高手机端，桌面端保持 32px 不变。
+      -->
+      <el-button class="mobile:!min-h-11" :loading="busy" :disabled="!user" @click="load">
         {{ t('containerRbac.load') }}
       </el-button>
       <el-form-item :label="t('containerRbac.role')">
@@ -182,6 +195,7 @@ async function revoke(row: RoleAssignmentSummary) {
       </el-form-item>
       <el-button
         type="primary"
+        class="mobile:!min-h-11"
         :loading="busy"
         :disabled="!auth.hasPermission('role.write') || !user || !host || !container || !role"
         @click="assign"
@@ -199,8 +213,19 @@ async function revoke(row: RoleAssignmentSummary) {
           ⚠️ 与「撤销分配」同类的行内动作，外观统一成方形描边
           （`appearance="outlined"`）：危险色只落在图标上（`tone="danger"`），
           框体保持中性——满屏红框会把整页变成警报器。
+          ⚠️ 手机端换成带文字的 44px 按钮：28px 的图标按钮在手机上不可发现。
         -->
+        <button
+          v-if="mobile"
+          type="button"
+          class="mobile-rbac-revoke"
+          :disabled="busy || !auth.hasPermission('role.write')"
+          @click="revoke(row)"
+        >
+          {{ t('containerRbac.revoke') }}
+        </button>
         <IconActionButton
+          v-else
           icon="i-carbon-trash-can"
           :label="t('containerRbac.revoke')"
           tone="danger"
@@ -212,3 +237,26 @@ async function revoke(row: RoleAssignmentSummary) {
     </ul>
   </section>
 </template>
+
+<style scoped>
+/* 手机端「撤销分配」：触控目标 ≥ 44px，且带文字（图标要靠猜） */
+.mobile-rbac-revoke {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 .75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card-hover);
+  color: rgb(var(--status-down));
+  font: inherit;
+  font-size: .875rem;
+  white-space: nowrap;
+}
+.mobile-rbac-revoke:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+</style>

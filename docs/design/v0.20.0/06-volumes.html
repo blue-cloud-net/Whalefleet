@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>0.20.0 移动端 · 06 卷 · v3</title>
+    <link rel="stylesheet" href="assets/tokens.css" />
+    <link rel="stylesheet" href="assets/proto.css" />
+    <link rel="stylesheet" href="assets/icons.css" />
+  </head>
+  <body>
+    <div class="stage">
+      <header class="stage-head">
+        <a class="gallery-back" href="index.html">‹ 设计图目录</a>
+        <h1>06 · 卷</h1>
+        <p>A6 · 卷用量未知时显示占位，文件操作始终针对当前目录。</p>
+      </header>
+
+      <section class="shots">
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>1 · 卷列表</b>
+            <span>
+              页头只有返回、标题「卷 · prod-nas-01」与一个 ⋯；列表头只有「筛选」入口和一行摘要。卡片主体进详情，
+              右侧只有<b>一个</b>行级 ⋯；摘要固定为驱动与已知使用量，<b>守护进程不报时写「—」不写 0</b>。
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">卷 · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>9</b> 项</span></div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">pgdata</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">local</span></div>
+                          <div class="row"><span class="k">用量</span><span class="v">2.1 GB</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">redis-data</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">local</span></div>
+                          <div class="row"><span class="k">用量</span><span class="v">12 MB</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <!-- 用量未知：写「—」，不写 0 -->
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">backup-target</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">local</span></div>
+                          <div class="row"><span class="k">用量</span><span class="v">—</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">monitoring-data</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">local</span></div>
+                          <div class="row"><span class="k">用量</span><span class="v">—</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+
+
+              </div>
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>2 · 卷详情（全屏）</b>
+            <span>
+              桌面详情抽屉的同一份内容在手机全屏呈现（<code>.fullpanel</code> = 页头 + 内容 + 底部操作区），
+              <b>底栏隐藏</b>：驱动、挂载点、范围、用量、创建时间、标签与被哪些容器引用。
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <div class="fullpanel">
+                <header class="pagehead">
+                  <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>卷</button>
+                  <div class="ph-main">
+                    <div class="ph-title">pgdata</div>
+                    <div class="ph-sub">prod-nas-01</div>
+                  </div>
+                  <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                </header>
+                <div class="fp-body">
+                  <div class="card card-pad">
+                    <dl class="facts">
+                      <div><dt>驱动</dt><dd>local</dd></div>
+                      <div><dt>挂载点</dt><dd class="mono">/var/lib/docker/volumes/pgdata/_data</dd></div>
+                      <div><dt>范围</dt><dd>local</dd></div>
+                      <div><dt>用量</dt><dd>2.1 GB</dd></div>
+                      <div><dt>创建时间</dt><dd>2026-03-18 09:12</dd></div>
+                    </dl>
+                  </div>
+
+                  <div class="card card-pad">
+                    <div class="section-title">标签</div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px">
+                      <span class="badge idle mono">com.docker.compose.project=blog</span>
+                      <span class="badge idle mono">com.docker.compose.volume=pgdata</span>
+                    </div>
+                  </div>
+
+                  <div class="card">
+                    <div class="card-pad" style="padding-bottom: 2px">
+                      <div class="section-title">被哪些容器引用</div>
+                    </div>
+                    <div class="recent-row">
+                      <div class="r-body">
+                        <div class="r-name">postgres</div>
+                        <div class="r-host">运行中 · blog 项目</div>
+                      </div>
+                      <span class="ico i-carbon-chevron-right r-caret"></span>
+                    </div>
+                  </div>
+
+                  <div class="note">
+                    全屏面板复用抽屉的同一份数据加载，页头保留返回与当前任务；详情与全屏面板<b>不显示底栏</b>。
+                  </div>
+                </div>
+                <div class="fp-foot">
+                  <button class="btn block primary"><span class="ico i-carbon-folder"></span>浏览文件</button>
+                  <button class="btn block danger"><span class="ico i-carbon-trash-can"></span>删除</button>
+                </div>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>3 · 卷文件浏览</b>
+            <span>
+              沿用现有 <code>VolumeFilesView</code> 路由：<b>长路径只在路径区横向滚动</b>（右侧渐隐提示还能往右滑），
+              条目纵向排列、目录在前文件在后；上级目录走后端父路径，点目录进入、点文件下载。返回回卷列表，<b>底栏隐藏</b>。
+            </span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>卷</button>
+                <div class="ph-main">
+                  <div class="ph-title">卷文件 · pgdata</div>
+                  <div class="ph-sub">prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="pathbar">
+                <button class="pb-up" aria-label="上一级目录"><span class="ico i-carbon-arrow-up"></span></button>
+                <div class="pb-path">/var/lib/docker/volumes/pgdata/_data/pgdata/base</div>
+                <button type="button" class="btn"><span class="ico i-carbon-upload" aria-hidden="true"></span>上传</button>
+              </div>
+              <div class="page">
+                <div class="listhead">
+
+                  <div class="summary"><b>5</b> 项 · 目录在前、文件在后</div>
+                </div>
+
+                <div class="card">
+                  <div class="file-row">
+                    <span class="ico i-carbon-folder"></span>
+                    <span class="f-name">1</span>
+                    <span class="f-size">目录</span>
+                    <span class="ico i-carbon-chevron-right f-caret"></span>
+                  </div>
+                  <div class="file-row">
+                    <span class="ico i-carbon-folder"></span>
+                    <span class="f-name">16384</span>
+                    <span class="f-size">目录</span>
+                    <span class="ico i-carbon-chevron-right f-caret"></span>
+                  </div>
+                  <div class="file-row">
+                    <span class="ico i-carbon-folder"></span>
+                    <span class="f-name">4</span>
+                    <span class="f-size">目录</span>
+                    <span class="ico i-carbon-chevron-right f-caret"></span>
+                  </div>
+                  <div class="file-row">
+                    <span class="ico i-carbon-document"></span>
+                    <span class="f-name">PG_VERSION</span>
+                    <span class="f-size">3 B</span>
+                    <span class="ico i-carbon-download f-caret"></span>
+                  </div>
+                  <div class="file-row">
+                    <span class="ico i-carbon-document"></span>
+                    <span class="f-name">pg_filenode.map</span>
+                    <span class="f-size">1.2 KB</span>
+                    <span class="ico i-carbon-download f-caret"></span>
+                  </div>
+                </div>
+
+
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>4 · 暗色校验（与第 1 张同构）</b>
+            <span>
+              整段 markup 复制，只把 <code>class="phone"</code> 换成 <code>class="phone dark"</code>，组件与类名一处不改。
+              「—」靠文字本身表达「不知道」，不依赖颜色区分；底栏选中项与未读标记在暗色下仍可辨。
+            </span>
+          </figcaption>
+          <div class="phone dark">
+            <div class="statusbar">
+              <span>9:41</span>
+              <span class="sb-notch"></span>
+              <span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button class="ph-back"><span class="ico i-carbon-chevron-left"></span>资源</button>
+                <div class="ph-main">
+                  <div class="ph-title">卷 · prod-nas-01</div>
+                </div>
+                <button class="ph-more" aria-label="页面菜单"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+              </header>
+              <div class="page tight">
+                <div class="listhead">
+                  <button class="entry-btn"><span class="ico i-carbon-filter"></span>筛选</button>
+                  <div class="summary"><span class="summary-context">全部</span><span class="summary-result">命中 <b>9</b> 项</span></div>
+                </div>
+
+                <div class="card-list">
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">pgdata</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">local</span></div>
+                          <div class="row"><span class="k">用量</span><span class="v">2.1 GB</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">redis-data</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">local</span></div>
+                          <div class="row"><span class="k">用量</span><span class="v">12 MB</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <!-- 用量未知：写「—」，不写 0 -->
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">backup-target</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">local</span></div>
+                          <div class="row"><span class="k">用量</span><span class="v">—</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+
+                  <article class="card">
+                    <div class="rcard">
+                      <button class="rcard-body">
+                        <div class="rcard-top">
+                          <span class="rcard-name">monitoring-data</span>
+                        </div>
+                        <div class="rcard-meta">
+                          <div class="row"><span class="k">驱动</span><span class="v">local</span></div>
+                          <div class="row"><span class="k">用量</span><span class="v">—</span></div>
+                        </div>
+                      </button>
+                      <button class="rowmore" aria-label="更多操作"><span class="ico i-carbon-overflow-menu-vertical"></span></button>
+                    </div>
+                  </article>
+                </div>
+
+                <div class="pager">
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-left"></span></button>
+                  <span>第 1 页</span>
+                  <button class="pager-btn disabled"><span class="ico i-carbon-chevron-right"></span></button>
+                </div>
+
+
+              </div>
+              <div class="tabbar-wrap">
+                <nav class="tabbar">
+                  <button class="tabbar-item"><span class="ico i-carbon-dashboard"></span>概览</button>
+                  <button class="tabbar-item active"><span class="ico i-carbon-cube"></span>资源</button>
+                  <button class="tabbar-item has-unread"><span class="ico i-carbon-notification"></span>动态</button>
+                  <button class="tabbar-item"><span class="ico i-carbon-settings"></span>管理</button>
+                </nav>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+      </section>
+    </div>
+  </body>
+</html>

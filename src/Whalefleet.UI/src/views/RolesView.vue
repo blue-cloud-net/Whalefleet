@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import IconActionButton from '@/components/common/IconActionButton.vue'
+import MobileResourceList from '@/components/common/MobileResourceList.vue'
+import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
+import MobileDangerConfirm from '@/components/common/MobileDangerConfirm.vue'
+import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import type { MobileStateAction, MobileStateKind } from '@/components/common/MobileStateBlock.vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useRouter } from 'vue-router'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
 import {
   createRole,
   listPermissionDefinitions,
@@ -39,10 +47,26 @@ import type { PermissionDefinition, PermissionScope, RoleSummary } from '@/types
  */
 const { t } = useI18n()
 
+/**
+ * 手机布局。
+ *
+ * 手机端走**卡片列表**：桌面表格的操作列要横向滚动才看得见，
+ * 而行内纯图标按钮在手机上既不可发现也不够 44px。
+ *
+ * ⚠️ **权限矩阵不跟着改单列**：设计稿要求它保留局部二维滚动
+ * （权限 × 角色 本来就是二维关系，改成单列会丢掉「哪个角色有哪些权限」
+ * 这个一眼可读的事实）。矩阵在自己的 `overflow-x-auto` 容器里滚，
+ * 页面级横向溢出仍然是 0。
+ */
+const isMobile = useMobileLayout()
+const router = useRouter()
+
 const roles = ref<RoleSummary[]>([])
 const permissions = ref<PermissionDefinition[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
+/** 失败时的错误码：用于区分「没权限」与「一般失败」两种手机反馈态。 */
+const errorCode = ref<number | null>(null)
 /** 正在保存权限的角色主键；用于只锁住那一列。 */
 const savingRoleId = ref<string | null>(null)
 
@@ -56,6 +80,74 @@ const formSubmitting = ref(false)
 const formError = ref<string | null>(null)
 /** 编辑目标；非 null 即「编辑」模式（角色标识不可改）。 */
 const editTarget = ref<RoleSummary | null>(null)
+
+// ===== 手机端删除确认 =====
+/** 待删除的角色（`null` = 没有待确认的删除）。 */
+const removeTarget = ref<RoleSummary | null>(null)
+const removeVisible = ref(false)
+const removeBusy = ref(false)
+
+/**
+ * 新建与编辑两个对话框的**共同可见性**。
+ *
+ * ⚠️ 它们共用一个 `useMobileFormDialog` 实例：
+ * 两个实例会各自注册一次路由离开守卫，脏表单会被问两遍「放弃修改？」。
+ * 用一个可写 computed 把两个对话框的可见性合并成一个值，
+ * 守卫、草稿保护、全屏样式都只有一份。
+ */
+const roleFormVisible = computed({
+  get: () => createVisible.value || editVisible.value,
+  set: (open: boolean) => {
+    createVisible.value = open
+    editVisible.value = open
+  }
+})
+
+/**
+ * 手机上的**全屏单栏**表单壳（新建 / 编辑角色共用）。
+ *
+ * ⚠️ 内容区自己滚，取消 / 保存固定在底部；改过没提交就离开会问「放弃修改？」。
+ */
+const roleFormMobile = useMobileFormDialog(roleFormVisible, formSubmitting)
+const {
+  mobile: roleFormIsMobile,
+  dirty: roleFormDirty,
+  style: roleFormStyle,
+  close: closeRoleForm,
+  beforeClose: beforeRoleFormClose
+} = roleFormMobile
+
+/**
+ * 表单**打开那一刻**的内容（草稿基线）。
+ *
+ * ⚠️ 草稿判定必须与基线**比对**：打开对话框时表单会被重置成新的一份，
+ * 那次重置若被算成改动，用户一点「取消」就会被问「放弃修改？」。
+ */
+const roleFormBaseline = ref('')
+
+function resetRoleFormBaseline(): void {
+  roleFormBaseline.value = JSON.stringify({
+    name: formName.value,
+    displayName: formDisplayName.value,
+    description: formDescription.value,
+    permissions: formPermissions.value
+  })
+}
+
+watch(
+  [formName, formDisplayName, formDescription, formPermissions],
+  () => {
+    if (!roleFormVisible.value) return
+    roleFormDirty.value =
+      JSON.stringify({
+        name: formName.value,
+        displayName: formDisplayName.value,
+        description: formDescription.value,
+        permissions: formPermissions.value
+      }) !== roleFormBaseline.value
+  },
+  { deep: true }
+)
 
 const isEmpty = computed(() => !loading.value && error.value === null && roles.value.length === 0)
 
@@ -95,8 +187,10 @@ async function load(): Promise<void> {
     roles.value = roleList
     permissions.value = permissionList
     error.value = null
+    errorCode.value = null
   } catch (e) {
     error.value = e instanceof ApiRequestError ? e.message : String(e)
+    errorCode.value = e instanceof ApiRequestError ? e.code : null
   } finally {
     loading.value = false
   }
@@ -176,6 +270,7 @@ function openCreate(): void {
   formDescription.value = ''
   formPermissions.value = []
   formError.value = null
+  resetRoleFormBaseline()
   createVisible.value = true
 }
 
@@ -185,6 +280,7 @@ function openEdit(role: RoleSummary): void {
   formDisplayName.value = role.displayName ?? ''
   formDescription.value = role.description ?? ''
   formError.value = null
+  resetRoleFormBaseline()
   editVisible.value = true
 }
 
@@ -243,7 +339,22 @@ async function onSetDefault(role: RoleSummary): Promise<void> {
  * 而这里显示的数字可能已经过期。让用户点一次并收到 `1512` 的明确解释，
  * 比一个点不动的灰按钮更容易理解。
  */
+/**
+ * 删除一个角色。
+ *
+ * ⚠️ 桌面与手机走**两条不同的确认路径**：
+ * - 桌面：`ElMessageBox.confirm`；
+ * - 手机：`MobileDangerConfirm`（全屏单栏 + 输入角色标识才让提交）。
+ *
+ * 角色标识是**稳定的引用**（可读名称可能被改），因此确认框要求输入标识。
+ */
 async function onDelete(role: RoleSummary): Promise<void> {
+  if (isMobile.value) {
+    removeTarget.value = role
+    removeVisible.value = true
+    return
+  }
+
   try {
     await ElMessageBox.confirm(
       role.assignmentCount > 0
@@ -261,19 +372,137 @@ async function onDelete(role: RoleSummary): Promise<void> {
     return
   }
 
+  await performDelete(role)
+}
+
+/** 真正执行删除（两条确认路径共用）。 */
+async function performDelete(role: RoleSummary): Promise<void> {
   try {
     await removeRole({ roleId: role.id })
+    removeVisible.value = false
     await load()
     ElMessage({ type: 'success', message: t('roles.delete.done', { name: roleName(role) }) })
   } catch (e) {
     error.value = e instanceof ApiRequestError ? e.message : String(e)
   }
 }
+
+/**
+ * 删除确认里那句话（跟桌面确认框同一口径）。
+ *
+ * ⚠️ 「仍有 N 条有效分配」时后端会拒绝删除（1512），
+ * 这句话必须出现在确认**之前**，而不是等用户提交后才报。
+ */
+const removeConfirmText = computed(() => {
+  const role = removeTarget.value
+  if (!role) return ''
+
+  return role.assignmentCount > 0
+    ? t('roles.delete.confirm.inUse', { name: roleName(role), count: role.assignmentCount })
+    : t('roles.delete.confirm.message', { name: roleName(role) })
+})
+
+/** 手机端危险确认通过。 */
+async function confirmRemove(): Promise<void> {
+  const target = removeTarget.value
+  if (!target) return
+
+  await performDelete(target)
+}
+/**
+ * 手机端的反馈态。
+ *
+ * | 情况 | 状态 | 为什么这么分 |
+ * |------|------|-------------|
+ * | 加载中 | `loading` | 只出骨架，不出文案 |
+ * | 没权限（1500 / 1501 / 1502） | `forbidden` | 说清是权限问题，而不是一句「加载失败」 |
+ * | 其它失败 | `error` | 显示服务端给的原因 |
+ * | 一个角色都没有 | `empty` | 给「新建角色」的出口 |
+ *
+ * ⚠️ 角色列表是**一次拉全量**（没有服务端搜索 / 分页），
+ * 因此手机上不会出现「筛选无结果」：前端过滤在分页列表里只会筛到当前页。
+ */
+const mobileState = computed<MobileStateKind | null>(() => {
+  if (loading.value) return 'loading'
+  if (error.value !== null) {
+    if (errorCode.value === 1500 || errorCode.value === 1501 || errorCode.value === 1502) {
+      return 'forbidden'
+    }
+    return 'error'
+  }
+  if (roles.value.length === 0) return 'empty'
+  return null
+})
+
+/**
+ * 反馈态的下一步。
+ *
+ * - **空清单** → 「新建角色」；
+ * - **没权限** → 「返回总览」（权限不足时待在这一页没有出路）；
+ * - 失败由 `MobileResourceList` 自己给「重试」。
+ */
+const mobileStateAction = computed<MobileStateAction | undefined>(() => {
+  if (mobileState.value === 'empty') {
+    return { label: t('roles.action.create'), icon: 'i-carbon-add', run: openCreate }
+  }
+  if (mobileState.value === 'forbidden') {
+    return {
+      label: t('mobile.common.backToOverview'),
+      icon: 'i-carbon-arrow-left',
+      run: () => {
+        void router.push('/overview')
+      }
+    }
+  }
+  return undefined
+})
+
+/** 页面级动作（进页头的 `⋯`）。 */
+const mobilePageActions = computed<MobileResourceAction[]>(() => [
+  { label: t('roles.action.create'), icon: 'i-carbon-add', run: openCreate },
+  { label: t('common.refresh'), icon: 'i-carbon-renew', run: load }
+])
+
+/**
+ * 行级动作（进卡片右侧**唯一**的 `⋯`）。
+ *
+ * 每一项都**带文字**：手机上的纯图标要靠猜。
+ */
+function mobileRowActions(role: RoleSummary): MobileResourceAction[] {
+  return [
+    {
+      label: t('roles.action.setDefault'),
+      icon: 'i-carbon-star',
+      disabled: role.isDefault,
+      run: () => onSetDefault(role)
+    },
+    {
+      label: t('common.edit'),
+      icon: 'i-carbon-edit',
+      run: () => openEdit(role)
+    },
+    {
+      label: t('common.delete'),
+      icon: 'i-carbon-trash-can',
+      danger: true,
+      // 内置角色随系统发布，删不掉（与桌面表格同一条规则）
+      disabled: role.isBuiltIn,
+      run: () => onDelete(role)
+    }
+  ]
+}
+
 </script>
 
 <template>
   <div>
+    <!--
+      ⚠️ 桌面页头在手机分支**不挂载**：手机形态的标题与页头 `⋯`
+      由 `MobileResourceList` 自己渲染，两个标题同时出现会让用户
+      以为页面上有两份东西。
+    -->
     <PageHeader
+      v-if="!isMobile"
       icon="i-carbon-user-role"
       :title="t('nav.roles')"
       :subtitle="t('page.roles.subtitle')"
@@ -285,7 +514,58 @@ async function onDelete(role: RoleSummary): Promise<void> {
       </template>
     </PageHeader>
 
-    <SectionCard density="flush">
+    <!--
+      手机形态：**卡片列表**。
+      ⚠️ 与桌面表格**互斥挂载**（`v-if` / `v-else`）。
+    -->
+    <MobileResourceList
+      v-if="isMobile"
+      :title="t('nav.roles')"
+      :total-label="t('roles.total', { total: roles.length })"
+      :actions="mobilePageActions"
+      :loading="loading"
+      :error="error"
+      :state="mobileState ?? undefined"
+      :state-action="mobileStateAction"
+      :empty="isEmpty ? t('roles.empty') : undefined"
+      @retry="load"
+    >
+      <MobileResourceCard
+        v-for="row in roles"
+        :key="row.id"
+        :title="roleName(row)"
+        :actions="mobileRowActions(row)"
+        passive
+      >
+        <!--
+          标题行右侧：**内置**与**默认**两个徽标。
+          ⚠️ 内置角色删不掉、默认角色已被选用——
+          这两条信息必须先于用户去点删除就出现。
+        -->
+        <template #badge>
+          <el-tag v-if="row.isBuiltIn" size="small" type="info">
+            {{ t('roles.badge.builtIn') }}
+          </el-tag>
+          <el-tag v-if="row.isDefault" size="small" type="success">
+            {{ t('roles.badge.default') }}
+          </el-tag>
+        </template>
+
+        <span class="mobile-role-field">
+          <span class="mobile-role-key">{{ t('roles.col.permissions') }}</span>
+          <span class="mobile-role-value">{{ row.permissions.length }}</span>
+        </span>
+        <span class="mobile-role-field">
+          <span class="mobile-role-key">{{ t('roles.col.assignments') }}</span>
+          <span class="mobile-role-value">{{ row.assignmentCount }}</span>
+        </span>
+        <span v-if="row.description" class="text-xs text-content-muted app-truncate">
+          {{ row.description }}
+        </span>
+      </MobileResourceCard>
+    </MobileResourceList>
+
+    <SectionCard v-else density="flush">
       <template #actions>
         <span class="text-xs text-content-muted">{{ loading && roles.length === 0 ? t('common.loading') : t('roles.total', { total: roles.length }) }}</span>
       </template>
@@ -386,8 +666,19 @@ async function onDelete(role: RoleSummary): Promise<void> {
         <el-alert type="info" :closable="false" :title="t('roles.matrix.builtInOnly')" />
       </div>
 
-      <div v-loading="loading" class="overflow-x-auto">
-        <table class="w-full text-sm">
+      <!--
+        ⚠️ 权限矩阵**保持二维滚动**（设计稿原文）。
+        容器自带 `overflow-x-auto` ⇒ 横向滚动发生在**矩阵内部**，
+        页面级横向溢出仍然是 0。
+        ⚠️ 首列 `sticky left-0`：横向滚动时权限名不能被推出视野，
+        否则用户不知道自己在勾哪一个权限。
+      -->
+      <div v-loading="loading" class="roles-matrix-scroll">
+        <!--
+          手机端：权限矩阵里的复选框命中区要撑满单元格（≥44×44），
+          类名由 `isMobile` 决定 ⇒ 桌面分支一行不动。
+        -->
+        <table class="w-full text-sm" :class="{ 'roles-matrix-mobile': isMobile }">
           <thead>
             <tr class="border-b border-line-subtle text-xs text-content-muted">
               <th class="sticky left-0 bg-surface-card py-2 pr-3 text-left font-medium">
@@ -444,13 +735,24 @@ async function onDelete(role: RoleSummary): Promise<void> {
       <p class="mt-3 text-xs text-content-faint">{{ t('roles.matrix.footnote') }}</p>
     </SectionCard>
 
-    <!-- 新建角色 -->
+    <!--
+      新建角色。
+      ⚠️ 手机上扩成**全屏单栏**（`useMobileFormDialog`）：内容区自己滚，
+      取消 / 创建固定在底部；改过没提交就离开会问「放弃修改？」。
+    -->
     <el-dialog
       v-model="createVisible"
       :title="t('roles.create.title')"
       width="min(560px, 92vw)"
+      :fullscreen="roleFormIsMobile"
+      :class="{ 'mobile-form-dialog': roleFormIsMobile }"
+      :style="roleFormStyle"
+      :before-close="beforeRoleFormClose"
       :close-on-click-modal="!formSubmitting"
       :close-on-press-escape="!formSubmitting"
+      :footer-class="roleFormIsMobile
+        ? 'sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-line-subtle bg-surface-card'
+        : ''"
     >
       <el-form label-position="top" @submit.prevent>
         <el-form-item :label="t('roles.form.name')" required>
@@ -493,10 +795,15 @@ async function onDelete(role: RoleSummary): Promise<void> {
       </el-form>
 
       <template #footer>
-        <el-button :disabled="formSubmitting" @click="createVisible = false">
+        <el-button
+          :class="roleFormIsMobile ? 'flex-1' : ''"
+          :disabled="formSubmitting"
+          @click="closeRoleForm"
+        >
           {{ t('common.cancel') }}
         </el-button>
         <el-button
+          :class="roleFormIsMobile ? 'flex-1' : ''"
           type="primary"
           :loading="formSubmitting"
           :disabled="formName.trim().length === 0"
@@ -512,8 +819,15 @@ async function onDelete(role: RoleSummary): Promise<void> {
       v-model="editVisible"
       :title="t('roles.edit.title')"
       width="min(520px, 92vw)"
+      :fullscreen="roleFormIsMobile"
+      :class="{ 'mobile-form-dialog': roleFormIsMobile }"
+      :style="roleFormStyle"
+      :before-close="beforeRoleFormClose"
       :close-on-click-modal="!formSubmitting"
       :close-on-press-escape="!formSubmitting"
+      :footer-class="roleFormIsMobile
+        ? 'sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-line-subtle bg-surface-card'
+        : ''"
     >
       <el-form label-position="top" @submit.prevent>
         <el-form-item :label="t('roles.form.name')">
@@ -533,13 +847,91 @@ async function onDelete(role: RoleSummary): Promise<void> {
       </el-form>
 
       <template #footer>
-        <el-button :disabled="formSubmitting" @click="editVisible = false">
+        <el-button
+          :class="roleFormIsMobile ? 'flex-1' : ''"
+          :disabled="formSubmitting"
+          @click="closeRoleForm"
+        >
           {{ t('common.cancel') }}
         </el-button>
-        <el-button type="primary" :loading="formSubmitting" @click="submitForm">
+        <el-button
+          :class="roleFormIsMobile ? 'flex-1' : ''"
+          type="primary"
+          :loading="formSubmitting"
+          @click="submitForm"
+        >
           {{ t('common.save') }}
         </el-button>
       </template>
     </el-dialog>
+
+    <!--
+      手机端的删除确认：输入**角色标识**才让提交。
+      ⚠️ 主机名这一栏写「全局作用域」：角色是全库定义，
+      不属于某台机器。
+    -->
+    <MobileDangerConfirm
+      v-model="removeVisible"
+      mode="name"
+      :host="t('permission.scope.global')"
+      :action="t('common.delete')"
+      :object-name="removeTarget?.name ?? ''"
+      :submitting="removeBusy"
+      @confirm="confirmRemove"
+    >
+      <p class="text-xs text-content-muted">{{ removeConfirmText }}</p>
+    </MobileDangerConfirm>
   </div>
 </template>
+
+<style scoped>
+/*
+  手机端角色卡片的摘要项。
+  ⚠️ 摘要项由调用方经插槽传入 ⇒ 只能在这里约束
+  （`MobileResourceCard` 的 scoped 样式够不着）。
+*/
+.mobile-role-field {
+  display: inline-flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: .25rem;
+}
+.mobile-role-key {
+  flex: none;
+  color: rgb(var(--text-faint));
+}
+.mobile-role-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+  权限矩阵的横向滚动容器。
+  ⚠️ `max-width: 100%` + `overflow-x: auto`：
+  矩阵比屏幕宽时**在矩阵内部**横向滚动，页面本身不产生横向溢出。
+*/
+.roles-matrix-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/*
+  手机端权限矩阵的触控目标。
+  ⚠️ EP 的 `.el-checkbox` 是 `height: 32px` 的 inline-flex，
+  可见的小方块只有 14×14 ⇒ 命中区宽 14、高 32，两个方向都不达 44。
+  这里让**整个单元格**成为命中区：label 撑满单元格宽、抬到 44 高，
+  可见的 14px 小方块仍然居中显示（视觉不变）。
+  ⚠️ 手机判定走 `useMobileLayout()`（与 CSS 侧 `mobile:` 变体同源），
+  不在这里另写一份媒体查询。
+*/
+.roles-matrix-mobile :deep(.el-checkbox) {
+  width: 100%;
+  min-height: 44px;
+  /* EP 默认 `margin-right: 30px`，撑满宽后会顶出单元格 */
+  margin-right: 0;
+  justify-content: center;
+}
+</style>

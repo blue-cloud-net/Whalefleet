@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { probeContainerImageUpdates, updateContainerImages } from '@/api/image-update'
 import type { ContainerImageUpdateResult } from '@/types/api'
-import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -18,6 +18,13 @@ import ContainerBatchActions from '@/components/business/ContainerBatchActions.v
 import ContainerListTable from '@/components/business/ContainerListTable.vue'
 import ContainerOperationDialogs from '@/components/business/ContainerOperationDialogs.vue'
 import ContainerRowActions from '@/components/business/ContainerRowActions.vue'
+import MobileContainerList from '@/components/business/MobileContainerList.vue'
+import MobileDangerConfirm from '@/components/common/MobileDangerConfirm.vue'
+import MobileBatchResult from '@/components/common/MobileBatchResult.vue'
+import type { MobileBatchResultItem } from '@/components/common/MobileBatchResult.vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
+import { useContainerListReturn } from '@/composables/useContainerListReturn'
 import ImageUpdateDrawer from '@/components/business/ImageUpdateDrawer.vue'
 import TransferExportDialog from '@/components/business/TransferExportDialog.vue'
 import { onActionRequest } from '@/composables/useActionBus'
@@ -39,7 +46,7 @@ import {
 import { ApiRequestError } from '@/api'
 import { stopComposeProject } from '@/api/compose'
 import { groupContainers, type ContainerViewMode } from '@/utils/container-grouping'
-import { canPerform, isActive, type ContainerAction } from '@/utils/container-actions'
+import { batchDisabledReason, canPerform, isActive, type ContainerAction } from '@/utils/container-actions'
 import type { ContainerRowActionKey } from '@/utils/container-row-actions'
 import { TIP_DELAY_MS } from '@/utils/tooltip'
 import { summarizeImageUpdates, type ImageUpdateRow } from '@/utils/image-update'
@@ -77,6 +84,7 @@ import type {
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const isMobile = useMobileLayout()
 
 const REFRESH_INTERVALS = [0, 5, 10, 30, 60]
 
@@ -84,6 +92,7 @@ const containers = ref<ContainerSummary[]>([])
 const visibleContainers = ref<ContainerSummary[]>([])
 const total = ref(0)
 const pageIndex = ref(0)
+const { sourcePage, restoreScroll } = useContainerListReturn(() => pageIndex.value)
 /**
  * 每页条数来自用户偏好（设置页可改），`PAGE_SIZE_ALL`（0）表示「全部」。
  *
@@ -140,6 +149,48 @@ const counts = ref<ContainerListCounts>({
 const viewMode = ref<ContainerViewMode>(prefs.containerViewMode)
 const virtualRowsEnabled = computed(() => viewMode.value === 'list' && pageSize.value === PAGE_SIZE_ALL)
 
+/**
+ * 桌面**分组视图**的页长上限。
+ *
+ * ⚠️ 为什么桌面分组不能用「全部」：
+ * EP 的树形表**不做窗口化**（`windowed = props.virtual && !props.grouped`），
+ * 展开的分组会把组里的容器**全部**渲染成行：
+ * 一千个容器 = 一千行 × 十二列 ≈ 5.9 万个 DOM 节点，
+ * 实测主线程冻结 13 秒（真实浏览器）/ 35 秒（jsdom），页面整段无响应。
+ *
+ * ⚠️ 上限取 100：它正是后端 `MaxPageSize` 的夹紧线，
+ * 于是「全部（上限 100 条）」与服务端的真实行为一致，不骗人。
+ *
+ * ⚠️ **手机侧不受影响**：卡片列表是固定行高窗口（96px），
+ * 「全部」+ 分组在手机上只渲染附近卡片。
+ */
+const GROUPED_DESKTOP_MAX_PAGE_SIZE = 100
+
+/**
+ * **实际发请求用的**页长。
+ *
+ * ⚠️ 与「用户设置的页长」（`pageSize`）分开：
+ * 用户在手机上把页长设成「全部」是合理的（那边有窗口），
+ * 但同一份偏好在桌面分组视图下必须被夹住。
+ * 夹的是**请求与渲染**，用户的设置本身不改写——
+ * 否则从桌面切到手机时，手机的「全部」模式会被连带降级。
+ */
+const effectivePageSize = computed(() =>
+  !isMobile.value && viewMode.value === 'group' && pageSize.value === PAGE_SIZE_ALL
+    ? GROUPED_DESKTOP_MAX_PAGE_SIZE
+    : pageSize.value
+)
+
+/**
+ * 「全部」在桌面分组视图下**不可用**。
+ *
+ * ⚠️ 不是「不提供这个选项」而是「如实标注上限」：
+ * `ListPagination` 的「全部」选项是通用组件里的固定一项，
+ * 但 `supportsUnpaged=false` 时它的文案会变成
+ * 「全部（上限 100 条）」——与服务端的真实行为一致。
+ */
+const supportsUnpaged = computed(() => viewMode.value !== 'group')
+
 const loading = ref(false)
 /** 错误信息；非 null 时显示错误态 + 重试，而不是保留一份可能是陈旧的数据 */
 const error = ref<string | null>(null)
@@ -168,6 +219,19 @@ const sortOrder = ref<'asc' | 'desc'>('desc')
 const selected = ref<ContainerSummary[]>([])
 
 /**
+ * 手机端的**批量结果面板**（设计稿 10-operations 第 9 张图）。
+ *
+ * ⚠️ 手机上不能只给一条 toast：toast 会消失，而「哪几个失败了、为什么」
+ * 是用户接下来唯一要用的信息——它必须留在面板里，直到用户自己关掉它。
+ */
+const batchResultVisible = ref(false)
+const batchResultItems = ref<MobileBatchResultItem[]>([])
+/** 标题随批量动作变化（「批量停止结果」/「批量删除结果」…）。 */
+const batchResultTitle = ref('')
+const batchResultSucceeded = ref(0)
+const batchResultFailed = ref(0)
+
+/**
  * 选中容器的状态列表（供动作可用性判定）。
  *
  * ⚠️ **不要在这里过滤**：判定逻辑自己知道哪些状态满足前置条件
@@ -183,6 +247,77 @@ const batchBusy = ref(false)
  * `ContainerListTable` 内部，因此清空选择要通过组件暴露的方法转发。
  */
 const tableRef = ref<InstanceType<typeof ContainerListTable> | null>(null)
+const mobileList = ref<InstanceType<typeof MobileContainerList> | null>(null)
+const selecting = ref(false)
+const mobileFilterOpen = ref(false)
+const collapsedGroups = ref(new Set<string>())
+
+useHideMobileBottomBar(() => isMobile.value && (selecting.value || mobileFilterOpen.value || createDialogVisible.value))
+
+function toggleGroup(key: string, expanded: boolean): void {
+  if (expanded) collapsedGroups.value.delete(key)
+  else collapsedGroups.value.add(key)
+}
+
+let selectionAnchor: string | undefined
+function setMobileSelection(active: boolean): void {
+  if (active) selectionAnchor = mobileList.value?.firstVisibleId()
+  selecting.value = active
+  if (!active) {
+    clearSelection(tableRef.value)
+    const anchor = selectionAnchor
+    selectionAnchor = undefined
+    if (anchor) void nextTick(() => mobileList.value?.scrollTo(anchor))
+  }
+}
+
+function mobileBatchReason(action: ContainerAction): string | undefined {
+  if (batchBusy.value) return t('common.loading')
+
+  const allowed = selected.value.filter(({ effectivePermissions }) =>
+    effectivePermissions.includes('container.write')
+  )
+  if (selected.value.length && !allowed.length) return t('container.action.disabled.permission')
+
+  const reason = batchDisabledReason(action, allowed.map(({ state }) => state))
+  return reason ? t(reason) : undefined
+}
+
+/**
+ * 组件是否已卸载。
+ *
+ * ⚠️ 切换布局是**异步**的（中间有 `await nextTick()`），
+ * 页面在这期间被关掉的话，异步尾巴里不能再去重启轮询——
+ * 否则会留下一个没人管的定时器。
+ */
+let disposed = false
+
+watch(isMobile, async (mobile) => {
+  // ⚠️ **切换布局期间停掉轮询**：
+  // 切换会卸载一侧的列表、挂载另一侧（桌面分组模式下上千行要重建整张表），
+  // 这段时间里回来的轮询数据没有意义——
+  // 而且它会让「切换布局时列表请求数增加」。
+  // 停掉而不是「加个标志跳过」：标志在切换**结束**时就被清掉了，
+  // 而到期的定时器是在切换结束后的第一个空档才执行的（标志那时已经没了）。
+  stopPolling()
+
+  const anchor = mobile ? tableRef.value?.firstVisibleId() : mobileList.value?.firstVisibleId()
+  const selection = selected.value
+  if (mobile) selecting.value = selection.length > 0
+  else mobileFilterOpen.value = false
+  await nextTick()
+
+  if (mobile) {
+    if (anchor) mobileList.value?.scrollTo(anchor)
+  } else {
+    tableRef.value?.restoreSelection(selection)
+    if (anchor) tableRef.value?.scrollToId(anchor)
+  }
+
+  // 切换完成，重新开始轮询（间隔从此刻起算）。
+  if (!disposed) startPolling()
+})
+
 
 // 命令面板 / 快捷键的「创建容器」经动作总线转到这里（对话框开关仍归本页所有）
 onActionRequest('createContainer', () => {
@@ -200,7 +335,9 @@ const hostId = computed(() => String(route.params.hostId ?? ''))
  * 「全部」固定只有一页。
  */
 const pageCount = computed(() =>
-  pageSize.value === PAGE_SIZE_ALL ? 1 : Math.max(1, Math.ceil(total.value / pageSize.value))
+  effectivePageSize.value === PAGE_SIZE_ALL
+    ? 1
+    : Math.max(1, Math.ceil(total.value / effectivePageSize.value))
 )
 
 /**
@@ -369,7 +506,9 @@ function listParams() {
     label: queryString(route.query.tag),
     state: stateFilter.value,
     pageIndex: pageIndex.value,
-    ...(pageSize.value === PAGE_SIZE_ALL ? { unpaged: true } : { pageSize: pageSize.value }),
+    ...(effectivePageSize.value === PAGE_SIZE_ALL
+      ? { unpaged: true }
+      : { pageSize: effectivePageSize.value }),
     ...(sortField.value ? { sortBy: sortField.value, sortDir: sortOrder.value } : {})
   }
 }
@@ -387,6 +526,7 @@ async function reloadAfterFilterChange(): Promise<void> {
   pageIndex.value = 0
   clearSelection(tableRef.value)
   tableRef.value?.scrollToTop()
+  mobileList.value?.scrollTo()
   await load()
 }
 
@@ -424,6 +564,53 @@ watch(
   }
 )
 
+async function applyMobileFilter(filter: {
+  search: string
+  label: string
+  state: ContainerStateFilter
+  sortField: ContainerSortField | null
+  sortOrder: 'asc' | 'desc'
+  pageSize: number
+}): Promise<void> {
+  const searchTerm = filter.search.trim()
+  const label = filter.label.trim()
+  const queryChanged = searchTerm !== queryString(route.query.q) ||
+    label !== queryString(route.query.tag) ||
+    filter.state !== queryState(route.query.status)
+  const optionsChanged = sortField.value !== filter.sortField || sortOrder.value !== filter.sortOrder ||
+    pageSize.value !== filter.pageSize
+
+  if (!queryChanged && !optionsChanged) return
+
+  search.value = searchTerm
+  labelFilter.value = label
+  stateFilter.value = filter.state
+  sortField.value = filter.sortField
+  sortOrder.value = filter.sortOrder
+  if (pageSize.value !== filter.pageSize) onPageSizeChange(filter.pageSize)
+  prefs.setContainerStateFilter(filter.state)
+
+  if (queryChanged) await applyFilters()
+  else await reloadAfterFilterChange()
+}
+
+/**
+ * 桌面分组视图回落页长时的**提示**。
+ *
+ * ⚠️ 只在「真的回落」时提示：判定源是视图模式与布局，
+ * 不会每轮轮询都弹一次。
+ */
+watch(
+  () => (isMobile.value ? 'mobile' : viewMode.value === 'group' ? 'grouped' : 'list'),
+  (mode) => {
+    if (mode !== 'grouped' || pageSize.value !== PAGE_SIZE_ALL) return
+
+    ElMessage.warning(
+      `${t('container.view.group')} · ${t('common.pageSizeAllCapped', { max: GROUPED_DESKTOP_MAX_PAGE_SIZE })}`
+    )
+  }
+)
+
 /**
  * 切换状态筛选。
  *
@@ -457,7 +644,7 @@ function isStateFilter(value: string): value is ContainerStateFilter {
  * 而那种错看起来完全正常（药丸高亮是对的、列表也是对的，只有两者对不上），
  * 几乎不可能靠点几下发现。
  */
-const stateFilterItems = computed(() => [
+const stateFilterItems = computed<{ key: ContainerStateFilter; label: string; count: number; active: boolean }[]>(() => [
   {
     key: 'all',
     label: t('container.filter.all'),
@@ -497,8 +684,22 @@ function onStateFilterChipChange(next: string): void {
  * ⚠️ **列表模式下 `standalone` 是全部容器、`groups` 为空**——
  * 表格只认这两个来源，页面不必到处写 `if (grouped)`。
  */
+/**
+ * 桌面分组视图**实际渲染**的容器集合。
+ *
+ * ⚠️ 只取前 `effectivePageSize` 个：请求本身已经是有界的，
+ * 但手机侧「全部」模式会把上千个容器留在内存里——
+ * 切回桌面分组视图时若全量渲染，就会复现那 13 秒冻结。
+ * 取前 N 个**不是截断**：服务端第 0 页就是这 N 个（顺序一致）。
+ */
+const tableContainers = computed(() =>
+  !isMobile.value && viewMode.value === 'group'
+    ? containers.value.slice(0, effectivePageSize.value)
+    : containers.value
+)
+
 const grouping = computed(() =>
-  groupContainers(containers.value, viewMode.value, counts.value.byProject)
+  groupContainers(tableContainers.value, viewMode.value, counts.value.byProject)
 )
 
 /**
@@ -511,12 +712,24 @@ const grouping = computed(() =>
  * ⚠️ **不重新拉数据**：两种视图看的是同一批容器，重分组是纯前端的事。
  */
 function onViewModeChange(next: ContainerViewMode): void {
+  const before = effectivePageSize.value
   viewMode.value = next
   prefs.setContainerViewMode(next)
   clearSelection(tableRef.value)
   tableRef.value?.scrollToTop()
+  // ⚠️ 手机端没有表格可滚：视图一换，行序全变了，滚动位置必须回到顶部——
+  // 否则用户会停在原来那一屏，而那一屏已经是另一批容器了。
+  mobileList.value?.scrollTo()
   void syncBoard()
   void refreshHealth()
+
+  // ⚠️ 桌面分组视图的页长有界：切到分组可能把「全部」变成有界档位，
+  // 数据集随之改变，必须重新查询。
+  // 手机侧页长不变，因此这里**不会**多发请求（断点切换同理）。
+  if (effectivePageSize.value !== before) {
+    pageIndex.value = 0
+    void load()
+  }
 }
 
 /**
@@ -642,6 +855,9 @@ let healthTimer: ReturnType<typeof setInterval> | null = null
 let visibleHealthTimer: ReturnType<typeof setTimeout> | undefined
 
 const columns = computed(() => prefs.containerColumns)
+const trackVisibleContainers = computed(() => virtualRowsEnabled.value ||
+  (isMobile.value && pageSize.value === PAGE_SIZE_ALL))
+
 const metricsEnabled = computed(
   () => columns.value.cpu || columns.value.memory || columns.value.network
 )
@@ -675,7 +891,7 @@ async function refreshHealth(): Promise<void> {
   if (!hostId.value) return
 
   const host = hostId.value
-  const rows = virtualRowsEnabled.value ? visibleContainers.value : containers.value
+  const rows = trackVisibleContainers.value ? visibleContainers.value : containers.value
   const ids = rows.map((container) => container.id)
   if (ids.length === 0) return
 
@@ -683,7 +899,7 @@ async function refreshHealth(): Promise<void> {
     const next: Record<string, ContainerHealthSummary> = {}
     for (let offset = 0; offset < ids.length; offset += 100) {
       const result = await getContainerHealth(host, ids.slice(offset, offset + 100))
-      if (hostId.value !== host || (virtualRowsEnabled.value ? visibleContainers.value : containers.value) !== rows) return
+      if (hostId.value !== host || (trackVisibleContainers.value ? visibleContainers.value : containers.value) !== rows) return
       for (const item of result.items) next[item.containerId] = item
     }
 
@@ -726,7 +942,7 @@ function onVisibleRows(rows: ContainerSummary[]): void {
   const changed = rows.length !== visibleContainers.value.length ||
     rows.some((row, index) => row.id !== visibleContainers.value[index]?.id)
   visibleContainers.value = rows
-  if (changed && virtualRowsEnabled.value) {
+  if (changed && trackVisibleContainers.value) {
     void syncBoard()
     clearTimeout(visibleHealthTimer)
     visibleHealthTimer = setTimeout(() => void refreshHealth(), 200)
@@ -735,7 +951,7 @@ function onVisibleRows(rows: ContainerSummary[]): void {
 
 async function syncBoard(): Promise<void> {
   const ids = metricsEnabled.value
-    ? (virtualRowsEnabled.value ? visibleContainers.value : containers.value)
+    ? (trackVisibleContainers.value ? visibleContainers.value : containers.value)
         .filter((container) => container.state === 'running').map((c) => c.id)
     : []
 
@@ -817,13 +1033,51 @@ function onKill(container: ContainerSummary): void {
 }
 
 /**
+ * 手机端的**资源名称确认**目标（设计稿 10-operations 第 7 张图）。
+ *
+ * ⚠️ `null` = 当前没有待确认的删除。
+ */
+const dangerTarget = ref<ContainerSummary | null>(null)
+
+/** 名称确认对话框是否打开。 */
+const dangerConfirmVisible = ref(false)
+
+/** 待确认的容器是否正在运行（决定要不要提示「需要强制删除」）。 */
+const dangerRunning = computed(
+  () => dangerTarget.value !== null && isActiveContainer(dangerTarget.value)
+)
+
+watch(dangerConfirmVisible, (open) => {
+  // 关掉对话框就把目标清掉：留着会让下一行的删除按钮继承上一次的确认状态。
+  if (!open) dangerTarget.value = null
+})
+
+watch(isMobile, (narrow) => {
+  // ⚠️ 旋转离开手机布局时必须**主动关掉**确认框：
+  // 组件带 `v-if="isMobile"`，离开时它被卸载但 `dangerConfirmVisible` 仍是 `true`，
+  // 转回手机就会**重新弹出一个还开着的确认框**——用户刚-rotated 回来就看到一个陌生对话框。
+  if (!narrow) dangerConfirmVisible.value = false
+})
+
+/**
  * 删除容器。
  *
  * 运行中的容器需要 `force`，而 force 会跳过优雅停止——容器内未落盘的数据会丢，
  * 这是不可逆的。因此默认**不**勾选强制，提示必须出现在确认框里而不是藏进按钮 tooltip。
+ *
+ * ⚠️ **手机端走「资源名称确认」**（`MobileDangerConfirm`）：
+ * 触屏上「误触就删掉一个容器」的概率远高于鼠标，而容器有名字 ⇒
+ * 让用户**输入名字**来确认「我知道删的是哪一个」。
+ * 桌面上保留 `ElMessageBox.confirm`——本次改动的范围是移动端，不动桌面交互。
  */
 async function onRemove(container: ContainerSummary): Promise<void> {
   const running = isActiveContainer(container)
+
+  if (isMobile.value) {
+    dangerTarget.value = container
+    dangerConfirmVisible.value = true
+    return
+  }
 
   try {
     // 用 VNode 而不是带 `\n` 的字符串：EP 的 message 走 `innerText` 渲染，
@@ -848,6 +1102,23 @@ async function onRemove(container: ContainerSummary): Promise<void> {
   }
 
   await runAction(container, () => removeContainer(hostId.value, container.id, running))
+}
+
+/**
+ * 名称匹配后真正删除。
+ *
+ * ⚠️ 目标与「是否运行中」都要**在清空状态之前**取出来：
+ * `dangerTarget` 一被清空，`dangerRunning` 就跟着变成 `false`。
+ */
+async function confirmDangerRemove(): Promise<void> {
+  const target = dangerTarget.value
+  if (target === null) return
+
+  const running = isActiveContainer(target)
+  dangerConfirmVisible.value = false
+  dangerTarget.value = null
+
+  await runAction(target, () => removeContainer(hostId.value, target.id, running))
 }
 
 async function goToPage(next: number): Promise<void> {
@@ -953,8 +1224,23 @@ async function batchRun(
     const done = targets.length - failed.length
     if (failed.length === 0) {
       ElMessage({ type: 'success', message: t('container.batch.done', { action: label, count: done }) })
+    } else if (isMobile.value) {
+      // ⚠️ 手机端开**逐项结果面板**（设计稿第 9 张图）：
+      // 名字 + 原因一起列出来，原因才是用户下一步的依据。
+      batchResultTitle.value = t('mobile.containers.batchResultTitle', { action: label })
+      batchResultItems.value = targets.map((container) => {
+        const failure = failed.find((item) => item.name === container.name)
+        return {
+          name: container.name,
+          reason: failure?.reason,
+          detail: failure ? undefined : t('mobile.batch.successDetail')
+        }
+      })
+      batchResultSucceeded.value = done
+      batchResultFailed.value = failed.length
+      batchResultVisible.value = true
     } else {
-      // 名字 + 原因一起报出来：原因才是用户下一步的依据
+      // 桌面上保留原来的 toast（本次改动的范围是移动端）
       const details = failed.map((item) => `${item.name}（${item.reason}）`).join('、')
 
       ElMessage({
@@ -971,6 +1257,16 @@ async function batchRun(
   } finally {
     await load()
     batchBusy.value = false
+
+    // ⚠️ **只保留失败的那几条**：成功的已经不在列表里了，
+    // 失败的要留着，用户才能直接再点一次批量动作重试（不用重新勾一遍）。
+    //
+    // ⚠️ **只在手机端做**：桌面的勾选由 `ContainerListTable` 自己维护，
+    // 直接改 `selected` 会被表格自己的 `selection-change` 覆盖回去。
+    if (isMobile.value && failed.length > 0) {
+      const failedNames = new Set(failed.map((item) => item.name))
+      selected.value = targets.filter((container) => failedNames.has(container.name))
+    }
   }
 }
 
@@ -1316,7 +1612,10 @@ watch(
     if (!id) return
 
     startPolling()
-    pageIndex.value = 0
+    pageIndex.value = (isMobile.value ? sourcePage() : undefined) ?? 0
+    collapsedGroups.value.clear()
+    selecting.value = false
+    visibleContainers.value = []
     error.value = null
     // 换主机等于换了一批完全不同的行：不清选择的话，批量删除会作用到上一台主机的容器上
     selected.value = []
@@ -1325,6 +1624,12 @@ watch(
     imageUpdateResults.value = {}
     void board.stop()
     void load().then(() => {
+      if (!error.value && isMobile.value) {
+        const virtualScroll = pageSize.value === PAGE_SIZE_ALL
+          ? (id: string) => mobileList.value?.scrollTo(id)
+          : undefined
+        void restoreScroll(virtualScroll)
+      }
       startHealthPolling()
       // ⚠️ **自动检查一次**：镜像更新的标记是这一页最有价值的信号之一，
       // 却要用户先点一次「全部检查」才出现——那等于让功能自己隐身
@@ -1351,7 +1656,10 @@ onMounted(() => {
 })
 
 watch(() => prefs.containerRefreshSeconds, startPolling)
-onBeforeUnmount(stopPolling)
+onBeforeUnmount(() => {
+  disposed = true
+  stopPolling()
+})
 onBeforeUnmount(stopHealthPolling)
 
 /**
@@ -1426,7 +1734,49 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
+    <MobileContainerList
+      v-if="isMobile"
+      ref="mobileList"
+      :host-id="hostId"
+      :filter="{ search, label: labelFilter, state: stateFilter, sortField, sortOrder, pageSize }"
+      :state-items="stateFilterItems"
+      :loading="loading"
+      :error="error"
+      :empty-description="emptyDescription"
+      :total="total"
+      :page-index="pageIndex"
+      :page-count="pageCount"
+      :grouping="grouping"
+      :grouped="viewMode === 'group'"
+      :collapsed="collapsedGroups"
+      :selecting="selecting"
+      :selected="selected"
+      :busy-ids="busyIds"
+      :busy-projects="busyProjects"
+      :batch-busy="batchBusy"
+      :health="healthMap"
+      :image-updates="imageUpdateResults"
+      :batch-reason="mobileBatchReason"
+      @apply="applyMobileFilter"
+      @refresh="load"
+      @create="createDialogVisible = true"
+      @image-updates="updateDrawerVisible = true"
+      @change-view="onViewModeChange(viewMode === 'list' ? 'group' : 'list')"
+      @select-mode="setMobileSelection"
+      @selection="onSelectionChange"
+      @page="goToPage"
+      @open="openInspect"
+      @action="onRowAction"
+      @batch="onBatchAction"
+      @visible-rows="onVisibleRows"
+      @toggle-group="toggleGroup"
+      @open-group="openComposeDetail"
+      @stop-group="stopComposeGroup"
+      @filter-open="mobileFilterOpen = $event"
+    />
+
     <PageHeader
+      v-if="!isMobile"
       icon="i-carbon-cube"
       :title="t('nav.containers')"
       :title-tip="t('page.containers.subtitle')"
@@ -1490,7 +1840,7 @@ onBeforeUnmount(() => {
       </template>
     </PageHeader>
 
-    <SectionCard density="flush">
+    <SectionCard v-if="!isMobile" density="flush">
       <template #actions>
         <!--
           列表工具条（搜索 + 批量动作 + 刷新 + 显示列）。
@@ -1523,7 +1873,7 @@ onBeforeUnmount(() => {
             </el-input>
             <el-input
               v-model="labelFilter"
-              class="!w-full max-sm:!flex-none sm:!w-40"
+              class="!w-full mobile:!flex-none sm:!w-40"
               clearable
               :aria-label="t('container.filter.label')"
               :placeholder="t('container.filter.label')"
@@ -1693,6 +2043,8 @@ onBeforeUnmount(() => {
           :containers="grouping.standalone"
           :groups="grouping.groups"
           :grouped="viewMode === 'group'"
+          :expanded-group-keys="grouping.groups.filter(({ key }) => !collapsedGroups.has(key)).map(({ key }) => key)"
+          @toggle-group="toggleGroup"
           :virtual="virtualRowsEnabled"
           :image-updates="imageUpdateResults"
           :selected-rows="selected"
@@ -1783,7 +2135,7 @@ onBeforeUnmount(() => {
              是可见可点的，不再需要先猜「总数是否超过每页条数」。
              `disabled` 绑 loading：轮询与刷新期间禁掉，防止连点翻出重复页。 -->
         <ListPagination
-          supports-unpaged
+          :supports-unpaged="supportsUnpaged"
           :total="total"
           :loading="loading"
           :page-index="pageIndex"
@@ -1808,6 +2160,7 @@ onBeforeUnmount(() => {
       「改两个页面」，而漏改的那个症状是「列表页有、详情页没有」。
     -->
     <ContainerOperationDialogs
+      ref="operationDialogs"
       :host-id="hostId"
       :target="operationTarget"
       @done="onOperationDone"
@@ -1838,5 +2191,43 @@ onBeforeUnmount(() => {
       @check-one="(id) => checkImageUpdates(containers.find((item) => item.id === id))"
       @apply="applyImageUpdates"
     />
+
+    <!--
+      手机端的**批量结果**（设计稿 10-operations 第 9 张图）。
+
+      ⚠️ 失败项**留在列表的选区里**（见 `batchRun` 的 finally），
+      所以面板关掉后可以直接再点一次批量动作重试。
+    -->
+    <MobileBatchResult
+      v-if="isMobile"
+      v-model="batchResultVisible"
+      :title="batchResultTitle"
+      :subtitle="t('mobile.containers.batchSubtitle', { host: hostId, count: batchResultItems.length })"
+      :items="batchResultItems"
+      :succeeded="batchResultSucceeded"
+      :failed="batchResultFailed"
+      @refresh="load"
+    />
+
+    <!--
+      手机端的**资源名称确认**（设计稿 10-operations 第 7 张图）。
+
+      ⚠️ 只在手机呈现时挂载：桌面走 `ElMessageBox.confirm`。
+      ⚠️ 副标题里带主机名与资源名，**运行中的容器还要额外提示强制删除的后果**——
+      「正在运行」这条信息在桌面是确认框里的一行，在手机上也必须同样显眼。
+    -->
+    <MobileDangerConfirm
+      v-if="isMobile"
+      v-model="dangerConfirmVisible"
+      mode="name"
+      :host="hostId"
+      :action="t('common.delete')"
+      :object-name="dangerTarget?.name ?? ''"
+      @confirm="confirmDangerRemove"
+    >
+      <p v-if="dangerRunning" class="text-xs text-status-warn">
+        {{ t('container.confirm.remove.running') }}
+      </p>
+    </MobileDangerConfirm>
   </div>
 </template>

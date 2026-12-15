@@ -1,4 +1,5 @@
 import { getCurrentScope, onScopeDispose, readonly, ref, type Ref } from 'vue'
+import { MOBILE_MEDIA_QUERY } from '@/utils/mobile-breakpoint'
 
 /**
  * 响应式媒体查询：返回一个随视口宽度变化而更新的布尔值。
@@ -23,7 +24,7 @@ import { getCurrentScope, onScopeDispose, readonly, ref, type Ref } from 'vue'
  *
  * `sm` = 640px（见 `docs/ui-guidelines.md`）。`max-sm` 即「小于 640px」。
  * 注意 `max-sm`（≤639px）与 `sm`（≥640px）是**互斥**的两个区间，
- * 因此同一条规则上同时写 `max-sm:` 与 `sm:` 变体不会打架。
+ * 因此同一条规则上同时写 `mobile:` 与 `sm:` 变体不会打架。
  */
 export function useMediaQuery(query: string): Readonly<Ref<boolean>> {
   const matches = ref(false)
@@ -52,11 +53,15 @@ export function useMediaQuery(query: string): Readonly<Ref<boolean>> {
 }
 
 /**
- * 窄屏判定（< 640px）。
+ * 手机布局判定。
  *
- * 与 `docs/ui-guidelines.md` 的移动端约定、`styles/main.css` 里
- * `@media (max-width: 639px)` 的那一块是同一个断点。
+ * 与 `styles/main.css` 的窄屏块、`useMobileLayout` 是**同一个媒体查询**
+ * （见 `utils/mobile-breakpoint.ts`）。
+ *
+ * ⚠️ 名字叫 `useIsNarrow` 是历史遗留：它现在的口径已经是「手机布局」
+ * （含粗指针的 ≤1023px），不再是单纯的「窄」。要改手机布局的判定，
+ * 改 `MOBILE_MEDIA_QUERY` 一处即可，**不要在这里另写一份**。
  */
 export function useIsNarrow(): Readonly<Ref<boolean>> {
-  return useMediaQuery('(max-width: 639px)')
+  return useMediaQuery(MOBILE_MEDIA_QUERY)
 }

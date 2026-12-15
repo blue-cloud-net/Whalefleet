@@ -21,6 +21,12 @@ import {
 // ⚠️ 同上：写在 `.ts` 里 ⇒ 必须 safelist，否则图标会静默恢复成 1.2em 的压扁形。
 import { ICON_BOX_TOKENS } from './src/components/common/icon-box-style'
 
+// 手机 / 桌面布局的媒体查询。
+// ⚠️ 必须与 `src/composables/useMobileLayout.ts`（JS 侧）与 `src/styles/main.css`
+// （全局窄屏块）**逐字同源**：口径不一致会出现「手机壳套桌面 CSS」。
+// 守卫测试 `tests/mobile-breakpoint.spec.ts` 会比对这三处。
+import { MOBILE_MEDIA_QUERY, DESKTOP_MEDIA_QUERY } from './src/utils/mobile-breakpoint'
+
 const require = createRequire(import.meta.url)
 
 /** Carbon 图标集：图标名是否存在，唯一的事实来源 */
@@ -205,6 +211,44 @@ export default defineConfig({
       warn: true
     })
   ],
+  // ===== 手机 / 桌面变体 =====
+  //
+  // ⚠️ **不要用 UnoCSS 自带的 `sm:` / `max-sm:` 表达「手机布局」**：
+  // 它们只知道宽度（640），而 0.20.0 的手机布局还包括
+  // 「主指针是粗指针且宽度 ≤ 1023」（手机横屏、平板）。
+  // 两边口径不一致 ⇒ 手机横屏会出现「手机壳套桌面 CSS」，
+  // 页头操作区拿到桌面那套「不许压缩」的规则 ⇒ **横向溢出**，
+  // 而「零页面级横向溢出」是 0.20.0 的硬验收项。
+  //
+  // 这里的两个变体与 `src/utils/mobile-breakpoint.ts` 的常量**逐字同源**。
+  variants: [
+    (matcher) => {
+      if (!matcher.startsWith('mobile:')) return
+      return {
+        matcher: matcher.slice('mobile:'.length),
+        // ⚠️ 必须用 `handle` + `parent`，**不能用 `selector`**：
+        // `selector` 拿到的是**未转义**的选择器，产物里会写成 `.mobile:order-2`，
+        // 冒号没转义 ⇒ PostCSS 直接报 `Unknown word .mobile`（dev server 整页 500）。
+        // `parent` 走 UnoCSS 自己的转义与包裹逻辑，与内置断点变体同一条路径。
+        handle: (input, next) => next({
+          ...input,
+          parent: `${input.parent ? `${input.parent} $$ ` : ''}@media ${MOBILE_MEDIA_QUERY}`,
+          parentOrder: 3000
+        })
+      }
+    },
+    (matcher) => {
+      if (!matcher.startsWith('desktop:')) return
+      return {
+        matcher: matcher.slice('desktop:'.length),
+        handle: (input, next) => next({
+          ...input,
+          parent: `${input.parent ? `${input.parent} $$ ` : ''}@media ${DESKTOP_MEDIA_QUERY}`,
+          parentOrder: 3001
+        })
+      }
+    }
+  ],
   theme: {
     colors: {
       // 三色主题：blue（默认）/ green / purple，由 useTheme 注入 CSS 变量覆盖
@@ -310,10 +354,17 @@ export default defineConfig({
         'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ring-1 ring-inset transition-colors duration-200',
 
       // ===== 文本 =====
-      // 标题字号随密度档收窄一档（xl/2xl → lg/xl）：数据密集的控制台里，
-      // 页面标题不是主角，表格才是。
+      // 页面标题 20px（`text-xl`）。
+      //
+      // ⚠️ 原先是 `text-lg sm:text-xl` ⇒ **< 640px 时是 18px**，
+      // 于是手机竖屏下这一族页面（设置页、主机指标帮助页）的标题
+      // 比其它手机页（概览 / 主机管理 / 列表页，统一 `text-xl`）矮一号——
+      // 同一个产品里两种标题高度，看着像另一个层级。
+      //
+      // 改成 `text-xl` **只影响 < 640px**：≥640px 本来就是 `sm:text-xl`（20px），
+      // 桌面端（≥1024px）**零变化**。
       'app-page-title':
-        'flex items-center gap-2.5 text-lg sm:text-xl font-semibold tracking-tight text-content-strong',
+        'flex items-center gap-2.5 text-xl font-semibold tracking-tight text-content-strong',
       'app-page-subtitle': 'mt-1.5 text-sm leading-relaxed text-content-muted',
 
       // ===== 排版辅助 =====

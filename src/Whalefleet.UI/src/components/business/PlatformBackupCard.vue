@@ -13,6 +13,7 @@ const { t } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
 const file = ref<File>()
+const fileInput = ref<HTMLInputElement | null>(null)
 const receipt = ref('')
 const password = ref('')
 const pending = ref(false)
@@ -54,6 +55,16 @@ function chooseFile(event: Event) {
   receipt.value = ''
   password.value = ''
   feedback.value = ''
+}
+
+/**
+ * 打开系统文件选择器。
+ *
+ * ⚠️ 原生 `<input type="file">` **视觉隐藏**（`class="hidden"`），
+ * 由可见按钮代劳——原生控件在手机上只有 27px 高，且样式与文案都不可控。
+ */
+function pickFile(): void {
+  fileInput.value?.click()
 }
 
 async function pollExport(ticket: string) {
@@ -241,7 +252,26 @@ onUnmounted(() => {
         <el-button v-else :disabled="busy || !!exportTicket" @click="startExport">{{ t('backup.startExport') }}</el-button>
         <p v-if="exportState" role="status">{{ t(exportMessages[exportState]) }}</p>
         <div class="flex flex-wrap items-center gap-3">
-          <input type="file" accept=".zip,application/zip" :aria-label="t('backup.choose')" :disabled="busy" @change="chooseFile">
+          <!--
+            文件选择（批次 D5）。
+            ⚠️ 原生 `<input type="file">` 在手机上实测只有 **265×27**——
+            高度不足 44px，而它是这一行里唯一的输入控件。
+            改成「隐藏原生 input + 可见按钮」（与 `FileBrowser` 同一范式）：
+            原生控件在移动端的选择器与文案都无法控制，而按钮能。
+          -->
+          <input
+            ref="fileInput"
+            type="file"
+            accept=".zip,application/zip"
+            class="hidden"
+            :aria-label="t('backup.choose')"
+            :disabled="busy"
+            @change="chooseFile"
+          />
+          <el-button class="!min-h-11" :disabled="busy" @click="pickFile">
+            {{ t('backup.choose') }}
+          </el-button>
+          <span v-if="file" class="text-sm break-all">{{ file.name }}</span>
           <el-button :disabled="!file || busy" @click="stage">{{ t('backup.validate') }}</el-button>
         </div>
         <template v-if="receipt">

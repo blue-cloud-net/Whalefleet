@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue'
+import { ref, watch, type Ref } from 'vue'
 import { createVirtualScroller, type VirtualScroller, type VirtualWindow } from '@/utils/virtual-rows'
 
 /**
@@ -52,6 +52,16 @@ export function useVirtualRows(options: UseVirtualRowsOptions) {
   function recompute(): void {
     view.value = scroller.window(scrollTop.value, options.viewportHeight.value, overscan)
   }
+
+  // 视口高度变了 → 窗口要重算。
+  //
+  // ⚠️ **这不是「顺手」的**：旋转屏幕、或日志页的工具条收起/展开，
+  // 视口高度都变了，而高度是 `window()` 的入参。
+  // 不重算的话，渲染窗口仍按旧高度算 ⇒ 底部少渲染几行（滚到底也看不到），
+  // 或者多渲染一堆看不见的行。
+  watch(options.viewportHeight, () => {
+    recompute()
+  })
 
   /**
    * 重置（首次加载 / 行高模式变化）。
@@ -111,6 +121,16 @@ export function useVirtualRows(options: UseVirtualRowsOptions) {
     recompute()
   }
 
+  /**
+   * 某一行顶部距内容顶部的偏移（px）。
+   *
+   * @param index 行索引。
+   * @returns 偏移（px）。
+   */
+  function offsetOf(index: number): number {
+    return scroller.offsetOf(index)
+  }
+
   return {
     view,
     scrollTop,
@@ -119,6 +139,7 @@ export function useVirtualRows(options: UseVirtualRowsOptions) {
     prepend,
     measure,
     onScroll,
+    offsetOf,
     get count(): number {
       return count
     }

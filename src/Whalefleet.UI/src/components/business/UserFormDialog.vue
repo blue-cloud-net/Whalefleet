@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { createUser } from '@/api/user'
 import { listRoles } from '@/api/role'
 import { roleText } from '@/utils/roles'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
 import type { RoleSummary } from '@/types/api'
 
 /**
@@ -34,6 +35,17 @@ const roleChoice = ref('')
 const roles = ref<RoleSummary[]>([])
 const submitting = ref(false)
 const errorMessage = ref<string | null>(null)
+
+/** 错误提示块（手机端要把它滚进可视区）。 */
+const errorRef = ref<HTMLElement | null>(null)
+
+/**
+ * 手机上的**全屏单栏**表单（0.20.0 移动端适配，任务 S14）。
+ *
+ * 内容区自己滚，取消 / 创建固定在底部；
+ * 软键盘弹起时提交按钮仍然够得着。
+ */
+const { mobile, dirty, style, close, beforeClose } = useMobileFormDialog(visible, submitting)
 
 /** 表单内联校验：只在用户真的填了之后才报，避免一打开就满屏红字。 */
 const passwordIssue = computed(() => {
@@ -65,8 +77,20 @@ watch(visible, (open) => {
   password.value = ''
   roleChoice.value = ''
   errorMessage.value = null
+  dirty.value = false
 
   void loadRoles()
+})
+
+/**
+ * 有输入 ⇒ 算草稿。
+ *
+ * ⚠️ 「离开时问一次要不要放弃」只在**真的有输入**时才有意义：
+ * 打开后什么都不填就退出，不该被拦住。
+ */
+watch([username, password, roleChoice], () => {
+  if (!visible.value) return
+  dirty.value = username.value.length > 0 || password.value.length > 0 || roleChoice.value.length > 0
 })
 
 /**
@@ -106,12 +130,28 @@ async function submit(): Promise<void> {
   } catch (e) {
     // 1200（用户名已存在）/ 1202（弱口令）都落在这里，文案由错误码映射给出
     errorMessage.value = e instanceof Error ? e.message : String(e)
+    // ⚠️ 手机上错误提示在表单**末尾**：不滚过去的话，
+    // 用户只看到按钮转圈变回可点，却不知道自己错在哪。
+    void nextTick(() => {
+      if (mobile.value) errorRef.value?.scrollIntoView({ block: 'center' })
+    })
   } finally {
     submitting.value = false
   }
 }
 
-function close(): void {
+/**
+ * 取消。
+ *
+ * ⚠️ 手机上走 `close()`（带草稿保护）：填了密码又退出要问一次。
+ * 桌面上保持原来的「直接关闭」——桌面没有草稿保护这回事。
+ */
+function cancel(): void {
+  if (mobile.value) {
+    close()
+    return
+  }
+
   visible.value = false
 }
 </script>
@@ -121,20 +161,31 @@ function close(): void {
     v-model="visible"
     :title="t('user.create.title')"
     width="min(520px, 92vw)"
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
+    :style="style"
+    :before-close="beforeClose"
     :close-on-click-modal="!submitting"
     :close-on-press-escape="!submitting"
+    :footer-class="mobile
+      ? 'sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-line-subtle bg-surface-card'
+      : ''"
   >
     <el-form label-position="top" @submit.prevent>
-      <el-form-item :label="t('user.form.username')" required>
+      <!--
+        ⚠️ 字段错误用 `el-form-item` 的 `error` 属性：Element Plus 会把它渲染在
+        字段**下方**，并给表单项加上 `is-error` 类（滚动定位靠这个类）。
+        ⚠️ 弱口令提示是**中性信息**（不是错误），所以仍然用普通段落。
+      -->
+      <el-form-item :label="t('user.form.username')" required :error="usernameIssue ?? undefined">
         <el-input
           v-model="username"
           :placeholder="t('user.form.usernamePlaceholder')"
           :disabled="submitting"
         />
-        <p v-if="usernameIssue" class="mt-1 text-xs text-status-down">{{ usernameIssue }}</p>
       </el-form-item>
 
-      <el-form-item :label="t('user.form.password')" required>
+      <el-form-item :label="t('user.form.password')" required :error="passwordIssue ?? undefined">
         <el-input
           v-model="password"
           type="password"
@@ -143,8 +194,7 @@ function close(): void {
           :placeholder="t('user.form.passwordPlaceholder')"
           :disabled="submitting"
         />
-        <p v-if="passwordIssue" class="mt-1 text-xs text-status-down">{{ passwordIssue }}</p>
-        <p v-else class="mt-1 text-xs text-content-muted">{{ t('user.form.passwordHint') }}</p>
+        <p v-if="!passwordIssue" class="mt-1 text-xs text-content-muted">{{ t('user.form.passwordHint') }}</p>
       </el-form-item>
 
       <el-form-item :label="t('user.form.role')">
@@ -161,18 +211,26 @@ function close(): void {
         <p class="mt-1 text-xs text-content-muted">{{ t('user.form.roleHint') }}</p>
       </el-form-item>
 
-      <el-alert
-        v-if="errorMessage"
-        class="mt-3"
-        type="error"
-        :closable="false"
-        :title="errorMessage"
-      />
+      <!--
+        ⚠️ 外层用**普通 div**而不是直接给 `el-alert` 加 ref：
+        组件 ref 拿到的是组件实例，`scrollIntoView` 不在它上面。
+      -->
+      <div v-if="errorMessage" ref="errorRef" class="mt-3">
+        <el-alert type="error" :closable="false" :title="errorMessage" />
+      </div>
     </el-form>
 
     <template #footer>
-      <el-button :disabled="submitting" @click="close">{{ t('common.cancel') }}</el-button>
-      <el-button type="primary" :loading="submitting" :disabled="!canSubmit" @click="submit">
+      <el-button :class="mobile ? 'flex-1' : ''" :disabled="submitting" @click="cancel">
+        {{ t('common.cancel') }}
+      </el-button>
+      <el-button
+        :class="mobile ? 'flex-1' : ''"
+        type="primary"
+        :loading="submitting"
+        :disabled="!canSubmit"
+        @click="submit"
+      >
         {{ t('user.create.submit') }}
       </el-button>
     </template>

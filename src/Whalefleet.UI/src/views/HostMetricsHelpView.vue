@@ -146,9 +146,14 @@ watch(() => route.hash, scrollToHash)
 
         <ul class="space-y-1">
           <li v-for="section in sections" :key="section.id">
+            <!--
+              ⚠️ 触控目标不小于 44px（`min-h-11`）。
+              这里原先是 `py-1` ⇒ 实测高度只有 28px——在手机上是个难点。
+              `items-center` 让文字在加高后的行里仍然居中。
+            -->
             <RouterLink
               :to="{ name: 'host-metrics-help', hash: `#${section.id}` }"
-              class="block rounded px-2 py-1 text-sm hover:bg-surface-card-hover"
+              class="flex min-h-11 items-center rounded px-2 py-1 text-sm hover:bg-surface-card-hover"
               :class="
                 activeSection === section.id
                   ? 'bg-surface-card-hover font-medium text-content-strong'

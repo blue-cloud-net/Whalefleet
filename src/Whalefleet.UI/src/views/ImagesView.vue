@@ -1,8 +1,18 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from 'vue'
+import { computed, h, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
+import MobileResourceList from '@/components/common/MobileResourceList.vue'
+import MobileResourceCard from '@/components/common/MobileResourceCard.vue'
+import MobileDangerConfirm from '@/components/common/MobileDangerConfirm.vue'
+import MobileBatchResult from '@/components/common/MobileBatchResult.vue'
+import type { MobileBatchResultItem } from '@/components/common/MobileBatchResult.vue'
+import type { MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import type { MobileStateAction, MobileStateKind } from '@/components/common/MobileStateBlock.vue'
+import StatusBadge from '@/components/common/StatusBadge.vue'
+import { useMobileLayout } from '@/composables/useMobileLayout'
+import { useHideMobileBottomBar } from '@/composables/useHideMobileBottomBar'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -20,6 +30,7 @@ import ImageSize from '@/components/business/ImageSize.vue'
 import { onActionRequest } from '@/composables/useActionBus'
 import { useListSearch } from '@/composables/useListSearch'
 import { batchRemoveImages, listImages, removeImage, type ImageSortField } from '@/api/image'
+import { probeContainerImageUpdates } from '@/api/image-update'
 import { ApiRequestError } from '@/api'
 import {
   DANGLING_IMAGE_LABEL,
@@ -31,7 +42,9 @@ import {
 import { formatDateTime } from '@/utils/datetime'
 import { TIP_DELAY_MS } from '@/utils/tooltip'
 import { PAGE_SIZE_ALL, usePreferencesStore } from '@/stores/preferences'
-import type { ImageSummary } from '@/types/api'
+import { useAuthStore } from '@/stores/auth'
+import { ErrorCode } from '@/types/api'
+import type { BatchOperationFailure, ImageSummary } from '@/types/api'
 
 /**
  * 镜像列表页（0.0.12）。
@@ -43,10 +56,25 @@ import type { ImageSummary } from '@/types/api'
  *    「我搜了没结果」与「后端说没结果」两种真相并存，规则漂移时无法判断谁对。
  * 3. **删除后必须说明被解绑的标签**：一个镜像 ID 常挂多个标签，删掉其中一个时
  *    镜像本体仍在。不说明就会出现「我明明删了，列表里另一个标签还在」的困惑。
+ *
+ * ## 手机呈现（0.20.0，任务 A6-2 / B6-1）
+ *
+ * - **卡片摘要固定三样**：仓库与标签（卡片标题）、大小、可更新提示。
+ *   其余信息（其余标签数）只在**同一个家族**内补充，不另起第四类摘要。
+ * - **页头只有两个入口**：一个「筛选」（搜索 + 排序在同一个面板里）、
+ *   一个页面级 `⋯`（拉取 / 构建 / 导入 / 刷新 / 清理 + 批量选择）。
+ * - **六态反馈**：加载 / 空清单 / 筛选无结果 / 权限不足 / 请求失败 / 主机离线。
+ *   离线且没有快照时显示「状态未知」，**不写 0**——「连不上」与「什么都没有」
+ *   是两回事，混淆会让人白排查半天。
+ * - **切换呈现保留批量选区**：手机卡片上的勾选与桌面表格的勾选是同一份 `selected`，
+ *   断点切换时必须互相还原，否则用户刚选好的目标会在切换后消失。
+ * - **从详情返回还原查询与锚点**：见本文件的「列表来源记录」。
  */
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
+const mobile = useMobileLayout()
 
 const images = ref<ImageSummary[]>([])
 const total = ref(0)
@@ -60,6 +88,14 @@ const pageIndex = ref(0)
 const pageSize = ref<number>(usePreferencesStore().pageSize)
 const loading = ref(false)
 const error = ref<string | null>(null)
+/**
+ * 失败时的**错误码**。
+ *
+ * ⚠️ 错误文案只说「失败了」，说不出「为什么失败」——而手机上的三种失败
+ * 要走完全不同的出口：主机离线（连不上）、权限不足（该找管理员）、一般失败（重试）。
+ * 光看文案分不出来，所以这里额外留住错误码。
+ */
+const errorCode = ref<number | null>(null)
 /** 正在删除的镜像 id：让对应按钮转圈，而不是整页转圈 */
 const busyIds = ref<Set<string>>(new Set())
 const pullDialogVisible = ref(false)
@@ -111,6 +147,40 @@ const sortOrder = ref<'asc' | 'desc'>('desc')
 /** 批量删除选中的镜像 */
 const selected = ref<ImageSummary[]>([])
 const batchBusy = ref(false)
+/** 桌面表格实例：切换呈现时用它还原勾选。 */
+const tableRef = ref<TableInstance | null>(null)
+/**
+ * 正在**还原**表格勾选。
+ *
+ * ⚠️ 必须有这个闸门：`toggleRowSelection` 会触发 `selection-change`，
+ * 而那一刻表格刚刚挂载、它自己也会抛一次「选区为空」——
+ * 不挡住的话，手机侧刚选好的目标会在切回桌面时凭空消失。
+ */
+const restoringSelection = ref(false)
+/** 批量删除的逐项失败：手机上逐条显示「目标 + 原因」 */
+const batchFailures = ref<BatchOperationFailure[]>([])
+/** 批量删除成功了几项（结果面板的汇总行） */
+const batchSucceeded = ref(0)
+const batchResultVisible = ref(false)
+/**
+ * 批量结果的**逐项清单**（成功与失败都在里面）。
+ *
+ * ⚠️ 只留失败项是不够的：用户要确认的是「**哪几个**没删掉」，
+ * 而这份清单同时也是「哪几个删掉了」的凭据。
+ */
+const batchResultItems = ref<MobileBatchResultItem[]>([])
+
+/**
+ * 待删除的镜像（危险确认对话框用）。
+ *
+ * ⚠️ 用「打开对话框」而不是「在对话框里等结果」：
+ * 确认框要显示的是**这一条**镜像的引用与在用容器数，
+ * 弹出来之前就得把对象定下来。
+ */
+const removeTarget = ref<ImageSummary | null>(null)
+const removeVisible = ref(false)
+/** 删除请求进行中（确认按钮转圈且禁用）。 */
+const removeBusy = ref(false)
 
 // 命令面板 / 快捷键的「拉取镜像」经动作总线转到这里（对话框开关仍归本页所有）
 onActionRequest('pullImage', () => {
@@ -144,6 +214,10 @@ async function load(): Promise<void> {
   if (!hostId.value) return
 
   loading.value = true
+  // ⚠️ 重试时先把上一次的错误清掉：否则点下「重试」的一瞬间仍然是错误块，
+  // 用户看到的是「重试了还是报错」，而请求其实已经发出去了。
+  error.value = null
+  errorCode.value = null
   try {
     const result = await listImages(hostId.value, listParams())
 
@@ -155,8 +229,14 @@ async function load(): Promise<void> {
     // 之后新增到 60 个镜像就再也看不到全部了——而用户当初要的就是"全都列出来"。
     if (pageSize.value !== PAGE_SIZE_ALL) pageSize.value = result.pageSize
     error.value = null
+    errorCode.value = null
+
+    // 手机侧才探测更新：桌面表格没有「可更新」这一列，
+    // 多发一次请求就是纯粹的行为变化（桌面零回归的要求）。
+    if (mobile.value) void probeImageUpdates()
   } catch (e) {
     error.value = e instanceof ApiRequestError ? e.message : String(e)
+    errorCode.value = e instanceof ApiRequestError ? e.code : null
   } finally {
     loading.value = false
   }
@@ -172,6 +252,15 @@ const { keyword: search, schedule: scheduleSearch, searchNow } = useListSearch(a
   await load()
 })
 
+/**
+ * 有没有启用**筛选**条件。
+ *
+ * ⚠️ 排序**不算**筛选：排序不改变结果集，只有关键字会。
+ * 把它算进去的话，用户只是换了个排序顺序就会被告知「筛选无结果」——
+ * 然后「清除筛选」清不掉任何东西（因为关键字本来就是空的）。
+ */
+const hasFilter = computed(() => search.value.trim().length > 0)
+
 function markBusy(id: string, busy: boolean): void {
   const next = new Set(busyIds.value)
   if (busy) next.add(id)
@@ -179,42 +268,163 @@ function markBusy(id: string, busy: boolean): void {
   busyIds.value = next
 }
 
+/* ==================================================================
+ * 手机端：可更新提示
+ * ================================================================== */
+
 /**
- * 删除镜像。
+ * 有更新的**镜像引用**集合（`仓库:标签` 形态）。
+ *
+ * ⚠️ **口径说明（与设计稿的差异，务必照实说）**：
+ * 后端目前只有「**按容器**探测镜像更新」的端点（`probe-containers`），
+ * 没有「按任意镜像标签查有没有新版」的端点。因此这里的结论是
+ * **容器口径的聚合**：某个镜像被某个容器使用、且那个容器的探测结论是
+ * 「有更新」时，卡片上才挂「可更新」徽标。
+ *
+ * 没被任何容器使用的镜像拿不到结论 ⇒ **不挂徽标**，而不是挂「已是最新」——
+ * 后者是在编造一次根本没做过的检查。
+ */
+const updatableRefs = ref<Set<string>>(new Set())
+
+/**
+ * 探测镜像更新。
+ *
+ * 失败静默：徽标只是提示，探测不到不该让整个列表变成错误块。
+ */
+async function probeImageUpdates(): Promise<void> {
+  if (!hostId.value) return
+
+  const host = hostId.value
+  try {
+    const results = await probeContainerImageUpdates(host)
+    // 换主机后回来的旧响应必须丢弃：它属于上一台主机。
+    if (hostId.value !== host) return
+
+    const next = new Set<string>()
+    for (const result of results) {
+      if (result.state === 'available' && result.imageReference) next.add(result.imageReference)
+    }
+    updatableRefs.value = next
+  } catch {
+    // 静默：见上。
+  }
+}
+
+/** 去掉 `latest` 后缀（容器用 `nginx` 起的，与镜像的 `nginx:latest` 是同一个）。 */
+function withoutLatest(reference: string): string {
+  return reference.endsWith(':latest') ? reference.slice(0, -':latest'.length) : reference
+}
+
+/** 这个镜像有没有可更新提示。 */
+function isUpdatable(row: ImageSummary): boolean {
+  if (isDangling(row.repoTags)) return false
+
+  const name = primaryImageName(row.repoTags)
+  for (const reference of updatableRefs.value) {
+    if (reference === name) return true
+    if (withoutLatest(name) === withoutLatest(reference)) return true
+  }
+
+  return false
+}
+
+/* ==================================================================
+ * 手机端：反馈态
+ * ================================================================== */
+
+/**
+ * 手机端的**反馈态**（加载 / 空清单 / 筛选无结果 / 权限不足 / 请求失败 / 主机离线）。
+ *
+ * ⚠️ **主机离线且没有快照时显示「状态未知」**：不是 0，也不是空白——
+ * 「这台机器上什么都没有」与「连不上这台机器」是两回事，混淆会让人白排查半天。
+ * 镜像列表的数据全部来自实时查询，**没有本地快照**可退，因此离线时**不给**观测时间。
+ */
+const mobileState = computed<MobileStateKind | undefined>(() => {
+  if (error.value !== null) {
+    if (errorCode.value === ErrorCode.HostUnreachable || errorCode.value === ErrorCode.HostDisabled) {
+      return 'offline'
+    }
+    if (
+      errorCode.value === ErrorCode.HostForbidden ||
+      errorCode.value === ErrorCode.ResourceForbidden ||
+      errorCode.value === ErrorCode.OperationForbidden
+    ) {
+      return 'forbidden'
+    }
+    return 'error'
+  }
+
+  if (loading.value || images.value.length > 0) return undefined
+
+  return hasFilter.value ? 'no-match' : 'empty'
+})
+
+/** 空态的说明文案（手机端反馈块里的那一段）。 */
+const mobileEmptyText = computed(() => {
+  if (loading.value || error.value !== null || images.value.length > 0) return undefined
+
+  return hasFilter.value ? t('mobile.images.noMatchHint') : t('image.empty.title')
+})
+
+/**
+ * 反馈态的出口：
+ * - **筛选无结果** → 清掉条件，重新列出全部；
+ * - **空清单** → 给这个资源**自己的**下一步（拉取镜像），
+ *   而不是「清除筛选」——主机上真的没有镜像时，「清除筛选」是句废话。
+ */
+const mobileStateAction = computed<MobileStateAction | undefined>(() => {
+  if (mobileState.value === 'no-match') {
+    return { label: t('mobile.common.clearFilters'), icon: 'i-carbon-filter-remove', run: clearMobileFilters }
+  }
+
+  if (mobileState.value === 'empty') {
+    return { label: t('image.action.pull'), icon: 'i-carbon-download', run: () => { pullDialogVisible.value = true } }
+  }
+
+  return undefined
+})
+
+/** 清空全部筛选条件（手机端筛选面板的「清除筛选」出口）。 */
+function clearMobileFilters(): void {
+  search.value = ''
+  sortField.value = null
+  sortOrder.value = 'desc'
+  pageIndex.value = 0
+  void load()
+}
+
+/* ==================================================================
+ * 危险操作与批量结果
+ * ================================================================== */
+
+/**
+ * 删除镜像：**打开危险确认框**（0.20.0 起不再用 `ElMessageBox`）。
+ *
+ * ⚠️ 旧的 `ElMessageBox.confirm` 只有一句「确定删除 xxx 吗」，
+ * **没有主机名**——用户在主机 A 的列表上看到弹窗，却分不清自己是不是
+ * 站在主机 B 上删了同名镜像。共享的 `MobileDangerConfirm` 把
+ * 「主机 + 动作 + 对象」写进副标题，并要求**输入镜像引用**才让提交。
+ */
+function onRemove(image: ImageSummary): void {
+  removeTarget.value = image
+  removeVisible.value = true
+}
+
+/**
+ * 真的删除。
  *
  * 被容器引用的镜像需要 `force`，而 force 会连带影响正在使用它的容器。
  * 因此默认不勾选强制，并把「有几个容器在用」写进确认框——
  * 看不到这个数字时，用户很难判断自己是不是在删一个正在被用的镜像。
  */
-async function onRemove(image: ImageSummary): Promise<void> {
+async function confirmRemove(): Promise<void> {
+  const image = removeTarget.value
+  if (!image) return
+
   const reference = primaryImageName(image.repoTags)
   const inUse = image.containerCount > 0
 
-  try {
-    await ElMessageBox.confirm(
-      h('div', { class: 'flex flex-col gap-1' }, [
-        h('span', t('image.confirm.remove.message', { name: reference })),
-        inUse
-          ? h(
-              'span',
-              { class: 'text-status-warn text-xs' },
-              t('image.confirm.remove.inUse', { count: image.containerCount })
-            )
-          : null,
-        h('span', { class: 'text-content-muted text-xs' }, t('image.confirm.remove.tags'))
-      ]),
-      t('image.confirm.remove.title'),
-      {
-        confirmButtonText: inUse ? t('image.confirm.remove.force') : t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: inUse ? 'warning' : 'info'
-      }
-    )
-  } catch {
-    // 用户取消：不是错误，安静退出
-    return
-  }
-
+  removeBusy.value = true
   markBusy(image.id, true)
   try {
     const result = await removeImage(
@@ -222,6 +432,8 @@ async function onRemove(image: ImageSummary): Promise<void> {
       isDangling(image.repoTags) ? image.id : reference,
       inUse
     )
+
+    removeVisible.value = false
 
     // ⚠️ 必须区分「只解绑了标签」与「真的删掉了」：
     // 只说「删除成功」，用户回到列表发现镜像还在（只是标签换了）会以为操作失败。
@@ -237,6 +449,7 @@ async function onRemove(image: ImageSummary): Promise<void> {
   } finally {
     await load()
     markBusy(image.id, false)
+    removeBusy.value = false
   }
 }
 
@@ -285,7 +498,25 @@ async function onSortChange({ prop, order }: { prop: string | null; order: strin
 }
 
 function onSelectionChange(rows: ImageSummary[]): void {
+  // ⚠️ 还原勾选期间的事件不算数：那不是用户的选择，是我们在把手机侧的选区搬过来。
+  if (restoringSelection.value) return
+
   selected.value = rows
+}
+
+/**
+ * 把选区同步到桌面表格。
+ *
+ * @param rows 要勾选的行。
+ */
+function applyTableSelection(rows: ImageSummary[]): void {
+  restoringSelection.value = true
+  tableRef.value?.clearSelection()
+  for (const row of rows) {
+    const live = images.value.find((item) => item.id === row.id)
+    if (live) tableRef.value?.toggleRowSelection(live, true)
+  }
+  restoringSelection.value = false
 }
 
 /**
@@ -335,7 +566,8 @@ async function batchRemove(): Promise<void> {
   const referenceOf = (image: ImageSummary): string =>
     isDangling(image.repoTags) ? image.id : primaryImageName(image.repoTags)
 
-  const failures: string[] = []
+  const failures: BatchOperationFailure[] = []
+  const failedRefs = new Set<string>()
   let done = 0
 
   try {
@@ -350,25 +582,51 @@ async function batchRemove(): Promise<void> {
       )
 
       done += result.succeeded
-      failures.push(...result.failures.map((failure) => failure.resourceId))
+      failures.push(...result.failures)
+      for (const failure of result.failures) failedRefs.add(failure.resourceId)
     }
 
     if (failures.length > 0) {
       ElMessage({
         type: 'warning',
-        message: t('image.batch.partial', { done, failed: failures.length, names: failures.join('、') }),
+        message: t('image.batch.partial', { done, failed: failures.length, names: failures.map((failure) => failure.resourceId).join('、') }),
         showClose: true
       })
     } else {
       ElMessage({ type: 'success', message: t('image.batch.done', { count: done }) })
     }
+
+    // ⚠️ 逐项失败要**逐项**给出来：只给一个「失败了 2 个」的话，
+    // 用户既不知道是哪两个、也不知道为什么，只能再来一轮试错。
+    batchSucceeded.value = done
+    batchFailures.value = failures
+    // 逐项清单：成功与失败都列出来，失败项带**原文原因**。
+    batchResultItems.value = targets.map((image) => {
+      const reference = referenceOf(image)
+      const failure = failures.find((item) => item.resourceId === reference)
+      return {
+        name: reference,
+        reason: failure?.message,
+        detail: failure ? undefined : t('mobile.batch.successDetail')
+      }
+    })
+    if (failures.length > 0) batchResultVisible.value = true
   } catch (e) {
     // 只有入参非法（1000）与主机不可达（1301/1302）会走到这里，
     // 它们都是**整批**失败，因此报通用错误即可：没有任何一个条目被删。
     ElMessage({ type: 'error', message: e instanceof Error ? e.message : String(e), showClose: true })
+    // ⚠️ 整批失败 = **一个都没删**：选区必须原样留着，
+    // 否则用户修好网络后还得把目标一个个重新勾一遍。
+    for (const image of targets) failedRefs.add(referenceOf(image))
   } finally {
     await load()
     batchBusy.value = false
+
+    // ⚠️ **只保留失败的那几项**：成功的已经不在列表里了，
+    // 失败的那些要留着，用户才能直接重试（而不是重新选一遍）。
+    const remaining = targets.filter((image) => failedRefs.has(referenceOf(image)))
+    selected.value = remaining
+    applyTableSelection(remaining)
   }
 }
 
@@ -463,25 +721,277 @@ async function onTagged(): Promise<void> {
   await load()
 }
 
+/* ==================================================================
+ * 列表来源记录（手机端「从详情返回还原查询与锚点」）
+ * ================================================================== */
+
+/**
+ * 来源记录的键。
+ *
+ * ⚠️ 用 `sessionStorage` 而不是模块内变量：来源记录要跨**页面实例**存活
+ * （列表页 → 详情页 → 列表页是两次挂载），而模块内变量在同一个模块实例里
+ * 倒是能活……但列表页被销毁重建时，模块变量仍在——问题是它**分不清**
+ * 「这次回来的是刚才那个列表」还是「用户重新点进菜单进来的」。
+ * 用 `url`（含主机与路径）比对才能判断记录是不是给这一次的。
+ */
+const LIST_SOURCE_KEY = 'whalefleet:image-list-source'
+
+/** 一次列表浏览会话的状态（查询 + 页码 + 滚动锚点）。 */
+interface ImageListSource {
+  /** 记录归属的用户（换人登录不该看到上一个人的浏览位置） */
+  userId: string
+  hostId: string
+  /** 来源列表的完整路径（用来判断「这次回来是不是同一个列表」） */
+  url: string
+  search: string
+  pageIndex: number
+  sortField: ImageSortField | null
+  sortOrder: 'asc' | 'desc'
+  /** 当时第一个可见的镜像 id（锚点） */
+  anchor?: string
+  /** 锚点相对滚动区顶部的偏移 */
+  offset: number
+  scrollTop: number
+}
+
+/**
+ * 读取来源记录（不属于当前用户时视为没有）。
+ *
+ * ⚠️ 未登录时两边都是空串：此时**仍然认领**这份记录——
+ * 写的时候也是空串，两边对不上就会变成「永远还原不了」。
+ */
+function readImageListSource(userId: string | undefined): ImageListSource | null {
+  try {
+    const raw = sessionStorage.getItem(LIST_SOURCE_KEY)
+    if (!raw) return null
+
+    const parsed = JSON.parse(raw) as ImageListSource
+    return parsed.userId === (userId ?? '') ? parsed : null
+  } catch {
+    // 存储不可用（隐私模式等）时只是不还原锚点，不该因此报错
+    return null
+  }
+}
+
+/** 写下来源记录。 */
+function rememberImageListSource(source: ImageListSource): void {
+  try {
+    sessionStorage.setItem(LIST_SOURCE_KEY, JSON.stringify(source))
+  } catch {
+    // 同上
+  }
+}
+
+/** 清掉来源记录（还原过一次就不再留着，免得下次误用）。 */
+function clearImageListSource(): void {
+  try {
+    sessionStorage.removeItem(LIST_SOURCE_KEY)
+  } catch {
+    // 同上
+  }
+}
+
+/** 滚动容器（与 `useContainerListReturn` 同一处：内容区自己滚）。 */
+function scrollArea(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('main.app-scroll-area')
+}
+
+/** 手机端渲染出来的镜像卡片（靠 `data-mobile-image-id` 认出来）。 */
+function imageCards(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-mobile-image-id]'))
+}
+
+/**
+ * 离开列表去详情时，记下「当时在看什么」。
+ *
+ * ⚠️ **只记去详情这一种去向**：去别的页面时也记的话，
+ * 用户下次随便点进镜像菜单就会看到一份莫名其妙的旧查询。
+ */
+onBeforeRouteLeave((to, from) => {
+  if (to.name !== 'host-image-inspect') return
+  if (typeof to.params.hostId !== 'string' || to.params.hostId !== hostId.value) return
+
+  const area = scrollArea()
+  const bounds = area?.getBoundingClientRect()
+  const first = bounds
+    ? imageCards().find((card) => card.getBoundingClientRect().bottom > bounds.top)
+    : undefined
+
+  rememberImageListSource({
+    userId: auth.user?.id ?? '',
+    hostId: hostId.value,
+    url: from.fullPath,
+    search: search.value,
+    pageIndex: pageIndex.value,
+    sortField: sortField.value,
+    sortOrder: sortOrder.value,
+    anchor: first?.dataset.mobileImageId,
+    offset: first && bounds ? first.getBoundingClientRect().top - bounds.top : 0,
+    scrollTop: area?.scrollTop ?? 0
+  })
+})
+
+/**
+ * 还原滚动位置（手机端）。
+ *
+ * 先按记录的 `scrollTop` 粗定位，再用锚点精调——
+ * 列表高度可能变了（镜像被删了、被拉了），只靠 scrollTop 会偏。
+ */
+async function restoreListPosition(source: ImageListSource): Promise<void> {
+  await nextTick()
+
+  const area = scrollArea()
+  if (!area) return
+
+  area.scrollTop = source.scrollTop
+  if (!source.anchor) return
+
+  await nextTick()
+  const anchor = imageCards().find((card) => card.dataset.mobileImageId === source.anchor)
+  if (!anchor) return
+
+  area.scrollTop += anchor.getBoundingClientRect().top - area.getBoundingClientRect().top - source.offset
+}
+
 watch(
   hostId,
-  (id) => {
+  async (id) => {
     if (!id) return
 
-    search.value = ''
-    pageIndex.value = 0
+    // ⚠️ **先认领来源记录，再发请求**：查询条件必须在请求之前就位，
+    // 否则第一次请求会带着空条件出去，回来时用户看到的是「条件被清空了」。
+    const source = readImageListSource(auth.user?.id)
+    const restorable = !!source && source.hostId === id && source.url === route.fullPath
+
+    search.value = restorable ? source.search : ''
+    sortField.value = restorable ? source.sortField : null
+    sortOrder.value = restorable ? source.sortOrder : 'desc'
+    pageIndex.value = restorable ? source.pageIndex : 0
     error.value = null
+    errorCode.value = null
     // 换主机等于换了一批完全不同的行：不清选择的话，批量删除会作用到上一台主机的镜像上
     selected.value = []
-    void load()
+
+    await load()
+
+    if (restorable) {
+      // 锚点与滚动位置只有手机端有（桌面表格自己滚），
+      // 但**记录只还原一次**：留着它，下次随便点进镜像菜单就会看到一份旧查询。
+      if (mobile.value) await restoreListPosition(source)
+      clearImageListSource()
+    }
   },
   { immediate: true }
 )
+
+useHideMobileBottomBar(() => mobile.value && (pullDialogVisible.value || buildDialogVisible.value || pushDialogVisible.value || exportDialogVisible.value || importVisible.value || tagDialogVisible.value || pruneDialogVisible.value || batchResultVisible.value || removeVisible.value))
+
+/**
+ * 页面级动作（进手机页头的 `⋯` 菜单）。
+ *
+ * 顺序：新增 → 刷新 → 不可逆的清理。
+ * 危险动作放在最后——它与「拉取镜像」这类常规动作不是一个量级。
+ */
+const mobilePageActions = computed<MobileResourceAction[]>(() => [
+  { label: t('image.action.pull'), icon: 'i-carbon-download', run: () => { pullDialogVisible.value = true } },
+  { label: t('image.action.build'), icon: 'i-carbon-cube', run: () => { buildDialogVisible.value = true } },
+  { label: t('image.action.import'), icon: 'i-carbon-upload', run: () => { importVisible.value = true } },
+  { label: t('common.refresh'), icon: 'i-carbon-renew', run: () => { void load() } },
+  { label: t('prune.action.dangling'), icon: 'i-carbon-clean', danger: true, run: () => openPrune('dangling') },
+  { label: t('prune.action.all'), icon: 'i-carbon-clean', danger: true, run: () => openPrune('all') }
+])
+
+/**
+ * 行级动作（进卡片右侧唯一的 `⋯`）。
+ *
+ * ⚠️ **每一项都带文字**：手机上的纯图标得点开菜单也认不出。
+ */
+function mobileRowActions(row: ImageSummary): MobileResourceAction[] {
+  return [
+    ...(!isDangling(row.repoTags) ? [
+    { label: t('image.action.tag'), icon: 'i-carbon-tag', disabled: busyIds.value.has(row.id), run: () => openTag(row) },
+    { label: t('image.action.push'), icon: 'i-carbon-container-image-push', run: () => openPush(row) }
+  ] : []),
+  { label: t('image.action.export'), icon: 'i-carbon-export', run: () => openExport(row) },
+  { label: t('common.delete'), icon: 'i-carbon-trash-can', danger: true, disabled: busyIds.value.has(row.id), run: () => onRemove(row) }
+  ]
+}
+
+const mobileSelecting = ref(false)
+function exitMobileSelection() {
+  mobileSelecting.value = false
+  selected.value = []
+}
+
+function selectMobileRow(row: ImageSummary) {
+  if (!mobileSelecting.value) {
+    void openInspect(row)
+    return
+  }
+
+  selected.value = selected.value.some((item) => item.id === row.id)
+    ? selected.value.filter((item) => item.id !== row.id)
+    : [...selected.value, row]
+}
+
+/**
+ * 切换呈现（手机 ↔ 桌面）时**保留批量选区**。
+ *
+ * ⚠️ 两边的勾选是同一份 `selected`，但呈现方式完全不同：
+ * 手机是卡片上的勾选框，桌面是表格行的复选框。不互相还原的话，
+ * 用户刚选好的目标会在旋转屏幕后凭空消失。
+ */
+watch(mobile, async (active) => {
+  const selection = [...selected.value]
+
+  if (active) {
+    // 切到手机：有选区就直接进选择模式，否则那些勾选框根本不显示，
+    // 用户会以为「刚才选的全没了」。
+    mobileSelecting.value = selection.length > 0
+    await nextTick()
+    return
+  }
+
+  // 切回桌面：把选区还原成表格的勾选。
+  mobileSelecting.value = false
+  await nextTick()
+  applyTableSelection(selection)
+})
+
+/** 手机筛选面板里的排序选项（与服务端排序同一套口径）。 */
+const mobileSortChoices = computed(() => [
+  { value: 'default', label: t('mobile.images.sortDefault') },
+  ...[['repository', 'image.col.repository'], ['size', 'image.col.size'], ['created', 'image.col.created'], ['usedBy', 'image.col.usedBy']].flatMap(([field, label]) => [
+    { value: field + ':asc', label: t('mobile.images.sortAsc', { field: t(label ?? '') }) },
+    { value: field + ':desc', label: t('mobile.images.sortDesc', { field: t(label ?? '') }) }
+  ])
+])
+
+/** 手机端当前的筛选值（排序）：`default` = 不排序。 */
+const mobileFilterValue = computed(() => (sortField.value ? sortField.value + ':' + sortOrder.value : 'default'))
+
+/** 应用筛选面板的草稿（只有「应用」才写回查询条件）。 */
+function applyMobileFilters(keyword: string, choice: string) {
+  search.value = keyword
+
+  if (!choice || choice === 'default') {
+    sortField.value = null
+    sortOrder.value = 'desc'
+  } else {
+    const [field, direction] = choice.split(':')
+    sortField.value = SORT_PROPS[field ?? ''] ?? null
+    sortOrder.value = direction === 'asc' ? 'asc' : 'desc'
+  }
+
+  searchNow()
+}
+
 </script>
 
 <template>
   <div>
     <PageHeader
+      v-if="!mobile"
       icon="i-carbon-archive"
       :title="t('nav.images')"
       :title-tip="t('page.images.subtitle')"
@@ -514,7 +1024,67 @@ watch(
       </template>
     </PageHeader>
 
-    <SectionCard density="flush">
+    <!--
+      手机形态：桌面表格与手机卡片**互斥挂载**（`v-if` / `v-else`）——
+      两套呈现同时挂载会让同一批数据有两个滚动容器。
+    -->
+    <MobileResourceList
+      v-if="mobile"
+      :title="t('nav.images')"
+      :total-label="t('mobile.images.hits', { count: total })"
+      :actions="mobilePageActions"
+      :loading="loading"
+      :error="error"
+      :empty="mobileEmptyText"
+      :state="mobileState"
+      :state-action="mobileStateAction"
+      :search="search"
+      :search-placeholder="t('image.search.placeholder')"
+      :filter-value="mobileFilterValue"
+      :filter-choices="mobileSortChoices"
+      :page-index="pageIndex"
+      :page-count="pageCount"
+      @apply="applyMobileFilters"
+      @change-page="goToPage"
+      :selecting="mobileSelecting"
+      :selected-count="selected.length"
+      :batch-action="{ label: t('common.delete'), run: batchRemove, disabled: !selected.length || batchBusy, danger: true }"
+      @enter-selection="mobileSelecting = true"
+      @exit-selection="exitMobileSelection"
+      @retry="load"
+    >
+      <MobileResourceCard
+        v-for="row in images"
+        :key="row.id"
+        :data-mobile-image-id="row.id"
+        :title="primaryImageName(row.repoTags)"
+        :actions="mobileRowActions(row)"
+        :selecting="mobileSelecting"
+        :selected="selected.some((item) => item.id === row.id)"
+        @activate="selectMobileRow(row)"
+      >
+        <!--
+          摘要固定三样：**仓库与标签**（卡片标题）、**大小**、**可更新提示**。
+          ⚠️ 「可更新」放在摘要行而不是标题行：通用卡组件目前没有标题行的徽标位
+          （见交付报告里的对齐请求），徽标塞进摘要行是当前能做到的最接近的形态。
+        -->
+        <StatusBadge v-if="isUpdatable(row)" tone="warn">
+          {{ t('mobile.images.updateAvailable') }}
+        </StatusBadge>
+
+        <span class="mobile-image-field">
+          <span class="mobile-image-key">{{ t('image.col.size') }}</span>
+          <ImageSize :size="row.size - row.sharedSize" :virtual-size="row.size" />
+        </span>
+
+        <!-- 其余标签属于「仓库与标签」这一族，不另起一类摘要。 -->
+        <span v-if="stackedTagCount(row.repoTags)" class="mobile-image-field">
+          <span class="mobile-image-key">{{ t('image.tags.more', { count: stackedTagCount(row.repoTags) }) }}</span>
+        </span>
+      </MobileResourceCard>
+    </MobileResourceList>
+
+    <SectionCard v-else density="flush">
       <template #actions>
         <ListToolbar :selected-count="selected.length" :busy="batchBusy">
           <template #filters>
@@ -586,6 +1156,7 @@ watch(
 
       <template v-else>
         <el-table
+          ref="tableRef"
           v-loading="loading"
           :data="images"
           :row-key="(row: ImageSummary) => row.id"
@@ -755,6 +1326,43 @@ watch(
       </template>
     </SectionCard>
 
+    <!--
+      批量删除的逐项结果：共享组件（0.20.0 任务 S12）。
+      ⚠️ 手机上不能只给一条 toast：toast 会消失，而「哪两个失败了、为什么」
+      是用户接下来唯一要用的信息。
+    -->
+    <MobileBatchResult
+      v-model="batchResultVisible"
+      :title="t('mobile.images.batchResultTitle')"
+      :subtitle="t('mobile.batch.subtitle', { host: hostId, count: batchResultItems.length })"
+      :items="batchResultItems"
+      :succeeded="batchSucceeded"
+      :failed="batchFailures.length"
+      @refresh="load"
+    />
+
+    <!--
+      删除单个镜像的危险确认（0.20.0 任务 S12）。
+      ⚠️ 副标题写清「主机 + 动作 + 对象」，并要求**输入镜像引用**才让提交。
+    -->
+    <MobileDangerConfirm
+      v-model="removeVisible"
+      mode="name"
+      :host="hostId"
+      :action="t('common.delete')"
+      :object-name="removeTarget ? primaryImageName(removeTarget.repoTags) : ''"
+      :submitting="removeBusy"
+      @confirm="confirmRemove"
+    >
+      <p
+        v-if="removeTarget && removeTarget.containerCount > 0"
+        class="text-xs text-status-warn"
+      >
+        {{ t('image.confirm.remove.inUse', { count: removeTarget.containerCount }) }}
+      </p>
+      <p class="text-xs text-content-muted">{{ t('image.confirm.remove.tags') }}</p>
+    </MobileDangerConfirm>
+
     <PullImageDialog v-model="pullDialogVisible" :host-id="hostId" @pulled="onPulled" />
 
     <ImageTagDialog
@@ -804,3 +1412,21 @@ watch(
     </p>
   </div>
 </template>
+
+<style scoped>
+/*
+  摘要项由调用方经插槽传入 ⇒ 带着**本组件**的作用域标记，
+  `MobileResourceCard` 的 scoped 样式够不着，只能在这里约束。
+*/
+.mobile-image-field {
+  display: inline-flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: .25rem;
+}
+/* 键固定不压缩，值才允许省略——键被压缩会让「大小 128 MB」读成「大 128 MB」 */
+.mobile-image-key {
+  flex: none;
+  color: rgb(var(--text-faint));
+}
+</style>

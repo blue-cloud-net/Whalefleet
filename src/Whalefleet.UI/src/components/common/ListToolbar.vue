@@ -118,7 +118,7 @@ const { t } = useI18n()
     -->
     <span
       v-if="selectedCount !== undefined"
-      class="min-w-[4rem] shrink-0 text-xs font-medium text-content-strong max-sm:order-2 max-sm:mr-auto"
+      class="min-w-[4rem] shrink-0 text-xs font-medium text-content-strong mobile:order-2 mobile:mr-auto"
     >
       {{
         selectedCount > 0 ? t('common.selected', { count: selectedCount }) : ''
@@ -132,7 +132,7 @@ const { t } = useI18n()
       不会被后面的动作挤到只剩一小截（那正是「搜索框浮在中间」的成因）。
     -->
     <div
-      class="app-list-toolbar__filters flex min-w-0 flex-wrap items-center gap-2 max-sm:order-1 max-sm:basis-full"
+      class="app-list-toolbar__filters flex min-w-0 flex-wrap items-center gap-2 mobile:order-1 mobile:basis-full"
     >
       <slot name="filters" />
     </div>
@@ -159,7 +159,7 @@ const { t } = useI18n()
     -->
     <div
       v-if="$slots.batch"
-      class="flex flex-wrap items-center gap-1 max-sm:order-3"
+      class="flex flex-wrap items-center gap-1 mobile:order-3"
     >
       <!--
         批量动作：**常驻**。
@@ -179,7 +179,7 @@ const { t } = useI18n()
     />
 
     <!-- 第 3 组：页面级附加操作——刷新、列设置 -->
-    <div class="flex items-center gap-1 max-sm:order-4">
+    <div class="flex items-center gap-1 mobile:order-4">
       <slot name="extra" />
     </div>
   </div>

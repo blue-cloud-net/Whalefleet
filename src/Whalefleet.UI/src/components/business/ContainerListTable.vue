@@ -67,6 +67,7 @@ const props = withDefaults(
      * 编排详情页不需要分组，行为必须一字不变。
      */
     grouped?: boolean
+    expandedGroupKeys?: string[]
     virtual?: boolean
     /**
      * 容器 ID → 镜像更新结论。
@@ -119,6 +120,7 @@ const emit = defineEmits<{
   /** 选择变化。 */
   selectionChange: [rows: ContainerSummary[]]
   visibleRows: [rows: ContainerSummary[]]
+  toggleGroup: [key: string, expanded: boolean]
   /** 表头排序（`prop` / `order` 与 EP 一致）。 */
   sortChange: [payload: { prop: string | null; order: string | null }]
 }>()
@@ -320,8 +322,10 @@ function groupRowSpan(
  * `ContainerSummary`，`emit` 的载荷类型对不上（`TableRow[]` 不能
  * 赋给 `ContainerSummary[]`）。
  */
+let restoringSelection = false
+
 function onSelectionChange(changed: unknown[]): void {
-  if (windowed.value) return
+  if (windowed.value || restoringSelection) return
   const containers = (changed as TableRow[]).filter(
     (row): row is ContainerSummary => !isGroupRow(row)
   )
@@ -421,7 +425,103 @@ function selectRow(row: ContainerSummary, checked: boolean): void {
 }
 
 
+function reportGroupChange(row: TableRow, expanded: boolean | TableRow[]): void {
+  if (isGroupRow(row) && typeof expanded === 'boolean') emit('toggleGroup', row.key, expanded)
+}
+
+function firstVisibleId(): string | undefined {
+  const table = tableRef.value?.$el as HTMLElement | undefined
+  const scrollArea = table?.querySelector<HTMLElement>('.el-scrollbar__wrap')
+  const outer = table?.closest('main')
+  const top = Math.max(scrollArea?.getBoundingClientRect().top ?? 0, outer?.getBoundingClientRect().top ?? 0)
+  return Array.from(table?.querySelectorAll<HTMLElement>('.el-table__body [data-table-container-id]') ?? [])
+    .find((node) => node.offsetParent !== null && (node.closest('tr') ?? node).getBoundingClientRect().bottom > top)
+    ?.dataset.tableContainerId
+}
+
+function scrollToId(id: string): void {
+  const table = tableRef.value?.$el as HTMLElement | undefined
+  if (windowed.value) {
+    const index = props.containers.findIndex((row) => row.id === id)
+    const top = Math.max(0, index) * ROW_HEIGHT
+    scrollTop.value = top
+    tableRef.value?.setScrollTop(top)
+    return
+  }
+
+  Array.from(table?.querySelectorAll<HTMLElement>('.el-table__body [data-table-container-id]') ?? [])
+    .find((node) => node.dataset.tableContainerId === id)
+    ?.scrollIntoView({ block: 'start' })
+}
+
+function restoreSelection(selected: ContainerSummary[]): void {
+  if (!tableRef.value || windowed.value) return
+
+  restoringSelection = true
+  try {
+    tableRef.value.clearSelection()
+    const ids = new Set(selected.map(({ id }) => id))
+    for (const row of renderedContainers.value) {
+      if (ids.has(row.id)) tableRef.value.toggleRowSelection(row, true)
+    }
+  } finally {
+    restoringSelection = false
+  }
+}
+
+/**
+ * EP 当前选中的**容器**与给定选区是否一致。
+ *
+ * ⚠️ 组行不算：它不是可操作对象，而 EP 的树形选择会把它一并放进选择数组
+ * （子行全选时父行被记为选中）。
+ */
+function selectionMatches(rows: ContainerSummary[]): boolean {
+  const table = tableRef.value
+  if (!table) return false
+
+  const current = table
+    .getSelectionRows()
+    .filter((row): row is ContainerSummary => !isGroupRow(row as TableRow))
+    .map((row) => row.id)
+  const ids = new Set(rows.map((row) => row.id))
+
+  if (current.length !== ids.size) return false
+
+  return current.every((id) => ids.has(id))
+}
+
+/**
+ * 把**路由页**持有的选区同步回 EP。
+ *
+ * ## 为什么需要这一步
+ * 「选区归路由页」意味着路由页是**唯一的事实来源**——
+ * 手机卡片列表与桌面表格都只是它的一面。
+ * 而 EP 的选择列自己维护一份内部状态：路由页改了选区
+ * （切换布局后恢复、批量动作后清空）而 EP 不知道，
+ * 就会出现「路由页说有 3 个被选中，表格上一个勾都没有」。
+ *
+ * ## 为什么只在**不一致**时才重放
+ * 用户在表格里勾选时，EP 先改自己的状态、再通知路由页，
+ * 路由页再把同一份选区写回来——每次都重放就是
+ * 「勾一个 → 全清 → 再逐个勾回来」，既慢又会让复选框闪。
+ *
+ * ⚠️ **窗口化模式不走这里**：那套是自绘复选框，
+ * 状态直接由 `props.selectedRows` 渲染，不需要回放。
+ */
+watch(
+  () => (props.selectedRows ?? []).map((row) => row.id).sort().join(','),
+  () => {
+    if (windowed.value || !tableRef.value) return
+    if (selectionMatches(props.selectedRows ?? [])) return
+
+    restoreSelection(props.selectedRows ?? [])
+  }
+)
+
 defineExpose({
+  firstVisibleId,
+  scrollToId,
+  restoreSelection,
   /** 清空选择（筛选变化、批量动作执行后由调用方调用）。 */
   clearSelection: () => tableRef.value?.clearSelection(),
   scrollToTop: () => {
@@ -597,7 +697,9 @@ function formatRate(bytesPerSecond: number | null): string {
     v-loading="loading"
     :data="rows"
     :row-key="rowKeyOf"
-    :default-expand-all="grouped"
+    :default-expand-all="grouped && !expandedGroupKeys"
+    :expand-row-keys="expandedGroupKeys?.map((key) => `group:${key}`)"
+    @expand-change="reportGroupChange"
     :span-method="spanMethod"
     :row-class-name="rowClassName"
     :height="windowed ? BODY_HEIGHT + 40 : undefined"
@@ -703,6 +805,7 @@ function formatRate(bytesPerSecond: number | null): string {
               <button
                 type="button"
                 class="app-truncate block w-fit max-w-full text-left font-medium text-content-strong hover:text-brand-500 hover:underline"
+                :data-table-container-id="row.id"
                 @click="emit('openDetail', row)"
               >
                 {{ row.name }}

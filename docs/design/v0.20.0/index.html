@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Whalefleet 0.20 · 移动端设计图 v3</title>
+    <link rel="stylesheet" href="assets/tokens.css" />
+    <link rel="stylesheet" href="assets/proto.css" />
+    <style>
+      .toc {
+        max-width: 1080px;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+        gap: 14px;
+      }
+      .toc-card {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 16px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        background: var(--surface-card);
+      }
+      .toc-card h2 {
+        margin: 0;
+        font-size: 16px;
+      }
+      .toc-card h2 a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .toc-card p {
+        margin: 6px 0 12px;
+        color: rgb(var(--text-muted));
+      }
+      .png-link {
+        margin-top: auto;
+        color: #1e477b;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="stage">
+      <header class="stage-head">
+        <h1>Whalefleet 0.20 · 移动端设计图 v3</h1>
+        <p>11 组，81 个画面。选择原型查看界面与图注，或打开整组 PNG。</p>
+      </header>
+      <section class="toc" aria-label="图册目录">
+        <article class="toc-card">
+          <h2><a href="01-shell.html">01 · 手机壳层与底栏</a></h2>
+          <p>授权主机选择、动态三标签、管理入口和横屏底栏</p>
+          <a class="png-link" href="shots/01-shell.png">查看 PNG · 10 个画面</a>
+        </article>
+        <article class="toc-card">
+          <h2><a href="02-containers.html">02 · 容器列表与筛选</a></h2>
+          <p>常态、筛选、分组、全部模式、320px 长名称和横屏批量选择</p>
+          <a class="png-link" href="shots/02-containers.png"
+            >查看 PNG · 11 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="03-container-detail.html">03 · 容器详情四标签</a></h2>
+          <p>概览折叠区、日志、终端、文件和返回落点</p>
+          <a class="png-link" href="shots/03-container-detail.png"
+            >查看 PNG · 9 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="04-hosts.html">04 · 主机与总览</a></h2>
+          <p>授权视图、主机管理菜单和离线状态</p>
+          <a class="png-link" href="shots/04-hosts.png">查看 PNG · 6 个画面</a>
+        </article>
+        <article class="toc-card">
+          <h2><a href="05-images.html">05 · 镜像</a></h2>
+          <p>版本、大小、更新状态、页面菜单与行菜单</p>
+          <a class="png-link" href="shots/05-images.png">查看 PNG · 5 个画面</a>
+        </article>
+        <article class="toc-card">
+          <h2><a href="06-volumes.html">06 · 卷</a></h2>
+          <p>未知用量、卷详情和当前目录操作</p>
+          <a class="png-link" href="shots/06-volumes.png"
+            >查看 PNG · 4 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="07-networks.html">07 · 网络</a></h2>
+          <p>内置网络保护和自定义网络操作</p>
+          <a class="png-link" href="shots/07-networks.png"
+            >查看 PNG · 4 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="08-compose.html">08 · Compose</a></h2>
+          <p>项目状态、项目与服务菜单</p>
+          <a class="png-link" href="shots/08-compose.png"
+            >查看 PNG · 4 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="09-feedback.html">09 · 浏览反馈</a></h2>
+          <p>加载、空清单、无结果、权限不足、请求失败与离线</p>
+          <a class="png-link" href="shots/09-feedback.png"
+            >查看 PNG · 8 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="10-operations.html">10 · 资源编辑与批量反馈</a></h2>
+          <p>全屏表单、键盘下校验、Compose 任务、二次确认和部分成功</p>
+          <a class="png-link" href="shots/10-operations.png"
+            >查看 PNG · 10 个画面</a
+          >
+        </article>
+        <article class="toc-card">
+          <h2><a href="11-troubleshooting.html">11 · 实时排障</a></h2>
+          <p>日志暂停与恢复、终端键盘与断线、文件传输</p>
+          <a class="png-link" href="shots/11-troubleshooting.png"
+            >查看 PNG · 10 个画面</a
+          >
+        </article>
+      </section>
+    </main>
+  </body>
+</html>

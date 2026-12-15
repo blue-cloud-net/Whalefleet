@@ -2,10 +2,17 @@ import { http, HttpResponse, delay } from 'msw'
 import { ErrorCode, fail, httpStatusOf, ok } from '../envelope'
 import { delayFor, type MockScenario } from '../scenarios'
 import {
+  canWriteContainers,
+  containerPermissionsOf,
+  usernameFromAuthorization
+} from '../data/accounts'
+import {
   MOCK_COMPOSE_ONE_OFF_IDS,
   MOCK_COMPOSE_PROJECT_BY_ID,
   MOCK_CONTAINER_DETAILS,
+  MOCK_CONTAINER_DETAILS_BULK,
   MOCK_CONTAINER_LOGS,
+  MOCK_CONTAINERS_BULK,
   MOCK_CONTAINERS_DEFAULT
 } from '../data/containers'
 import type {
@@ -13,7 +20,8 @@ import type {
   ContainerLogLine,
   ContainerPort,
   ContainerState,
-  ContainerSummary
+  ContainerSummary,
+  ContainerTerminalToken
 } from '@/types/api'
 import {
   countContainerFacets,
@@ -61,14 +69,27 @@ function sortPorts(ports: ContainerPort[]): ContainerPort[] {
 }
 
 /**
+ * 每次读取追加的新行数（模拟「容器一直在打日志」）。
+ */
+const LIVE_LOG_LINES = 3
+
+/** 会话内累计追加的日志行数（每次请求递增，保证「每次内容不同」）。 */
+let liveLogSeq = 0
+
+/**
  * 把 mock 的整段日志拆成**结构化行**（0.5.0）。
  *
  * 与后端保持一致：Docker CLI 那种 `2026/10/12 22:04:11 正文` 的前缀
  * 在后端会被剥离成独立的 `timestamp` 字段，正文里不再重复。
  * mock 不这么做的话，前端的时间戳列会整列空白。
+ *
+ * ⚠️ **每次调用都要有新内容**：日志页要验的是「增量追加」这条路径，
+ * 而静态夹具每次返回同一段，看起来就像日志不刷新了。
+ * 因此追加若干行带**当前时刻**时间戳、序号单调递增的行——
+ * 夹具原有的那些行保持不变，`tail` 截断的语义因此也不受影响。
  */
 function mockLogLines(): ContainerLogLine[] {
-  return MOCK_CONTAINER_LOGS.split('\n')
+  const base = MOCK_CONTAINER_LOGS.split('\n')
     .filter((text) => text.length > 0)
     .map((text, index) => {
       const match = /^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}:\d{2}:\d{2}) (.*)$/.exec(text)
@@ -85,6 +106,18 @@ function mockLogLines(): ContainerLogLine[] {
         line: rest ?? ''
       }
     })
+
+  liveLogSeq += LIVE_LOG_LINES
+  const now = Date.now()
+  const first = liveLogSeq - LIVE_LOG_LINES + 1
+
+  const live: ContainerLogLine[] = Array.from({ length: LIVE_LOG_LINES }, (_, index) => ({
+    seq: base.length + first + index,
+    timestamp: new Date(now - (LIVE_LOG_LINES - index) * 1000).toISOString(),
+    line: `heartbeat: 存活检查通过（第 ${first + index} 次）`
+  }))
+
+  return [...base, ...live]
 }
 
 /**
@@ -264,6 +297,44 @@ function applyDetailOverrides(detail: ContainerDetail): ContainerDetail {
 }
 
 /**
+ * 从请求路径里取主机名。
+ *
+ * ⚠️ 与 `parse()` 不同：这里**不要求路径以动作结尾**，
+ * 因此 `containers/files/list` 这类多段路径也能取到主机。
+ */
+function hostIdOf(request: Request): string {
+  const match = new URL(request.url).pathname.match(/\/hosts\/([^/]+)\//)
+  const raw = match?.[1]
+
+  return raw === undefined ? '' : decodeURIComponent(raw)
+}
+
+/**
+ * 当前请求的登录用户。
+ *
+ * 取不到（没有 Authorization 头）时返回 null —— 表示「这次请求没带身份」，
+ * 此时按**默认（admin）**处理：mock 的契约测试就是这么发请求的，
+ * 它们验的是端点语义而不是权限模型，不能因为少了个头就全变成 403。
+ */
+function currentUsername(request: Request): string | null {
+  return usernameFromAuthorization(request.headers.get('Authorization'))
+}
+
+/**
+ * 该主机上当前用户的容器有效权限。
+ *
+ * 后端口径：`ContainerPermissionChecker.GetPermissionsAsync` 只把
+ * `container.read` / `container.write` 投影到资源上（管理员也只给这两项）。
+ */
+function containerPermissionsFor(request: Request, hostName: string): string[] {
+  const username = currentUsername(request)
+
+  if (username === null) return ['container.read', 'container.write']
+
+  return containerPermissionsOf(username, hostName)
+}
+
+/**
  * 容器端点 mock（对应后端 0.0.9 已实现的八个端点）。
  *
  * ## 复刻了后端的哪些「容易被忽略的语义」
@@ -282,19 +353,47 @@ export function containerHandlers(scenario: () => MockScenario) {
   /** 路径形如 `/api/v1/hosts/{hostId}/containers/{action}`，取 hostId 与 action。 */
   function parse(request: Request): { hostId: string; action: string } {
     const match = new URL(request.url).pathname.match(/\/hosts\/([^/]+)\/containers\/([^/]+)$/)
+    const hostId = match?.[1]
+    const action = match?.[2]
 
     return {
-      hostId: match ? decodeURIComponent(match[1]) : '',
-      action: match ? match[2] : ''
+      hostId: hostId === undefined ? '' : decodeURIComponent(hostId),
+      action: action ?? ''
     }
+  }
+
+  /**
+   * 写操作的权限门禁。
+   *
+   * 后端口径：`ContainerAuthorizationService.EnsureAsync` → 缺权限时抛
+   * `1502`（`OperationForbidden`）→ HTTP 403，
+   * 文案是「缺少「container.write」权限，请联系管理员开通。」
+   *
+   * ⚠️ `forbidden` 场景下**一律拒绝**（连 admin 也拒）：
+   * 这样「权限不足」的界面分支可以被稳定复现，而不必先换一个只读账号。
+   */
+  function denyContainerWrite(request: Request, hostName: string): Response | null {
+    if (scenario() !== 'forbidden') {
+      const username = currentUsername(request)
+
+      if (username === null || canWriteContainers(username, hostName)) return null
+    }
+
+    return HttpResponse.json(
+      fail(ErrorCode.OperationForbidden, '缺少「container.write」权限，请联系管理员开通。'),
+      { status: httpStatusOf(ErrorCode.OperationForbidden) }
+    )
   }
 
   /** 当前场景下的容器列表（含本次会话新建的，已删除的除外）。 */
   function containersFor(current: MockScenario): ContainerSummary[] {
     if (current === 'empty') return []
 
+    // `bulk` 场景换用 1000 行夹具；默认场景**不能**被它污染。
+    const fixtures = current === 'bulk' ? MOCK_CONTAINERS_BULK : MOCK_CONTAINERS_DEFAULT
+
     return [
-      ...MOCK_CONTAINERS_DEFAULT.filter((item) => !removedInSession.has(item.id)),
+      ...fixtures.filter((item) => !removedInSession.has(item.id)),
       ...[...createdInSession.values()].map((item) => toSummary(item))
     ].map(applyOverrides)
   }
@@ -303,8 +402,10 @@ export function containerHandlers(scenario: () => MockScenario) {
   function detailsFor(current: MockScenario): ContainerDetail[] {
     if (current === 'empty') return []
 
+    const fixtures = current === 'bulk' ? MOCK_CONTAINER_DETAILS_BULK : MOCK_CONTAINER_DETAILS
+
     return [
-      ...MOCK_CONTAINER_DETAILS.filter((item) => !removedInSession.has(item.id)),
+      ...fixtures.filter((item) => !removedInSession.has(item.id)),
       ...[...createdInSession.values()].map((item) => item.detail)
     ].map(applyDetailOverrides)
   }
@@ -557,9 +658,18 @@ export function containerHandlers(scenario: () => MockScenario) {
 
       const label = String(body.label ?? '').trim()
       const separator = label.indexOf('=')
+
+      // ⚠️ 标签必须从**当前场景**的详情里取：批量容器自带标签，
+      // 沿用全局 `MOCK_CONTAINER_DETAILS` 会让它们在按标签过滤时全部消失
+      // （症状是「1000 行一加标签筛选就只剩 54 行」）。用 Map 而不是 `find`：
+      // 1000 行 × 1000 次线性查找会退化成百万级比较。
+      const labelsById = new Map(
+        detailsFor(scenario()).map((detail) => [detail.id, detail.config.labels])
+      )
+
       const labeled = label
         ? scoped.filter((item) => {
-            const labels = MOCK_CONTAINER_DETAILS.find((detail) => detail.id === item.id)?.config.labels
+            const labels = labelsById.get(item.id)
             const key = separator === -1 ? label : label.slice(0, separator)
             const value = key === 'com.docker.compose.project'
               ? MOCK_COMPOSE_PROJECT_BY_ID[item.id]
@@ -635,11 +745,20 @@ export function containerHandlers(scenario: () => MockScenario) {
         pageSize = ordered.length
       }
 
+      // ⚠️ 主机作用域权限**不在登录用户的全局权限集里**，
+      // 它只能由服务端按「当前用户 + 当前主机」算出来再投影到每一行。
+      // 整页只算一次：列表可能上千行，逐行算会把权限查询放大成千倍。
+      const effectivePermissions = containerPermissionsFor(request, hostIdOf(request))
+
       return HttpResponse.json(
         ok({
           items: ordered
             .slice(pageIndex * pageSize, (pageIndex + 1) * pageSize)
-            .map((item) => ({ ...item, ports: sortPorts(item.ports) })),
+            .map((item) => ({
+              ...item,
+              ports: sortPorts(item.ports),
+              effectivePermissions: [...effectivePermissions]
+            })),
           total: ordered.length,
           pageIndex,
           // 回显**夹紧后**的值：前端必须用它而不是请求里的值。
@@ -716,7 +835,12 @@ export function containerHandlers(scenario: () => MockScenario) {
         })
       }
 
-      return HttpResponse.json(ok(detail))
+      return HttpResponse.json(
+        ok({
+          ...detail,
+          effectivePermissions: containerPermissionsFor(request, hostIdOf(request))
+        })
+      )
     }),
 
     /**
@@ -799,8 +923,60 @@ export function containerHandlers(scenario: () => MockScenario) {
       })
     }),
 
+    /**
+     * 申请终端令牌（0.8.0）。
+     *
+     * 后端口径（`ContainersController.CreateTerminalTokenAsync`）：
+     * 容器不存在 → `1401`；容器**没在运行** → `1404`；缺 `container.write` → `1502`。
+     * 令牌是一次性的短时票据，因此这里只给形状，不做真正的会话校验。
+     */
+    http.post('*/api/v1/hosts/:hostId/containers/terminal-token', async ({ request }) => {
+      await delay(delayFor(scenario()))
+
+      const body = await readBody(request)
+      const containerId = String(body.containerId ?? '').trim()
+
+      if (containerId.length === 0) {
+        return HttpResponse.json(fail(ErrorCode.ValidationFailed), {
+          status: httpStatusOf(ErrorCode.ValidationFailed)
+        })
+      }
+
+      const denied = denyContainerWrite(request, hostIdOf(request))
+      if (denied) return denied
+
+      const detail = detailsFor(scenario()).find(
+        (item) => item.id === containerId || item.name === containerId
+      )
+
+      if (!detail) {
+        return HttpResponse.json(fail(ErrorCode.DockerResourceNotFound), {
+          status: httpStatusOf(ErrorCode.DockerResourceNotFound)
+        })
+      }
+
+      // 终端要求容器**正在运行**：exec 需要活着的进程，
+      // 暂停中的容器虽然 Running 仍为 true，exec 却会挂在启动那一刻。
+      if (detail.state.status !== 'running') {
+        return HttpResponse.json(
+          fail(ErrorCode.DockerResourceConflict, '容器未在运行，无法打开终端'),
+          { status: httpStatusOf(ErrorCode.DockerResourceConflict) }
+        )
+      }
+
+      const token: ContainerTerminalToken = {
+        terminalToken: `terminal.mock.${detail.id}.${Date.now().toString(36)}`,
+        expiresAt: new Date(Date.now() + 300_000).toISOString()
+      }
+
+      return HttpResponse.json(ok(token))
+    }),
+
     http.post('*/api/v1/hosts/:hostId/containers/create', async ({ request }) => {
       await delay(delayFor(scenario()))
+
+      const denied = denyContainerWrite(request, hostIdOf(request))
+      if (denied) return denied
 
       const body = await readBody(request)
       const image = String(body.image ?? '')
@@ -839,6 +1015,9 @@ export function containerHandlers(scenario: () => MockScenario) {
 
         const { hostId } = parse(request)
         const body = await readBody(request)
+
+        const denied = denyContainerWrite(request, hostId)
+        if (denied) return denied
         const containerId = String(body.containerId ?? '')
 
         if (containerId.trim().length === 0) {
@@ -876,6 +1055,9 @@ export function containerHandlers(scenario: () => MockScenario) {
 
     http.post('*/api/v1/hosts/:hostId/containers/kill', async ({ request }) => {
       await delay(delayFor(scenario()))
+
+      const denied = denyContainerWrite(request, hostIdOf(request))
+      if (denied) return denied
 
       const body = await readBody(request)
       const containerId = String(body.containerId ?? '')
@@ -918,6 +1100,9 @@ export function containerHandlers(scenario: () => MockScenario) {
     http.post('*/api/v1/hosts/:hostId/containers/pause', async ({ request }) => {
       await delay(delayFor(scenario()))
 
+      const denied = denyContainerWrite(request, hostIdOf(request))
+      if (denied) return denied
+
       const body = await readBody(request)
       const containerId = String(body.containerId ?? '')
 
@@ -950,6 +1135,9 @@ export function containerHandlers(scenario: () => MockScenario) {
     http.post('*/api/v1/hosts/:hostId/containers/resume', async ({ request }) => {
       await delay(delayFor(scenario()))
 
+      const denied = denyContainerWrite(request, hostIdOf(request))
+      if (denied) return denied
+
       const body = await readBody(request)
       const containerId = String(body.containerId ?? '')
 
@@ -981,6 +1169,9 @@ export function containerHandlers(scenario: () => MockScenario) {
     http.post('*/api/v1/hosts/:hostId/containers/remove', async ({ request }) => {
       await delay(delayFor(scenario()))
 
+      const denied = denyContainerWrite(request, hostIdOf(request))
+      if (denied) return denied
+
       const body = await readBody(request)
       const containerId = String(body.containerId ?? '')
       const force = body.force === true
@@ -1008,6 +1199,9 @@ export function containerHandlers(scenario: () => MockScenario) {
 
     http.post('*/api/v1/hosts/:hostId/containers/rename', async ({ request }) => {
       await delay(delayFor(scenario()))
+
+      const denied = denyContainerWrite(request, hostIdOf(request))
+      if (denied) return denied
 
       const body = await readBody(request)
       const containerId = String(body.containerId ?? '').trim()
@@ -1053,6 +1247,9 @@ export function containerHandlers(scenario: () => MockScenario) {
 
     http.post('*/api/v1/hosts/:hostId/containers/update', async ({ request }) => {
       await delay(delayFor(scenario()))
+
+      const denied = denyContainerWrite(request, hostIdOf(request))
+      if (denied) return denied
 
       const body = await readBody(request)
       const containerId = String(body.containerId ?? '').trim()
@@ -1135,6 +1332,9 @@ export function containerHandlers(scenario: () => MockScenario) {
     http.post('*/api/v1/hosts/:hostId/containers/duplicate', async ({ request }) => {
       await delay(delayFor(scenario()))
 
+      const denied = denyContainerWrite(request, hostIdOf(request))
+      if (denied) return denied
+
       const current = scenario()
       const body = await readBody(request)
       const containerId = String(body.containerId ?? '').trim()
@@ -1179,6 +1379,9 @@ export function containerHandlers(scenario: () => MockScenario) {
 
     http.post('*/api/v1/hosts/:hostId/containers/add-volumes', async ({ request }) => {
       await delay(delayFor(scenario()))
+
+      const denied = denyContainerWrite(request, hostIdOf(request))
+      if (denied) return denied
 
       const current = scenario()
       const body = await readBody(request)
@@ -1279,6 +1482,9 @@ export function containerHandlers(scenario: () => MockScenario) {
 
     http.post('*/api/v1/hosts/:hostId/containers/recreate', async ({ request }) => {
       await delay(delayFor(scenario()))
+
+      const denied = denyContainerWrite(request, hostIdOf(request))
+      if (denied) return denied
 
       const current = scenario()
       const body = await readBody(request)

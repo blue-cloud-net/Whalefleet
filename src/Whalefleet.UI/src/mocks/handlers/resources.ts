@@ -351,7 +351,17 @@ export function resourceHandlers(scenario: () => MockScenario) {
       const failures: BatchOperationResult['failures'] = []
       let succeeded = 0
 
-      for (const name of names) {
+      for (const [index, name] of names.entries()) {
+        // `partial` 场景：第一个条目**必定失败**（同上，1404 + 后端原话）。
+        if (scenario() === 'partial' && index === 0) {
+          failures.push({
+            resourceId: name,
+            code: ErrorCode.DockerResourceConflict,
+            message: '数据卷的当前状态不允许该操作（如需强制操作请在请求里显式指定）'
+          })
+          continue
+        }
+
         const existing = volumesFor(scenario()).find((volume) => volume.name === name)
 
         if (!existing) {
@@ -772,7 +782,7 @@ function hexId(seed: string): string {
 
 /** 取网段的第一个可用地址作为网关（与 Docker 的默认行为一致）。 */
 function firstHost(subnet: string): string {
-  const address = subnet.split('/')[0]
+  const address = subnet.split('/')[0] ?? subnet
   const parts = address.split('.')
 
   if (parts.length !== 4) return address

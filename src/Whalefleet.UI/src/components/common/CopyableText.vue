@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useMobileLayout } from '@/composables/useMobileLayout'
 
 /**
  * 复制按钮（0.0.14）。
@@ -24,11 +25,31 @@ const props = withDefaults(
     inline?: boolean
     /** 图标按钮尺寸 */
     size?: 'sm' | 'md'
+    /**
+     * 命中区档位。
+     *
+     * - `'compact'`（默认）：保持 24×24。**行内**使用（JSON 树里逐值复制）时必须用它：
+     *   放大命中区要么用负 margin 外扩（会抢到相邻行的点击）、
+     *   要么占真实布局位（会让每一行都高 44px，JSON 树明显变长）。
+     * - `'comfortable'`：**独立出现**的复制按钮（如编排详情页的 YAML 复制）用它，
+     *   命中区 44×44，且占真实布局位——因此不会与任何邻居重叠。
+     */
+    hit?: 'compact' | 'comfortable'
   }>(),
-  { inline: false, size: 'sm' }
+  { inline: false, size: 'sm', hit: 'compact' }
 )
 
 const { t } = useI18n()
+
+/**
+ * 是否处于手机形态。
+ *
+ * ⚠️ 判定**只有一个出处**：`useMobileLayout()`（内部用
+ * `utils/mobile-breakpoint.ts` 的 `MOBILE_MEDIA_QUERY`，与 UnoCSS 的
+ * `mobile:` 变体同源）。**不要在这里另写一份媒体查询** ——
+ * 副本会漂移，漂移的后果是「手机壳套桌面尺寸」。
+ */
+const isMobile = useMobileLayout()
 
 /**
  * 已复制状态用值而非布尔量。
@@ -114,7 +135,14 @@ onBeforeUnmount(() => {
     <button
       type="button"
       class="app-copy-btn"
-      :class="size === 'sm' ? 'w-6 h-6' : 'w-7 h-7'"
+      :class="[
+        size === 'sm' ? 'w-6 h-6' : 'w-7 h-7',
+        {
+          'is-mobile': isMobile,
+          'is-md': size === 'md',
+          'is-comfortable': props.hit === 'comfortable'
+        }
+      ]"
       :title="justCopied ? t('common.copied') : t('common.copy')"
       :aria-label="justCopied ? t('common.copied') : t('common.copy')"
       @click.stop="copy"
@@ -143,6 +171,65 @@ onBeforeUnmount(() => {
 }
 
 .app-copy-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+/*
+  手机端「独立出现」的复制按钮（`hit="comfortable"`）：命中区 ≥ 44×44，
+  但**看得见的方框不变**（仍是 24×24）。
+  设计稿的 44px 是「触控目标（命中区）」的口径，不是视觉尺寸；
+  把按钮连同图标一起放大，这一行的密度就变了。
+
+  ⚠️ **命中区必须占真实布局位（`margin: 0`）**：
+  负 margin 那种「外扩」做法会让命中区**盖到邻居身上**——
+  实测在 JSON 树里 10 个复制按钮的命中区**每一个**都与相邻的 JSON 行按钮、
+  以及彼此重叠 ⇒ 点复制按钮上下 10px 的那条带会触发复制而不是展开行，
+  点 A 还可能复制 B。
+  占真实布局位则从根上不可能重叠（代价：按钮所在行会宽 20px，
+  这正是「独立出现」的按钮该付的代价）。
+
+  ⚠️ 桌面端**不受影响**：这些规则只在 `.is-mobile` 下生效。
+*/
+.app-copy-btn.is-mobile.is-comfortable {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+
+.app-copy-btn.is-mobile.is-comfortable::before {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-sunken);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+/* md 档位原本是 28×28，可见方框画在正中 28px 处。 */
+.app-copy-btn.is-mobile.is-comfortable.is-md::before {
+  inset: 8px;
+}
+
+/*
+  ⚠️ ::before 是定位元素（会盖在图标上面），图标要显式抬一层。
+*/
+.app-copy-btn.is-mobile.is-comfortable > span {
+  position: relative;
+  z-index: 1;
+}
+
+/* 悬停底色落在 ::before（可见方框）上，而不是按钮本体（44×44 的空白区）。 */
+.app-copy-btn.is-mobile.is-comfortable:hover {
+  background: transparent;
+  border-color: transparent;
+}
+
+.app-copy-btn.is-mobile.is-comfortable:hover::before {
   background: var(--surface-hover);
   border-color: var(--border-strong);
 }

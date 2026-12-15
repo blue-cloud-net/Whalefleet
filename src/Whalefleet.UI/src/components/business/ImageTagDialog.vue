@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { tagImage } from '@/api/image'
 import { validateImageTag, validateRepository } from '@/utils/advanced-input'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
 
 /**
  * 镜像打标签对话框（0.3.0）。
@@ -21,6 +22,11 @@ import { validateImageTag, validateRepository } from '@/utils/advanced-input'
  * ## 提示语要说明「tag 不复制镜像」
  * 新标签与源标签指向**同一个镜像 ID**，磁盘占用不变。不说清楚的话，
  * 用户会以为多了一份副本，进而在删「副本」时把本体一起删掉。
+ *
+ * ## 手机上改为全屏单栏面板（0.20.0，任务 B6-1）
+ * 打标签要在手机上**能从头做完**：改仓库名、改标签、提交。
+ * 手机布局下扩成全屏单栏（`useMobileFormDialog`）：内容区自己滚，
+ * 取消与提交固定在底部，软键盘弹出时提交仍然够得着。
  */
 const { t } = useI18n()
 
@@ -43,6 +49,13 @@ const submitting = ref(false)
 const repositoryError = ref<string | null>(null)
 const tagError = ref<string | null>(null)
 
+/**
+ * 手机上的全屏单栏面板：内容区自己滚，取消 / 提交固定在底部。
+ *
+ * ⚠️ `dirty` 保护**没提交的输入**：手机上「误触返回」比桌面常见得多。
+ */
+const { mobile, dirty, style, close, beforeClose } = useMobileFormDialog(visible, submitting)
+
 const canSubmit = computed(
   () => repository.value.trim().length > 0 && !submitting.value
 )
@@ -52,6 +65,8 @@ watch(visible, (open) => {
 
   repositoryError.value = null
   tagError.value = null
+  // 重新打开就是一份新草稿：上一次没提交的内容不该被「放弃草稿」拦住。
+  dirty.value = false
 
   // 预填：从源引用里把「仓库」与「标签」拆开，各自落到对应输入框。
   // 不预填的话用户得先想清楚仓库长什么样，而界面上没有任何线索指向它。
@@ -66,6 +81,12 @@ watch(visible, (open) => {
     repository.value = reference
     tag.value = 'latest'
   }
+})
+
+// ⚠️ 只有**用户改过**输入才算草稿：预填不算。
+watch([repository, tag], () => {
+  if (!visible.value) return
+  dirty.value = true
 })
 
 function validate(): boolean {
@@ -89,6 +110,7 @@ async function submit(): Promise<void> {
     )
 
     visible.value = false
+    dirty.value = false
     ElMessage({ type: 'success', message: t('image.tag.done', { reference: result.reference }) })
     emit('tagged', result.imageId)
   } catch {
@@ -101,10 +123,13 @@ async function submit(): Promise<void> {
 
 <template>
   <el-dialog
-    :model-value="visible"
+    v-model="visible"
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
+    :style="style"
+    :before-close="beforeClose"
     :title="t('image.tag.title')"
     :width="480"
-    @close="visible = false"
   >
     <el-form label-position="top" @submit.prevent="submit">
       <el-form-item :label="t('image.tag.repository')" :error="repositoryError ? t(repositoryError) : undefined">
@@ -121,12 +146,15 @@ async function submit(): Promise<void> {
     </el-form>
 
     <template #footer>
-      <el-button @click="visible = false">
-        {{ t('common.cancel') }}
-      </el-button>
-      <el-button type="primary" :loading="submitting" :disabled="!canSubmit" @click="submit">
-        {{ t('image.tag.submit') }}
-      </el-button>
+      <!-- 取消 / 提交放在同一个操作区：内容区滚动时按钮不能被顶走。 -->
+      <div class="flex gap-2">
+        <el-button class="flex-1" @click="close">
+          {{ t('common.cancel') }}
+        </el-button>
+        <el-button class="flex-1" type="primary" :loading="submitting" :disabled="!canSubmit" @click="submit">
+          {{ t('image.tag.submit') }}
+        </el-button>
+      </div>
     </template>
   </el-dialog>
 </template>

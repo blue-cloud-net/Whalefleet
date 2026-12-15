@@ -54,6 +54,12 @@ export const MOCK_PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   { name: 'compose.write', domain: 'compose', level: 'write', scope: 'host' },
 
   // ===== Global 作用域（与主机无关） =====
+  // ⚠️ **顺序与后端 `Permission.Globals` 逐字一致**（前端矩阵的分组顺序来自它）：
+  //   platform.backup、platform.settings.write、user.*、role.*、host.manage、
+  //   repository.*、audit.read、alert.*、team.*、variable.*
+  // 这 4 项是 0.20.0 补进来的（此前 mock 只有 24 项，后端已经是 28 项）。
+  { name: 'platform.backup', domain: 'platform', level: 'backup', scope: 'global' },
+  { name: 'platform.settings.write', domain: 'platform', level: 'settings.write', scope: 'global' },
   { name: 'user.read', domain: 'user', level: 'read', scope: 'global' },
   { name: 'user.write', domain: 'user', level: 'write', scope: 'global' },
   { name: 'role.read', domain: 'role', level: 'read', scope: 'global' },
@@ -69,7 +75,10 @@ export const MOCK_PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   { name: 'alert.write', domain: 'alert', level: 'write', scope: 'global' },
   // 团队（0.13.0）：团队只收窄权限、不扩权，因此危险性低于 user.write
   { name: 'team.read', domain: 'team', level: 'read', scope: 'global' },
-  { name: 'team.write', domain: 'team', level: 'write', scope: 'global' }
+  { name: 'team.write', domain: 'team', level: 'write', scope: 'global' },
+  // 全局变量（对所有主机生效 ⇒ 全局档，不能放主机域）
+  { name: 'variable.read', domain: 'variable', level: 'read', scope: 'global' },
+  { name: 'variable.write', domain: 'variable', level: 'write', scope: 'global' }
 ]
 
 /** 全部权限名（顺序同目录）；仅用于夹具与 handler 的白名单校验。 */

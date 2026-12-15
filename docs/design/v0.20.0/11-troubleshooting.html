@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>11 · 实时排障 · v3</title>
+    <link rel="stylesheet" href="assets/tokens.css" />
+    <link rel="stylesheet" href="assets/proto.css" />
+    <link rel="stylesheet" href="assets/icons.css" />
+  </head>
+  <body>
+    <main class="stage">
+      <header class="stage-head">
+        <a class="gallery-back" href="index.html">‹ 设计图目录</a>
+        <h1>11 · 实时排障</h1>
+        <p>
+          C3–C6 ·
+          容器日志、触屏终端和当前目录内的文件传输。软键盘和断线使用原型状态展示。
+        </p>
+      </header>
+      <section class="shots">
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>1 · 实时跟随</b>
+            <span>首屏直接暂停。状态区显示当前跟随最新行。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >容器
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">web-api</div>
+                  <div class="ph-sub">prod-nas-01 · 运行中</div>
+                </div>
+                <button type="button" class="ph-more" aria-label="更多操作">
+                  <span
+                    class="ico i-carbon-overflow-menu-vertical"
+                    aria-hidden="true"
+                  ></span>
+                </button>
+              </header>
+              <nav class="tabs fill" aria-label="容器详情">
+                <button type="button" class="tab">概览</button
+                ><button type="button" class="tab active" aria-current="page">
+                  日志</button
+                ><button type="button" class="tab">终端</button
+                ><button type="button" class="tab">文件</button>
+              </nav>
+              <div class="session-controls">
+                <button type="button" class="btn">
+                  <span class="ico i-carbon-pause" aria-hidden="true"></span
+                  >暂停
+                </button>
+                <button type="button" class="icon-btn" aria-label="搜索日志">
+                  <span
+                    class="ico i-carbon-search"
+                    aria-hidden="true"
+                  ></span></button
+                ><button type="button" class="icon-btn" aria-label="切换折行">
+                  <span
+                    class="ico i-carbon-text-wrap"
+                    aria-hidden="true"
+                  ></span></button
+                ><button type="button" class="icon-btn" aria-label="下载日志">
+                  <span class="ico i-carbon-download" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="logbox">
+                <span class="ln"
+                  ><span class="ts">14:35:41</span> INFO GET /api/v1/orders 200
+                  21ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:43</span> INFO GET /api/v1/health 200
+                  7ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:45</span> WARN connection pool wait
+                  280ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:47</span> INFO GET /api/v1/orders 200
+                  34ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:50</span> ERROR reports/daily timeout
+                  5s</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:51</span> INFO retry scheduled in
+                  2s</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:53</span> INFO GET /api/v1/health 200
+                  9ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:55</span> INFO report completed</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:59</span> INFO GET /api/v1/health 200
+                  6ms</span
+                >
+              </div>
+              <div class="session-controls">
+                <span class="badge ok">跟随中</span>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>2 · 暂停并保留阅读位置</b>
+            <span>恢复操作在原位置切换，回到底部按钮保持可见。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >容器
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">web-api</div>
+                  <div class="ph-sub">prod-nas-01 · 运行中</div>
+                </div>
+                <button type="button" class="ph-more" aria-label="更多操作">
+                  <span
+                    class="ico i-carbon-overflow-menu-vertical"
+                    aria-hidden="true"
+                  ></span>
+                </button>
+              </header>
+              <nav class="tabs fill" aria-label="容器详情">
+                <button type="button" class="tab">概览</button
+                ><button type="button" class="tab active" aria-current="page">
+                  日志</button
+                ><button type="button" class="tab">终端</button
+                ><button type="button" class="tab">文件</button>
+              </nav>
+              <div class="session-controls">
+                <button type="button" class="btn">
+                  <span class="ico i-carbon-play" aria-hidden="true"></span>恢复
+                </button>
+                <button type="button" class="icon-btn" aria-label="搜索日志">
+                  <span
+                    class="ico i-carbon-search"
+                    aria-hidden="true"
+                  ></span></button
+                ><button type="button" class="icon-btn" aria-label="切换折行">
+                  <span
+                    class="ico i-carbon-text-wrap"
+                    aria-hidden="true"
+                  ></span></button
+                ><button type="button" class="icon-btn" aria-label="下载日志">
+                  <span class="ico i-carbon-download" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="logbox">
+                <span class="ln"
+                  ><span class="ts">14:35:41</span> INFO GET /api/v1/orders 200
+                  21ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:43</span> INFO GET /api/v1/health 200
+                  7ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:45</span> WARN connection pool wait
+                  280ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:47</span> INFO GET /api/v1/orders 200
+                  34ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:50</span> ERROR reports/daily timeout
+                  5s</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:51</span> INFO retry scheduled in
+                  2s</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:53</span> INFO GET /api/v1/health 200
+                  9ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:55</span> INFO report completed</span
+                >
+              </div>
+              <div class="session-controls">
+                <span class="badge idle">已暂停</span
+                ><button type="button" class="btn">
+                  <span
+                    class="ico i-carbon-arrow-down"
+                    aria-hidden="true"
+                  ></span
+                  >回到底部
+                </button>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>3 · 日志断线</b>
+            <span>保留已接收日志，在连接状态附近提供重试。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >容器
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">web-api</div>
+                  <div class="ph-sub">prod-nas-01 · 运行中</div>
+                </div>
+                <button type="button" class="ph-more" aria-label="更多操作">
+                  <span
+                    class="ico i-carbon-overflow-menu-vertical"
+                    aria-hidden="true"
+                  ></span>
+                </button>
+              </header>
+              <nav class="tabs fill" aria-label="容器详情">
+                <button type="button" class="tab">概览</button
+                ><button type="button" class="tab active" aria-current="page">
+                  日志</button
+                ><button type="button" class="tab">终端</button
+                ><button type="button" class="tab">文件</button>
+              </nav>
+              <div class="session-controls">
+                <button type="button" class="btn" disabled>
+                  <span class="ico i-carbon-pause" aria-hidden="true"></span
+                  >暂停
+                </button>
+                <button type="button" class="icon-btn" aria-label="搜索日志">
+                  <span
+                    class="ico i-carbon-search"
+                    aria-hidden="true"
+                  ></span></button
+                ><button type="button" class="icon-btn" aria-label="切换折行">
+                  <span
+                    class="ico i-carbon-text-wrap"
+                    aria-hidden="true"
+                  ></span></button
+                ><button type="button" class="icon-btn" aria-label="下载日志">
+                  <span class="ico i-carbon-download" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="logbox">
+                <span class="ln"
+                  ><span class="ts">14:35:41</span> INFO GET /api/v1/orders 200
+                  21ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:43</span> INFO GET /api/v1/health 200
+                  7ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:45</span> WARN connection pool wait
+                  280ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:47</span> INFO GET /api/v1/orders 200
+                  34ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:50</span> ERROR reports/daily timeout
+                  5s</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:51</span> INFO retry scheduled in
+                  2s</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:53</span> INFO GET /api/v1/health 200
+                  9ms</span
+                >
+                <span class="ln"
+                  ><span class="ts">14:35:55</span> INFO report completed</span
+                >
+              </div>
+              <div class="session-controls">
+                <b>日志连接中断</b
+                ><button type="button" class="btn primary">
+                  <span class="ico i-carbon-renew" aria-hidden="true"></span
+                  >重试
+                </button>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>4 · 终端 · 等待输入</b>
+            <span>已连接时保留滚屏，键盘由用户主动拉起。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >容器
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">web-api</div>
+                  <div class="ph-sub">prod-nas-01 · 运行中</div>
+                </div>
+                <button type="button" class="ph-more" aria-label="更多操作">
+                  <span
+                    class="ico i-carbon-overflow-menu-vertical"
+                    aria-hidden="true"
+                  ></span>
+                </button>
+              </header>
+              <nav class="tabs fill" aria-label="容器详情">
+                <button type="button" class="tab">概览</button
+                ><button type="button" class="tab">日志</button
+                ><button type="button" class="tab active" aria-current="page">
+                  终端</button
+                ><button type="button" class="tab">文件</button>
+              </nav>
+              <div class="session-controls">
+                <span class="badge ok">已连接</span>
+                <button type="button" class="btn">
+                  <span class="ico i-carbon-keyboard" aria-hidden="true"></span
+                  >打开键盘
+                </button>
+              </div>
+              <div class="term">
+                <div class="term-screen log-preview"><span class="prompt">app@web-api:/app$</span> pwd<br />/app<br /><span class="prompt">app@web-api:/app$</span> ls<br />config  data  logs<br /><span class="prompt">app@web-api:/app$</span> <span class="cursor"></span></div>
+              </div>
+              <div class="term-keys">
+                <button type="button" class="key">Esc</button
+                ><button type="button" class="key">Tab</button
+                ><button type="button" class="key">←</button
+                ><button type="button" class="key">↑</button
+                ><button type="button" class="key">↓</button
+                ><button type="button" class="key">→</button
+                ><button type="button" class="key">Ctrl+C</button
+                ><button type="button" class="key">Ctrl+D</button>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot wide">
+          <figcaption class="shot-cap">
+            <b>5 · 终端横屏 · 键盘已打开</b>
+            <span>键盘、常用键和终端视区在同一可见区域。</span>
+          </figcaption>
+          <div class="phone land">
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >容器
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">web-api</div>
+                  <div class="ph-sub">prod-nas-01 · 运行中</div>
+                </div>
+                <button type="button" class="ph-more" aria-label="更多操作">
+                  <span
+                    class="ico i-carbon-overflow-menu-vertical"
+                    aria-hidden="true"
+                  ></span>
+                </button>
+              </header>
+              <nav class="tabs fill" aria-label="容器详情">
+                <button type="button" class="tab">概览</button
+                ><button type="button" class="tab">日志</button
+                ><button type="button" class="tab active" aria-current="page">
+                  终端</button
+                ><button type="button" class="tab">文件</button>
+              </nav>
+              <div class="session-controls">
+                <span class="badge ok">已连接</span>
+                <button type="button" class="btn">
+                  <span class="ico i-carbon-keyboard" aria-hidden="true"></span
+                  >收起键盘
+                </button>
+              </div>
+              <div class="term">
+                <div class="term-screen log-preview"><span class="prompt">app@web-api:/app$</span> pwd<br />/app<br /><span class="prompt">app@web-api:/app$</span> ls<br />config  data  logs<br /><span class="prompt">app@web-api:/app$</span> <span class="cursor"></span></div>
+              </div>
+              <div class="term-keys">
+                <button type="button" class="key">Esc</button
+                ><button type="button" class="key">Tab</button
+                ><button type="button" class="key">←</button
+                ><button type="button" class="key">↑</button
+                ><button type="button" class="key">↓</button
+                ><button type="button" class="key">→</button
+                ><button type="button" class="key">Ctrl+C</button
+                ><button type="button" class="key">Ctrl+D</button>
+              </div>
+              <div class="demo-keyboard" aria-hidden="true">
+                <div class="key-row">
+                  <kbd>q</kbd><kbd>w</kbd><kbd>e</kbd><kbd>r</kbd><kbd>t</kbd
+                  ><kbd>y</kbd><kbd>u</kbd><kbd>i</kbd><kbd>o</kbd><kbd>p</kbd>
+                </div>
+                <div class="key-row">
+                  <kbd>a</kbd><kbd>s</kbd><kbd>d</kbd><kbd>f</kbd><kbd>g</kbd
+                  ><kbd>h</kbd><kbd>j</kbd><kbd>k</kbd><kbd>l</kbd>
+                </div>
+                <div class="key-row">
+                  <kbd>123</kbd><kbd class="space-key">空格</kbd><kbd>↵</kbd>
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>6 · 终端断线后返回</b>
+            <span>页面保留旧输出，显式重连才开启新会话。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >容器
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">web-api</div>
+                  <div class="ph-sub">prod-nas-01 · 运行中</div>
+                </div>
+                <button type="button" class="ph-more" aria-label="更多操作">
+                  <span
+                    class="ico i-carbon-overflow-menu-vertical"
+                    aria-hidden="true"
+                  ></span>
+                </button>
+              </header>
+              <nav class="tabs fill" aria-label="容器详情">
+                <button type="button" class="tab">概览</button
+                ><button type="button" class="tab">日志</button
+                ><button type="button" class="tab active" aria-current="page">
+                  终端</button
+                ><button type="button" class="tab">文件</button>
+              </nav>
+              <div class="session-controls">
+                <span class="badge down">连接中断</span>
+                <button type="button" class="btn primary">
+                  <span class="ico i-carbon-renew" aria-hidden="true"></span
+                  >重新连接
+                </button>
+              </div>
+              <div class="term">
+                <div class="term-screen log-preview"><span class="prompt">app@web-api:/app$</span> pwd<br />/app<br /><span class="prompt">app@web-api:/app$</span> ls<br />config  data  logs<br /><span class="prompt">app@web-api:/app$</span> </div>
+              </div>
+              <div class="session-message">
+                保留断线前的输出。点击「重新连接」开启新会话。
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>7 · 终端权限不足</b>
+            <span>说明受限的是当前主机上的终端访问，并提供返回概览。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >容器
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">web-api</div>
+                  <div class="ph-sub">prod-nas-01 · 运行中</div>
+                </div>
+                <button type="button" class="ph-more" aria-label="更多操作">
+                  <span
+                    class="ico i-carbon-overflow-menu-vertical"
+                    aria-hidden="true"
+                  ></span>
+                </button>
+              </header>
+              <nav class="tabs fill" aria-label="容器详情">
+                <button type="button" class="tab">概览</button
+                ><button type="button" class="tab">日志</button
+                ><button type="button" class="tab active" aria-current="page">
+                  终端</button
+                ><button type="button" class="tab">文件</button>
+              </nav>
+              <div class="page">
+                <div class="empty">
+                  <div class="ring">
+                    <span class="ico i-carbon-locked" aria-hidden="true"></span>
+                  </div>
+                  <p>当前账号没有在这台主机上打开容器终端的权限。</p>
+                  <button type="button" class="btn">
+                    <span
+                      class="ico i-carbon-chevron-left"
+                      aria-hidden="true"
+                    ></span
+                    >返回概览
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>8 · 上传到当前目录</b>
+            <span>路径、当前文件和实际进度同时可见。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >容器
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">web-api</div>
+                  <div class="ph-sub">prod-nas-01 · 运行中</div>
+                </div>
+                <button type="button" class="ph-more" aria-label="更多操作">
+                  <span
+                    class="ico i-carbon-overflow-menu-vertical"
+                    aria-hidden="true"
+                  ></span>
+                </button>
+              </header>
+              <nav class="tabs fill" aria-label="容器详情">
+                <button type="button" class="tab">概览</button
+                ><button type="button" class="tab">日志</button
+                ><button type="button" class="tab">终端</button
+                ><button type="button" class="tab active" aria-current="page">
+                  文件
+                </button>
+              </nav>
+              <div class="pathbar">
+                <button class="pb-up" aria-label="上一级目录">
+                  <span class="ico i-carbon-arrow-up" aria-hidden="true"></span>
+                </button>
+                <div class="pb-path">/app/data/reports/2026-q4</div>
+                <button type="button" class="btn" disabled>
+                  <span class="ico i-carbon-upload" aria-hidden="true"></span
+                  >上传
+                </button>
+              </div>
+              <div class="page">
+                <section class="card form-section">
+                  <h2>正在上传 reports.csv</h2>
+                  <progress
+                    class="transfer-progress"
+                    aria-label="上传进度"
+                    value="64"
+                    max="100"
+                  ></progress
+                  ><span>64% · 1.6 MB / 2.5 MB</span>
+                </section>
+                <div class="card">
+                  <div class="file-row">
+                    <span class="ico i-carbon-folder" aria-hidden="true"></span
+                    ><span class="f-name">archive</span
+                    ><span class="f-size">目录</span>
+                  </div>
+                  <div class="file-row">
+                    <span
+                      class="ico i-carbon-document"
+                      aria-hidden="true"
+                    ></span
+                    ><span class="f-name">README.txt</span
+                    ><span class="f-size">2 KB</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>9 · 上传失败</b>
+            <span>当前目录保持原位，用户可以重新选择文件。</span>
+          </figcaption>
+          <div class="phone">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >容器
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">web-api</div>
+                  <div class="ph-sub">prod-nas-01 · 运行中</div>
+                </div>
+                <button type="button" class="ph-more" aria-label="更多操作">
+                  <span
+                    class="ico i-carbon-overflow-menu-vertical"
+                    aria-hidden="true"
+                  ></span>
+                </button>
+              </header>
+              <nav class="tabs fill" aria-label="容器详情">
+                <button type="button" class="tab">概览</button
+                ><button type="button" class="tab">日志</button
+                ><button type="button" class="tab">终端</button
+                ><button type="button" class="tab active" aria-current="page">
+                  文件
+                </button>
+              </nav>
+              <div class="pathbar">
+                <button class="pb-up" aria-label="上一级目录">
+                  <span class="ico i-carbon-arrow-up" aria-hidden="true"></span>
+                </button>
+                <div class="pb-path">/app/data/reports/2026-q4</div>
+                <button type="button" class="btn">
+                  <span class="ico i-carbon-upload" aria-hidden="true"></span
+                  >上传
+                </button>
+              </div>
+              <div class="page">
+                <div class="banner warn">
+                  <span class="ico i-carbon-warning" aria-hidden="true"></span>
+                  <div class="banner-body">
+                    <b>上传失败</b><br />连接中断，reports.csv 未完成上传。
+                  </div>
+                </div>
+                <div class="card">
+                  <div class="file-row">
+                    <span class="ico i-carbon-folder" aria-hidden="true"></span
+                    ><span class="f-name">archive</span
+                    ><span class="f-size">目录</span>
+                  </div>
+                  <div class="file-row">
+                    <span
+                      class="ico i-carbon-document"
+                      aria-hidden="true"
+                    ></span
+                    ><span class="f-name">README.txt</span
+                    ><span class="f-size">2 KB</span>
+                  </div>
+                </div>
+                <div class="file-tools">
+                  <button type="button" class="btn">
+                    <span class="ico i-carbon-upload" aria-hidden="true"></span
+                    >重新选择文件
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+
+        <figure class="shot">
+          <figcaption class="shot-cap">
+            <b>10 · 暗色 · 终端断线</b>
+            <span>检查重连入口和断线前输出的对比度。</span>
+          </figcaption>
+          <div class="phone dark">
+            <div class="statusbar">
+              <span>9:41</span><span class="sb-notch"></span
+              ><span class="sb-right">5G · 86%</span>
+            </div>
+            <div class="screen">
+              <header class="pagehead">
+                <button type="button" class="ph-back">
+                  <span
+                    class="ico i-carbon-chevron-left"
+                    aria-hidden="true"
+                  ></span
+                  >容器
+                </button>
+                <div class="ph-main">
+                  <div class="ph-title">web-api</div>
+                  <div class="ph-sub">prod-nas-01 · 运行中</div>
+                </div>
+                <button type="button" class="ph-more" aria-label="更多操作">
+                  <span
+                    class="ico i-carbon-overflow-menu-vertical"
+                    aria-hidden="true"
+                  ></span>
+                </button>
+              </header>
+              <nav class="tabs fill" aria-label="容器详情">
+                <button type="button" class="tab">概览</button
+                ><button type="button" class="tab">日志</button
+                ><button type="button" class="tab active" aria-current="page">
+                  终端</button
+                ><button type="button" class="tab">文件</button>
+              </nav>
+              <div class="session-controls">
+                <span class="badge down">连接中断</span>
+                <button type="button" class="btn primary">
+                  <span class="ico i-carbon-renew" aria-hidden="true"></span
+                  >重新连接
+                </button>
+              </div>
+              <div class="term">
+                <div class="term-screen log-preview"><span class="prompt">app@web-api:/app$</span> pwd<br />/app<br /><span class="prompt">app@web-api:/app$</span> ls<br />config  data  logs<br /><span class="prompt">app@web-api:/app$</span> </div>
+              </div>
+              <div class="session-message">
+                保留断线前的输出。点击「重新连接」开启新会话。
+              </div>
+            </div>
+            <div class="homebar"></div>
+          </div>
+        </figure>
+      </section>
+    </main>
+  </body>
+</html>

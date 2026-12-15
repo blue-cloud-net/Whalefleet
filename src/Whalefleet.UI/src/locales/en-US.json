@@ -184,7 +184,10 @@
       "anyTarget": "Any type",
       "outcome": "Result",
       "search": "Target / host / detail",
-      "targetType": "Target type"
+      "targetType": "Target type",
+      "timeRange": "Time range",
+      "from": "Start date",
+      "to": "End date"
     },
     "loadFailed": "Failed to load audit logs",
     "outcome": {
@@ -255,15 +258,16 @@
   },
   "container": {
     "runCommand": {
-      "copied": "Copied to clipboard",
-      "copy": "Copy",
-      "copyFailed": "Copy failed; copy it manually from the text box.",
+      "title": "Generate run command",
+      "subtitleDockerRun": "A docker run command you can execute on the target host. Check the volumes and ports before running it.",
+      "subtitleCompose": "A compose fragment equivalent to this container, for inclusion in a Compose project.",
+      "sensitiveHint": "The command may contain sensitive values such as environment variables. Keep it somewhere safe.",
+      "copied": "Copied to the clipboard",
+      "copyFailed": "Copy failed — select the text and copy it manually",
       "save": "Save as file",
-      "sensitiveHint": "This definition may contain plaintext environment variables (e.g. passwords); check where it goes before copying.",
-      "subtitleCompose": "A snippet you can paste under services: in a Compose file.",
-      "subtitleDockerRun": "A docker run command you can paste straight into a terminal.",
-      "title": "Generate a copyable run definition"
-    },    "imageUpdate": {
+      "copy": "Copy"
+    },
+    "imageUpdate": {
       "title": "Image update",
       "checkAll": "Check all",
       "check": "Check",
@@ -487,7 +491,9 @@
       "volumeInvalid": "Line {line} is malformed, expected SOURCE:DESTINATION[:ro|rw]",
       "volumes": "Volumes",
       "warnings": "Notes from the daemon",
-      "workingDir": "Working directory"
+      "workingDir": "Working directory",
+      "logDriver": "Log driver",
+      "user": "Run as user"
     },
     "detail": {
       "overview": "Overview",
@@ -692,6 +698,8 @@
       "unknown": "Unknown"
     },
     "terminal": {
+      "openKeyboard": "Open keyboard",
+      "hideKeyboard": "Hide keyboard",
       "advanced": "Run a command",
       "close": "Close",
       "closed": "Session closed — the process inside the container ended with it.",
@@ -1138,6 +1146,171 @@
     "total": "{total} total",
     "usedBy": "{count} containers"
   },
+  "mobile": {
+    "navigation": "Main navigation",
+    "overview": "Overview",
+    "resources": "Resources",
+    "activity": "Activity",
+    "manage": "Manage",
+    "logs": "Logs",
+    "terminal": "Terminal",
+    "files": "Files",
+    "containerDetail": {
+      "back": "Containers",
+      "mainConfig": "Main configuration",
+      "more": "More actions",
+      "tabs": "Container detail tabs"
+    },
+    "discardDraftTitle": "Discard changes?",
+    "discardDraftMessage": "Your changes to this resource have not been saved.",
+    "discardDraft": "Discard changes",
+    "continueEditing": "Keep editing",
+    "logsReconnecting": "Reconnecting",
+    "logOptions": "Log options",
+    "recentLogs": "Recent container logs",
+    "noRecentLogs": "No recently viewed container logs",
+    "chooseContainer": "Choose a container in Resources",
+    "chooseHost": "Select a host",
+    "currentHost": "Current host",
+    "switchHost": "Switch host",
+    "switchCurrentHost": "Switch current host {host}",
+    "searchHosts": "Search hosts",
+    "noHosts": "No matching hosts",
+    "retry": "Retry",
+    "activityUnread": "Activity, {count} unread notifications",
+    "containers": {
+      "filters": "Filter",
+      "apply": "Apply",
+      "clear": "Clear filters",
+      "results": "{count} results",
+      "filterHint": "The list updates only after you apply; cancel keeps the current conditions.",
+      "summary": {
+        "label": "Label: {value}",
+        "search": "Search: {value}",
+        "grouped": "Grouped view",
+        "allMode": "All rows"
+      },
+      "sort": "Sort",
+      "defaultOrder": "Default order",
+      "ascending": "{field}, ascending",
+      "descending": "{field}, descending",
+      "batch": "Select containers",
+      "exit": "Exit selection",
+      "page": "Page {page}",
+      "pageActions": "Container list actions",
+      "batchResultTitle": "Batch {action} results",
+      "batchSubtitle": "{host} · {count} container(s)"
+    },
+    "hosts": {
+      "connection": "Connection",
+      "group": "Group",
+      "observed": "Observed",
+      "lastObserved": "Last observed {time}",
+      "connectionType": {
+        "socket": "Local Docker socket",
+        "tcp": "TCP",
+        "agent": "Agent"
+      },
+      "manage": "Host management",
+      "summary": "{total} hosts · {offline} offline",
+      "performance": "Machine",
+      "performanceHint": "CPU cores and total memory are static specs; they don't change with samples.",
+      "docker": "Docker",
+      "dockerHint": "Engine version, storage driver and usage of the four resource kinds.",
+      "cpuCores": "{count} cores",
+      "containersRunning": "Containers {running}/{total}",
+      "allContainers": "All containers",
+      "noContainers": "No containers on this host yet"
+    },
+    "common": {
+      "filter": "Filter",
+      "sort": "Sort",
+      "apply": "Apply",
+      "exitSelection": "Exit selection",
+      "selectItems": "Select items",
+      "resultsUnavailable": "Results unavailable",
+      "retryConnection": "Retry connection",
+      "state": {
+        "empty": "No data yet",
+        "noMatch": "No results match the current filters.",
+        "forbidden": "You do not have permission to access this resource",
+        "forbiddenHint": "Host-scoped access is required; ask an administrator to grant it under \"Manage → Hosts\".",
+        "error": "Failed to load",
+        "offline": "Host is offline.",
+        "offlineSnapshot": "Showing the last known state from {time}. Refresh once the connection is restored.",
+        "offlineNoSnapshot": "Cannot reach the host; no snapshot is available.",
+        "unknown": "Status unknown"
+      },
+      "clearFilters": "Clear filters",
+      "backToOverview": "Back to overview",
+      "entries": "{count} entries"
+    },
+    "volumes": {
+      "hits": "Hit {count}",
+      "usage": "Usage",
+      "noMatchHint": "No volumes match the current filters",
+      "clearFilters": "Clear filters",
+      "sortDefault": "Default order",
+      "browseFiles": "Browse files",
+      "nameTaken": "A volume with this name already exists",
+      "batchResultTitle": "Batch delete results"
+    },
+    "networks": {
+      "sort": {
+        "default": "Default order",
+        "asc": "{field}, ascending",
+        "desc": "{field}, descending"
+      },
+      "remove": {
+        "hint": "Deletion fails while containers are still attached — disconnect them first."
+      }
+    },
+    "images": {
+      "hits": "Matched {count}",
+      "sortDefault": "Default order",
+      "sortAsc": "{field} ascending",
+      "sortDesc": "{field} descending",
+      "updateAvailable": "Update available",
+      "noMatchHint": "Try clearing the filters, or search for something else.",
+      "batchResultTitle": "Batch remove result"
+    },
+    "danger": {
+      "name": {
+        "title": "{action} {object}",
+        "subtitle": "Scope: {object} on {host} ({action}). This cannot be undone.",
+        "confirm": "Confirm delete",
+        "placeholder": "Type the resource name to confirm",
+        "prompt": "Type **{object}** to confirm.",
+        "fieldLabel": "Confirmation",
+        "matched": "Confirmation matches.",
+        "mismatch": "Input does not match {object}."
+      },
+      "phrase": {
+        "title": "{action} {scope}",
+        "subtitle": "Scope: {scope} on {host} ({action}). This cannot be undone.",
+        "confirm": "Confirm prune",
+        "placeholder": "Type the confirmation phrase to confirm",
+        "prompt": "Type **{phrase}** to confirm.",
+        "fieldLabel": "Confirmation",
+        "matched": "Confirmation matches.",
+        "mismatch": "Input does not match {phrase}."
+      }
+    },
+    "batch": {
+      "subtitle": "{host} · {count} objects",
+      "allSucceeded": "All succeeded",
+      "partial": "Partially succeeded",
+      "allFailed": "All failed",
+      "succeededBadge": "{count} succeeded",
+      "failedBadge": "{count} failed",
+      "successDetail": "Done",
+      "retryHint": "Failed items are still selected in the list — you can retry them right away.",
+      "backToList": "Back to list",
+      "refreshList": "Refresh list"
+    },
+    "activityHits": "{count} results",
+    "activityDetail": "View details"
+  },
   "nav": {
     "alerts": "Alert rules",
     "audit": "Audit log",
@@ -1292,7 +1465,10 @@
     "imageUpdate": {
       "available": "Image \"{image}\" on {host} has a new version",
       "failed": "Image update for \"{image}\" on {host} failed: {detail}"
-    }
+    },
+    "markRead": "Mark as read",
+    "severityAll": "All levels",
+    "sourceAll": "All sources"
   },
   "alert": {
     "tab": {
@@ -1378,7 +1554,7 @@
   },
   "page": {
     "alerts": {
-      "subtitle": "Configure alert rules for containers and hosts, graded by severity and delivered through notification channels."
+      "subtitle": "Trigger alerts by condition and bind the channels to notify."
     },
     "containers": {
       "subtitle": "Inspect containers on a host, start / stop / restart / remove them, or create one from an image."
@@ -1418,7 +1594,10 @@
     }
   },
   "permission": {
-    "platform": { "backup": "Backup and restore", "siteSettingsWrite": "Site settings" },
+    "platform": {
+      "backup": "Backup and restore",
+      "siteSettingsWrite": "Site settings"
+    },
     "audit": {
       "read": "View audit log"
     },
@@ -1522,6 +1701,12 @@
     "result": {
       "count": "Actually removed {count} item(s)",
       "reclaimed": "Reclaimed {size}"
+    },
+    "verb": "Clean up",
+    "scope": {
+      "dangling": "dangling images",
+      "all": "unused images",
+      "volumes": "unused volumes"
     }
   },
   "repository": {
@@ -1786,6 +1971,8 @@
       "refreshInterval": "Refresh interval",
       "refreshSeconds": "{seconds}s",
       "sampling": "Sampling…",
+      "sortMemory": "By memory",
+      "sortCpu": "By CPU",
       "scope": "{running} visible running containers, {matched} matched",
       "searchPlaceholder": "Name / image / ID",
       "selectAll": "Select all matching containers",
@@ -1802,7 +1989,13 @@
       "viewChart": "Chart view",
       "viewSwitch": "View switch",
       "viewTable": "Table view"
-    }
+    },
+    "unsupported": "Not supported",
+    "realtimeHint": "Host-level CPU / memory / network are not supported — the Docker API has no such endpoint; container-level metrics live in the container list. Disk usage comes from system/df.",
+    "realtime": "Realtime metrics",
+    "network": "Network I/O",
+    "memory": "Memory usage",
+    "cpu": "CPU usage"
   },
   "theme": {
     "color": {
@@ -2205,7 +2398,8 @@
     "volume": {
       "title": "Volume files",
       "helperHint": "Browsing a volume makes the backend mount it through a temporary helper container that is removed right away"
-    }
+    },
+    "reselectFile": "Reselect file"
   },
   "transfer": {
     "download": "Download",
@@ -2241,10 +2435,10 @@
     "secretHint": "Mark as secret (masked in the UI, never overridable by webhooks)",
     "webhookOverridableHint": "Allow a webhook query string to override this variable (secrets never can)",
     "error": {
-      "nameInvalid": "Invalid variable name: letters, digits and underscores only; must not start with a digit",
       "1909": "Invalid variable name: letters, digits and underscores only; must not start with a digit",
       "1913": "Variable not found; it may have been deleted",
-      "1914": "A variable with this name already exists in the same scope"
+      "1914": "A variable with this name already exists in the same scope",
+      "nameInvalid": "Invalid variable name: letters, digits and underscores only; must not start with a digit"
     },
     "global": {
       "title": "Global variables",

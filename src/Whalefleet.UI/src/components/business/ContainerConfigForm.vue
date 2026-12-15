@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { FormInstance } from 'element-plus'
 import EnvVarEditor from '@/components/business/EnvVarEditor.vue'
 import PortMappingEditor from '@/components/business/PortMappingEditor.vue'
 import VolumeMountEditor from '@/components/business/VolumeMountEditor.vue'
+import { scrollFirstErrorIntoView } from '@/components/business/mobile-form-scroll'
 import { listImages } from '@/api/image'
 import { listNetworks } from '@/api/network'
 import type { CreateContainerPayload } from '@/api/container'
@@ -86,12 +88,26 @@ const emit = defineEmits<{
   submit: [payload: CreateContainerPayload]
   /** 可提交状态变化（供父组件禁用提交按钮） */
   'validity-change': [valid: boolean]
+  /**
+   * 内容改过没（`true` = 与打开时不一样）。
+   *
+   * ⚠️ **必须显式声明**：不声明的话 `@input` 会落成**原生 DOM 事件**的落穿监听，
+   * 于是只有文本框的原生 `input` 事件能触发它，而 `el-select` / 复选框 /
+   * 三个编辑器（它们发的是 `update:modelValue`）全都不触发——
+   * 草稿保护因此形同虚设。
+   */
+  input: [dirty: boolean]
+  /** 与 `input` 同义：给「内容变了」这一事实一个更贴近语义的监听名。 */
+  change: [dirty: boolean]
 }>()
 
 const image = ref('')
 const name = ref('')
 const cmd = ref('')
 const entrypoint = ref('')
+
+/** 表单根元素（用于把出错的那一项滚进可视区）。 */
+const formRoot = ref<FormInstance | null>(null)
 
 /** 三个编辑器的结构化值；它们的文本草稿与行号校验都封装在组件内部。 */
 const envEntries = ref<EnvEntry[]>([])
@@ -306,6 +322,23 @@ function snapshot(): FormState {
 let initialState: FormState | null = null
 
 /**
+ * 草稿基线（打开 / 预填时的表单状态快照）。
+ *
+ * ⚠️ 与 `initialState` 是**两件事**：`initialState` 用来裁剪「只发改过的字段」，
+ * 而基线只用来回答「用户动过没有」——两者都需要，但后者的判断范围更大
+ * （含高级参数、健康检查这些**不提交**的字段）。
+ */
+const baseline = ref('')
+
+/** 表单当前状态与基线是否不同（即「用户改过了」）。 */
+const modified = computed(() => JSON.stringify(snapshot()) !== baseline.value)
+
+watch(modified, (value) => {
+  emit('input', value)
+  emit('change', value)
+})
+
+/**
  * 把初值填进表单。
  *
  * ⚠️ **只填「能一一对应」的字段**：能力集 / sysctls / ulimits / 设备 / 日志驱动 /
@@ -354,6 +387,8 @@ function applyInitial(payload: CreateContainerPayload): void {
   healthRetries.value = ''
 
   initialState = snapshot()
+  // 草稿基线：与初值同一份快照，用户改过任何一项都算「改过」。
+  baseline.value = JSON.stringify(snapshot())
 }
 
 /** 重置为「新建」的默认值。 */
@@ -397,6 +432,8 @@ function reset(): void {
   activePanels.value = ['basic']
 
   initialState = null
+  // 新建场景的草稿基线 = 重置后的默认值。
+  baseline.value = JSON.stringify(snapshot())
 }
 
 // 初值变了就重新填表（编辑对话框是异步拿到详情后才填的）
@@ -690,7 +727,13 @@ function submit(): void {
   fieldErrors.value = errors
 
   // 提交按钮已随 hasInputError 禁用；这里再兜一道，防止键盘直接触发提交。
-  if (Object.keys(errors).length > 0 || hasInputError.value) return
+  if (Object.keys(errors).length > 0 || hasInputError.value) {
+    // ⚠️ 把出错的那一项滚进可视区：手机上是全屏单栏 + 软键盘，
+    // 错误提示显示在字段**下方**，字段在视口里而提示在视口外时，
+    // 用户点提交会以为按钮坏了。
+    scrollFirstErrorIntoView(formRoot.value?.$el)
+    return
+  }
 
   const full = buildFullPayload()
 
@@ -708,7 +751,7 @@ defineExpose({ submit, reset })
 </script>
 
 <template>
-  <el-form label-position="top" @submit.prevent>
+  <el-form ref="formRoot" label-position="top" @submit.prevent>
     <!--
       镜像 + 容器名（两列）：整个表单里**最高频**的两个字段，
       放在最上面且并排，占据最少的高度。
@@ -717,8 +760,14 @@ defineExpose({ submit, reset })
       从列表里选比手打省事（少打一遍、也不会打错）。
       ⚠️ 但**必须允许手输**（`allow-create`）：用户可能要填一个本机还没有、
       准备 `docker pull` 的镜像，或另一个仓库的镜像。
+
+      ⚠️ **列数用 `desktop:` 变体，不用 UnoCSS 自带的 `sm:`**：
+      `sm:` 只知道宽度 640，而 0.20.0 的手机布局还包括「粗指针且 ≤1023px」
+      （手机横屏、平板）。两套口径不一致 ⇒ 手机壳套桌面两列 ⇒ 横向溢出。
+      `desktop:` 与 `useMobileLayout()` 是**同一个媒体查询**的补集，
+      两边永远不重叠，也就不存在「谁覆盖谁」的顺序问题。
     -->
-    <div class="grid gap-x-4 sm:grid-cols-2">
+    <div class="grid grid-cols-1 gap-x-4 desktop:grid-cols-2">
       <el-form-item
         :label="t('container.create.image')"
         :error="image.trim().length === 0 ? t('container.create.imageRequired') : undefined"
@@ -775,7 +824,7 @@ defineExpose({ submit, reset })
     </el-form-item>
 
     <!-- 启动命令 + 入口点（两列） -->
-    <div class="grid gap-x-4 sm:grid-cols-2">
+    <div class="grid grid-cols-1 gap-x-4 desktop:grid-cols-2">
       <el-form-item :label="t('container.create.cmd')">
         <el-input v-model="cmd" :placeholder="t('container.create.cmdHint')" />
       </el-form-item>
@@ -786,7 +835,7 @@ defineExpose({ submit, reset })
     </div>
 
     <!-- 重启策略 + 网络（两列） -->
-    <div class="grid gap-x-4 sm:grid-cols-2">
+    <div class="grid grid-cols-1 gap-x-4 desktop:grid-cols-2">
       <el-form-item :label="t('container.create.restartPolicy')">
         <el-select v-model="restartPolicy" class="w-full">
           <el-option value="no" :label="t('container.restartPolicy.no')" />
@@ -833,7 +882,7 @@ defineExpose({ submit, reset })
     -->
     <el-collapse v-model="activePanels">
       <el-collapse-item :title="t('container.create.basic')" name="basic">
-        <div class="grid gap-x-4 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-x-4 desktop:grid-cols-2">
           <el-form-item :label="t('container.create.hostname')">
             <el-input v-model="hostname" clearable />
           </el-form-item>
@@ -848,7 +897,11 @@ defineExpose({ submit, reset })
           一个和内容完全无关的词，界面上读起来像放错了地方。
         -->
         <el-form-item :label="t('container.create.runOptions')">
-          <div class="flex items-center gap-5 pt-1.5">
+          <!--
+            ⚠️ **允许折行**：三个开关并排时窄屏（390px）刚好放不下，
+            硬撑就会把最后一个挤出可视区（横向溢出的常见来源）。
+          -->
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-1 pt-1.5">
             <el-checkbox v-model="autoRemove">{{ t('container.create.autoRemove') }}</el-checkbox>
             <el-checkbox v-model="tty">{{ t('container.create.tty') }}</el-checkbox>
             <el-checkbox v-model="stdinOpen">{{ t('container.create.stdinOpen') }}</el-checkbox>
@@ -873,7 +926,7 @@ defineExpose({ submit, reset })
             {{ t('container.create.advancedHint') }}
           </p>
 
-          <div class="grid gap-x-4 sm:grid-cols-2">
+          <div class="grid grid-cols-1 gap-x-4 desktop:grid-cols-2">
             <el-form-item :label="t('container.advanced.user')">
               <el-input v-model="user" clearable placeholder="1000:1000" />
             </el-form-item>
@@ -897,7 +950,7 @@ defineExpose({ submit, reset })
             />
           </el-form-item>
 
-          <div class="grid gap-x-4 sm:grid-cols-2">
+          <div class="grid grid-cols-1 gap-x-4 desktop:grid-cols-2">
             <el-form-item :label="t('container.advanced.capAdd')" :error="advancedErrors.capAdd ? t(advancedErrors.capAdd) : undefined">
               <el-input
                 v-model="capAdd"
@@ -952,7 +1005,7 @@ defineExpose({ submit, reset })
                   :rows="2"
                   placeholder="CMD-SHELL curl -f http://localhost/ || exit 1"
                 />
-                <div class="grid gap-x-4 sm:grid-cols-4">
+                <div class="grid grid-cols-1 gap-x-4 desktop:grid-cols-4">
                   <el-form-item :label="t('container.advanced.healthInterval')">
                     <el-input v-model="healthInterval" clearable placeholder="30" />
                   </el-form-item>

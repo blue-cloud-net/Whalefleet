@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import { pullImage } from '@/api/image'
 import { splitImageReference } from '@/utils/image-display'
 import { createProgressToken, useImageProgress } from '@/composables/useImageProgress'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
 import type { ImagePullResult } from '@/types/api'
 
 /**
@@ -21,6 +22,12 @@ import type { ImagePullResult } from '@/types/api'
  * 拉取仍然是一次**阻塞的 HTTP 请求**（后端聚合完才返回），但过程会通过
  * 通知 Hub 推进度：客户端先生成一个进度令牌，订阅它，再把同一个令牌
  * 放进拉取请求。进度条因此是**真实**的，而不是「转圈 + 拉取中」。
+ *
+ * ## 手机上改为全屏单栏面板（0.20.0，任务 B6-1）
+ * 拉取要在手机上**能从头做完**：输入镜像名、看清拆解结果、按下提交。
+ * 因此手机布局下扩成全屏单栏（`useMobileFormDialog`），内容区自己滚，
+ * 取消与提交固定在底部，软键盘弹出时提交仍然够得着。
+ * 进度与结果**原样保留**——那是拉取过程中唯一的信息来源。
  */
 const props = defineProps<{
   /** 当前主机 id（等于主机名） */
@@ -38,6 +45,14 @@ const reference = ref('')
 const platform = ref('')
 const submitting = ref(false)
 const errorMessage = ref<string | null>(null)
+
+/**
+ * 手机上的全屏单栏面板：内容区自己滚，取消 / 提交固定在底部。
+ *
+ * ⚠️ `dirty` 用来保护**没提交的输入**：手机上「误触返回」比桌面常见得多，
+ * 而拉取一次要几十秒，重新填一遍镜像名很烦人。
+ */
+const { mobile, dirty, style, close, beforeClose } = useMobileFormDialog(visible, submitting)
 
 /** 实时进度（0.5.0）。 */
 const progress = useImageProgress()
@@ -62,6 +77,14 @@ watch(visible, (open) => {
 
   errorMessage.value = null
   platform.value = ''
+  // 重新打开就是一份新草稿：上一次没提交的内容不该被「放弃草稿」拦住。
+  dirty.value = false
+})
+
+// ⚠️ 只有**用户改过**输入才算草稿：预填 / 重置都不算。
+watch([reference, platform], () => {
+  if (!visible.value) return
+  dirty.value = true
 })
 
 async function submit(): Promise<void> {
@@ -93,6 +116,7 @@ async function submit(): Promise<void> {
       showClose: true
     })
     reference.value = ''
+    dirty.value = false
     emit('pulled', result)
   } catch (e) {
     // 两类失败都要能看懂：1401「镜像 / 仓库不存在」、1402「仓库拒绝或网络中断」。
@@ -105,14 +129,16 @@ async function submit(): Promise<void> {
   }
 }
 
-function close(): void {
-  visible.value = false
-}
+
 </script>
 
 <template>
   <el-dialog
     v-model="visible"
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
+    :style="style"
+    :before-close="beforeClose"
     :title="t('image.pull.title')"
     width="min(520px, 92vw)"
     :close-on-click-modal="!submitting"
@@ -171,10 +197,16 @@ function close(): void {
     </el-form>
 
     <template #footer>
-      <el-button :disabled="submitting" @click="close">{{ t('common.cancel') }}</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit">
-        {{ submitting ? t('image.pull.submitting') : t('image.action.pull') }}
-      </el-button>
+      <!--
+        取消 / 提交放在**同一个操作区**：手机上内容区可能很长，
+        按钮分散在两处的话，提交键会被顶到屏幕外。
+      -->
+      <div class="flex gap-2">
+        <el-button class="flex-1" :disabled="submitting" @click="close">{{ t('common.cancel') }}</el-button>
+        <el-button class="flex-1" type="primary" :loading="submitting" @click="submit">
+          {{ submitting ? t('image.pull.submitting') : t('image.action.pull') }}
+        </el-button>
+      </div>
     </template>
   </el-dialog>
 </template>

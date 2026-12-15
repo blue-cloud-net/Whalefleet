@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -10,9 +10,12 @@ import {
 } from '@/api/variables'
 import { ApiRequestError } from '@/api'
 import { useAuthStore } from '@/stores/auth'
+import { useMobileFormDialog } from '@/composables/useMobileFormDialog'
 import SectionCard from '@/components/common/SectionCard.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import IconActionButton from '@/components/common/IconActionButton.vue'
+import MobileResourceMenu, { type MobileResourceAction } from '@/components/common/MobileResourceMenu.vue'
+import MobileDangerConfirm from '@/components/common/MobileDangerConfirm.vue'
 import type { EnvVariableDto } from '@/types/api'
 
 /**
@@ -32,6 +35,13 @@ import type { EnvVariableDto } from '@/types/api'
  * 勾上「密钥」后「允许 Webhook 覆盖」自动取消并禁用。后端也确实会强制置否
  * （`is_secret = 0 OR webhook_overridable = 0` 是数据库 CHECK）——
  * Webhook 是匿名入口，凭据就是 URL 里的令牌，而 URL 会进反代的 access log。
+ *
+ * ## 手机形态为什么是卡片而不是表格（0.20.0）
+ * 桌面那张表有 5 列、列宽合计 730px。手机容器只有 324px，
+ * 而 Element Plus 的表头容器是 `overflow-x: hidden` ⇒ 表头被裁掉、
+ * 「描述」与「操作」两列**整列在屏幕外** ⇒ 手机上既读不到备注，
+ * 也**没法编辑或删除变量**。所以手机分支改成「一条变量一张小卡」，
+ * 做法与 `ComposeVariablesCard.vue` 的手机形态一致。
  */
 const { t, te } = useI18n()
 const auth = useAuthStore()
@@ -62,6 +72,20 @@ const form = reactive({
 
 /** 是否可写。 */
 const canWrite = computed(() => auth.hasPermission('variable.write'))
+
+/**
+ * 手机上的**全屏单栏**表单（0.20.0）。
+ *
+ * 内容区自己滚，取消 / 保存固定在底部；软键盘弹起时保存按钮仍然够得着。
+ */
+const { mobile, dirty, style, close, beforeClose } = useMobileFormDialog(dialogVisible, saving)
+
+/** 手机端删除确认：待删除的目标（`null` = 没有待确认的删除）。 */
+const removeTarget = ref<EnvVariableDto | null>(null)
+/** 手机端删除确认框是否可见。 */
+const removeVisible = ref(false)
+/** 删除执行中。 */
+const removeBusy = ref(false)
 
 /** 表单标题。 */
 const dialogTitle = computed(() =>
@@ -138,6 +162,16 @@ function openEdit(item: EnvVariableDto): void {
   dialogVisible.value = true
 }
 
+/**
+ * 有输入 ⇒ 算草稿。
+ *
+ * 打开后什么都不填就退出，不该被「要不要放弃」的弹窗拦住。
+ */
+watch([() => form.name, () => form.value, () => form.description], () => {
+  if (!dialogVisible.value) return
+  dirty.value = form.name.length > 0 || form.value.length > 0 || form.description.length > 0
+})
+
 /** 提交表单。 */
 async function submit(): Promise<void> {
   const name = form.name.trim()
@@ -178,11 +212,15 @@ async function submit(): Promise<void> {
 }
 
 /**
- * 删除变量。
+ * 删除变量（**桌面路径**）。
+ *
+ * 手机走 `MobileDangerConfirm`：软键盘弹起后小弹窗里几乎读不到
+ * 「删的是谁」，而删掉一个全局变量会让引用它的项目**直接部署不了**——
+ * 这一步值得让用户多看一眼。
  *
  * @param item 待删除的变量。
  */
-async function remove(item: EnvVariableDto): Promise<void> {
+async function removeOnDesktop(item: EnvVariableDto): Promise<void> {
   try {
     await ElMessageBox.confirm(
       t('variables.global.removeConfirm', { name: item.name }),
@@ -193,20 +231,108 @@ async function remove(item: EnvVariableDto): Promise<void> {
     return
   }
 
+  await performRemove(item)
+}
+
+/**
+ * 删除变量（入口）：按当前布局选确认方式。
+ *
+ * @param item 待删除的变量。
+ */
+function remove(item: EnvVariableDto): void {
+  if (mobile.value) {
+    removeTarget.value = item
+    removeVisible.value = true
+
+    return
+  }
+
+  void removeOnDesktop(item)
+}
+
+/**
+ * 手机端危险确认通过 ⇒ 真正删除。
+ */
+async function confirmRemove(): Promise<void> {
+  const target = removeTarget.value
+  if (!target) return
+
+  await performRemove(target)
+}
+
+/**
+ * 真正删除。
+ *
+ * @param item 待删除的变量。
+ */
+async function performRemove(item: EnvVariableDto): Promise<void> {
+  removeBusy.value = true
+
   try {
     await removeGlobalVariable(item.name)
     ElMessage.success(t('common.deleted'))
+    removeVisible.value = false
     await load()
   } catch (error) {
     ElMessage.error(describeError(error))
+  } finally {
+    removeBusy.value = false
   }
 }
+
+/**
+ * 手机端的行级动作（进卡片右侧**唯一**的 `⋯`）。
+ *
+ * 每一项都**带文字**：手机上的纯图标要靠猜，
+ * 而「编辑」与「删除」的差别正是最不该靠猜的地方。
+ *
+ * @param item 目标变量。
+ * @returns 动作清单。
+ */
+function variableActions(item: EnvVariableDto): MobileResourceAction[] {
+  return [
+    { label: t('common.edit'), icon: 'i-carbon-edit', run: () => openEdit(item) },
+    {
+      label: t('common.delete'),
+      icon: 'i-carbon-trash-can',
+      danger: true,
+      run: () => remove(item)
+    }
+  ]
+}
+
+/**
+ * 取消。
+ *
+ * 手机上走 `close()`（带草稿保护）：改了值又退出要问一次。
+ * 桌面上保持原来的「直接关闭」。
+ */
+function cancel(): void {
+  if (mobile.value) {
+    close()
+
+    return
+  }
+
+  dialogVisible.value = false
+}
+
+/**
+ * 从手机转回桌面时收起手机专属的确认框。
+ *
+ * ⚠️ 确认框在 `v-if="mobile"` 下会被卸载，但 `removeVisible` 仍是 `true` ⇒
+ * 转回桌面再转回手机，它又弹出来（旋转残留）。
+ */
+watch(mobile, (narrow) => {
+  if (!narrow) removeVisible.value = false
+})
 
 onMounted(load)
 </script>
 
 <template>
-  <SectionCard :title="t('variables.global.title')" :description="t('variables.global.hint')">
+  <!-- 桌面：原来的表格，一行未动。 -->
+  <SectionCard v-if="!mobile" :title="t('variables.global.title')" :description="t('variables.global.hint')">
     <template #actions>
       <el-button
         v-if="canWrite"
@@ -285,53 +411,203 @@ onMounted(load)
         </el-table-column>
       </el-table>
     </div>
-
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="32rem" append-to-body>
-      <el-form label-position="top">
-        <el-form-item :label="t('variables.name')">
-          <el-input
-            v-model="form.name"
-            class="!w-full"
-            :disabled="editingName !== null"
-            placeholder="DATABASE_PASSWORD"
-          />
-          <p class="mt-1 text-xs text-content-faint">{{ t('variables.nameHint') }}</p>
-        </el-form-item>
-
-        <el-form-item :label="t('variables.value')">
-          <el-input
-            v-model="form.value"
-            class="!w-full"
-            type="password"
-            show-password
-            :placeholder="editingName === null ? '' : t('variables.valueKeepHint')"
-          />
-        </el-form-item>
-
-        <el-form-item>
-          <div class="space-y-2">
-            <el-checkbox v-model="form.isSecret">{{ t('variables.secretHint') }}</el-checkbox>
-            <!--
-              密钥不可被 Webhook 覆盖：勾上密钥后这里自动取消并禁用。
-              后端也确实会强制（数据库 CHECK），界面上的禁用只是让矛盾状态不可见。
-            -->
-            <el-checkbox v-model="form.webhookOverridable" :disabled="form.isSecret">
-              {{ t('variables.webhookOverridableHint') }}
-            </el-checkbox>
-          </div>
-        </el-form-item>
-
-        <el-form-item :label="t('variables.description')">
-          <el-input v-model="form.description" class="!w-full" maxlength="200" show-word-limit />
-        </el-form-item>
-      </el-form>
-
-      <template #footer>
-        <el-button size="small" @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" size="small" :loading="saving" @click="submit">
-          {{ t('common.save') }}
-        </el-button>
-      </template>
-    </el-dialog>
   </SectionCard>
+
+  <!-- 手机形态：一条变量一张小卡（没有表格）。 -->
+  <div v-else class="mobile-variables">
+    <p class="text-xs text-content-muted">{{ t('variables.global.hint') }}</p>
+
+    <el-button
+      v-if="canWrite"
+      type="primary"
+      class="mobile-variables-add"
+      icon="i-carbon-add"
+      @click="openCreate"
+    >
+      {{ t('variables.global.add') }}
+    </el-button>
+
+    <div v-loading="loading" class="mobile-variables-body">
+      <EmptyState
+        v-if="items.length === 0"
+        icon="i-carbon-value-variable"
+        :description="t('variables.global.empty')"
+        compact
+      />
+
+      <div v-for="item in items" :key="item.name" class="mobile-variable">
+        <div class="mobile-variable-head">
+          <span class="mobile-variable-name">{{ item.name }}</span>
+          <span class="mobile-variable-flags">
+            <el-tag v-if="item.isSecret" size="small" type="danger">
+              {{ t('variables.secret') }}
+            </el-tag>
+            <el-tag v-if="item.webhookOverridable" size="small" type="warning">
+              {{ t('variables.webhookOverridable') }}
+            </el-tag>
+          </span>
+        </div>
+
+        <div class="mobile-variable-body">
+          <!-- 值永不回显：要么是遮罩串，要么是「—」（尚未设置值） -->
+          <span class="mobile-variable-value">
+            {{ item.hasValue ? (item.valueMasked ?? '—') : '—' }}
+          </span>
+          <MobileResourceMenu
+            v-if="canWrite"
+            :label="`${item.name} · ${t('common.actions')}`"
+            :actions="variableActions(item)"
+          />
+        </div>
+
+        <!--
+          备注在桌面是独立的一列；手机上表格被裁掉时这列会整列看不见，
+          所以这里必须补一行出来——否则「这个变量是干什么的」在手机上就丢了。
+        -->
+        <p v-if="item.description" class="mobile-variable-desc">{{ item.description }}</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 手机端危险确认：删除全局变量。 -->
+  <MobileDangerConfirm
+    v-if="mobile"
+    v-model="removeVisible"
+    mode="name"
+    :host="t('permission.scope.global')"
+    :action="t('common.delete')"
+    :object-name="removeTarget?.name ?? ''"
+    :submitting="removeBusy"
+    @confirm="confirmRemove"
+  />
+
+  <el-dialog
+    v-model="dialogVisible"
+    :title="dialogTitle"
+    width="min(32rem, 92vw)"
+    :fullscreen="mobile"
+    :class="{ 'mobile-form-dialog': mobile }"
+    :style="style"
+    :before-close="beforeClose"
+    :close-on-click-modal="!saving"
+    :close-on-press-escape="!saving"
+    :footer-class="mobile
+      ? 'sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-line-subtle bg-surface-card'
+      : ''"
+  >
+    <el-form label-position="top">
+      <el-form-item :label="t('variables.name')">
+        <el-input
+          v-model="form.name"
+          class="!w-full"
+          :disabled="editingName !== null"
+          placeholder="DATABASE_PASSWORD"
+        />
+        <p class="mt-1 text-xs text-content-faint">{{ t('variables.nameHint') }}</p>
+      </el-form-item>
+
+      <el-form-item :label="t('variables.value')">
+        <el-input
+          v-model="form.value"
+          class="!w-full"
+          type="password"
+          show-password
+          :placeholder="editingName === null ? '' : t('variables.valueKeepHint')"
+        />
+      </el-form-item>
+
+      <el-form-item>
+        <div class="space-y-2">
+          <el-checkbox v-model="form.isSecret">{{ t('variables.secretHint') }}</el-checkbox>
+          <!--
+            密钥不可被 Webhook 覆盖：勾上密钥后这里自动取消并禁用。
+            后端也确实会强制（数据库 CHECK），界面上的禁用只是让矛盾状态不可见。
+          -->
+          <el-checkbox v-model="form.webhookOverridable" :disabled="form.isSecret">
+            {{ t('variables.webhookOverridableHint') }}
+          </el-checkbox>
+        </div>
+      </el-form-item>
+
+      <el-form-item :label="t('variables.description')">
+        <el-input v-model="form.description" class="!w-full" maxlength="200" show-word-limit />
+      </el-form-item>
+    </el-form>
+
+    <template #footer>
+      <el-button size="small" @click="cancel">{{ t('common.cancel') }}</el-button>
+      <el-button type="primary" size="small" :loading="saving" @click="submit">
+        {{ t('common.save') }}
+      </el-button>
+    </template>
+  </el-dialog>
 </template>
+
+<style scoped>
+/*
+  手机形态：一条变量一张小卡。
+  ⚠️ 变量名用 `overflow-wrap: anywhere` 而不是省略：
+  变量名是要照着填进 YAML 的，截断了就没法照抄。
+*/
+.mobile-variables,
+.mobile-variables-body {
+  display: grid;
+  min-width: 0;
+  gap: .5rem;
+}
+.mobile-variables-add {
+  width: 100%;
+  min-height: 44px;
+}
+.mobile-variable {
+  display: grid;
+  min-width: 0;
+  gap: .25rem;
+  padding: .5rem .75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+.mobile-variable-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .375rem;
+  min-width: 0;
+}
+.mobile-variable-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: rgb(var(--text-strong));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .8125rem;
+}
+.mobile-variable-flags {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: .25rem;
+}
+.mobile-variable-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  min-width: 0;
+}
+.mobile-variable-value {
+  min-width: 0;
+  overflow: hidden;
+  color: rgb(var(--text-muted));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mobile-variable-desc {
+  margin: 0;
+  color: rgb(var(--text-muted));
+  font-size: .75rem;
+  overflow-wrap: anywhere;
+}
+</style>
