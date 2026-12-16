@@ -1,8 +1,8 @@
 # 渲染原型页面为截图（Edge 无头）。
 #
 # 用法（在工作树根目录，PowerShell 7）：
-#   pwsh docs/design/v0.20.0/tools/shots.ps1                # 全部已登记的页面
-#   pwsh docs/design/v0.20.0/tools/shots.ps1 01-shell 02-containers
+#   pwsh docs/v0.20.0/prototype/tools/shots.ps1                # 全部已登记的页面
+#   pwsh docs/v0.20.0/prototype/tools/shots.ps1 01-shell 02-containers
 #
 # 设计要点：
 #   · 每张图用**独立的 profile 目录**：同一 profile 连开两个无头实例时，第二个会静默失败

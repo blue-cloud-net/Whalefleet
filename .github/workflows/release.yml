@@ -1,40 +1,23 @@
 name: release
 
-# 构建镜像并推送 GHCR —— **仅**在 Release Please 打上 tag 后触发。
-#
-# ## 为什么 tag 触发而不是 workflow_dispatch
-# tag 是「版本已定」的不可变事实。让 tag 成为唯一触发点，可保证推上去的镜像
-# 对应的提交一定是已经过测试的那一个——该提交先经 dev→main 的 PR 过完 CI，
-# 再由 Release Please 打 tag。
-#
-# ⚠️ 推 tag 本身**不重跑** CI：同一时刻的 push 与 tag 是两个事件，
-#    而 tag 事件的上下文里 CI 未必已出结论。真正的门是前一次 PR。
-#
-# ## 只有 1.x 对外发布
-# 0.x 是内部迭代期（含已完成的 0.0.1–0.0.15 与开发中的 0.1.0–0.8.0）：
-# 未正式发布、API 可能破坏性变更、不值得占用户的镜像仓库空间。
-# 这个判断放在 job 内部（而非取消触发条件），
-# 是因为「不推」本身也要留下一条可查的记录——
-# 否则排查「为什么某个 tag 没有镜像」时什么都看不到。
-# （0.x 实际不打 tag，这条分支是防御性的：万一有人手工打了 tag，别静默推出去。）
-#
-# ## 候选版（1.0.0-rc.N）推 GHCR，但不打 latest
-# RC 是对外灰度，需要能被 `docker pull ...:1.0.0-rc.1` 拉到；
-# 但绝不能覆盖 latest——那会让按 latest 部署的人提前吃到未验证版本。
-#
-# ## GitHub Release 不在本文件创建
-# 由 Release Please 独占（见 release-please.yml）。
+# Release Please 创建 tag 后直接调用。手工推送版本 tag 也可触发。
+# 冒烟通过后推送 GHCR。GitHub Release 由 Release Please 创建。
 
 on:
   push:
     tags: ['v*.*.*']
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
 
 permissions:
   contents: read
   packages: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -48,7 +31,7 @@ jobs:
   build-and-push:
     name: 构建并推送镜像
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       # 版本判定与镜像标签在这里一次算完。刻意不写成几个并列的 `if`：
@@ -58,14 +41,21 @@ jobs:
         env:
           REGISTRY: ${{ env.REGISTRY }}
           IMAGE_NAME: ${{ env.IMAGE_NAME }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          tag="${GITHUB_REF_NAME}"                 # v1.0.0 / v1.0.0-rc.1
+          tag="${RELEASE_TAG}"                 # v1.0.0 / v1.0.0-rc.1
           version="${tag#v}"                      # 1.0.0 / 1.0.0-rc.1
           image="${REGISTRY}/${IMAGE_NAME}"
 
           if [[ "${version}" == 0.*.* ]]; then
             echo "publish=false" >> "$GITHUB_OUTPUT"
             echo "::notice::${tag} 属于 0.x 内部迭代期，不推送 GHCR。这是有意为之：未正式发布、API 可能破坏性变更。首个对外版本是 v1.0.0。"
+            exit 0
+          fi
+
+          if [[ ! "${version}" =~ ^1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && ! "${version}" =~ ^1\.0\.0-rc\.[1-9][0-9]*$ ]]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::不支持的发布标签：${tag}"
             exit 0
           fi
 
@@ -96,6 +86,8 @@ jobs:
       - name: checkout
         if: steps.version.outputs.publish == 'true'
         uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - name: 登录 GHCR
         if: steps.version.outputs.publish == 'true'
@@ -105,13 +97,18 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: 设置 ARM64 模拟
+        if: steps.version.outputs.publish == 'true'
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
       - name: 设置 Buildx
         if: steps.version.outputs.publish == 'true'
         uses: docker/setup-buildx-action@v4
 
-      # 构建并推送。不推 sha —— 每次发版都是 semver，latest 已足够定位当前版本。
-      # 标签集合由上一步算出：正式版四个，候选版两个。
-      - name: 构建并推送
+      # 先分别加载 amd64 和 arm64 镜像并冒烟，再推送多架构镜像。
+      - name: 构建冒烟镜像（amd64）
         if: steps.version.outputs.publish == 'true'
         uses: docker/build-push-action@v7
         with:
@@ -119,51 +116,92 @@ jobs:
           #    镜像构建要拷 src/ 与 tests/，上下文必须是整个仓库。
           context: .
           file: deployments/Dockerfile
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: ${{ steps.version.outputs.image_tags }}
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: whalefleet:release-smoke
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: 冒烟测试
+      - name: 构建冒烟镜像（arm64）
+        if: steps.version.outputs.publish == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          # ⚠️ Dockerfile 在 deployments/，但**上下文仍是仓库根**：
+          #    镜像构建要拷 src/ 与 tests/，上下文必须是整个仓库。
+          context: .
+          file: deployments/Dockerfile
+          platforms: linux/arm64
+          load: true
+          push: false
+          tags: whalefleet:release-smoke-arm64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: 推送前冒烟
         if: steps.version.outputs.publish == 'true'
         run: |
-          # 在推 GHCR **之前**验证镜像可启动。
-          # 推上去才发现起不来，等于把一个坏版本发布给了所有人——
-          # 而 GHCR 的 tag 一旦推送就已被引用，撤回只会制造混乱。
-          docker run --detach --name smoke \
-            -e ADMIN__USER=admin \
-            -e ADMIN__PASSWORD='SmokeTestP@ssw0rd!' \
-            -e JWT__SECRET='smoke-test-secret-key-0123456789abcdefghij' \
-            "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.version }}"
+          set -euo pipefail
+          local_tag=whalefleet:release-smoke
+          for platform in linux/amd64 linux/arm64; do
+            (
+              image="$local_tag"
+              if [[ "$platform" == linux/arm64 ]]; then
+                image="$local_tag-arm64"
+              fi
+              container=release-smoke
+              cleanup() { docker rm --force "${container}" >/dev/null 2>&1 || true; }
+              trap cleanup EXIT
 
-          echo "等待启动（首次运行要建库与引导管理员）…"
-          for i in $(seq 1 30); do
-            if docker exec smoke curl --fail --silent --output /dev/null http://localhost:8080/healthz; then
-              echo "✓ 健康检查通过"
-              break
-            fi
-            if [[ $i -eq 30 ]]; then
-              echo "::error::容器 150 秒内未通过健康检查"
-              docker logs smoke
-              exit 1
-            fi
-            sleep 5
+              docker run --platform "${platform}" --detach --name "${container}" \
+                -e ADMIN__USER=admin \
+                -e ADMIN__PASSWORD='SmokeTestP@ssw0rd!' \
+                -e JWT__SECRET='smoke-test-secret-key-0123456789abcdefghij' \
+                "${image}"
+
+              echo "等待启动（首次运行要建库与引导管理员）…"
+              ok=0
+              for i in $(seq 1 30); do
+                if docker exec "${container}" curl --fail --silent --output /dev/null http://localhost:8080/healthz; then
+                  echo "✓ 健康检查通过"
+                  ok=1
+                  break
+                fi
+                sleep 5
+              done
+              if [[ "${ok}" != "1" ]]; then
+                echo "::error::容器 150 秒内未通过健康检查"
+                docker logs "${container}"
+                exit 1
+              fi
+
+              # 前端必须真的能打开：没有这一步，一个只带后端的镜像也能通过上面的检查。
+              docker exec "${container}" curl --fail --silent http://localhost:8080/ | grep '<div id="app">' > /dev/null
+              echo "✓ 前端首页可访问"
+
+              uid=$(docker exec "${container}" id -u)
+              gid=$(docker exec "${container}" id -g)
+              if [[ "${uid}:${gid}" != "0:0" ]]; then
+                echo "::error::容器默认用户应为 0:0，实际为 ${uid}:${gid}"
+                exit 1
+              fi
+              echo "✓ 默认运行用户为 ${uid}:${gid}"
+            )
           done
 
-          # 前端必须真的能打开：没有这一步，一个只带后端的镜像也能通过上面的检查。
-          docker exec smoke curl --fail --silent http://localhost:8080/ | grep --quiet '<div id="app">'
-          echo "✓ 前端首页可访问"
-
-          uid=$(docker exec smoke id -u)
-          gid=$(docker exec smoke id -g)
-          if [[ "${uid}:${gid}" != "0:0" ]]; then
-            echo "::error::容器默认用户应为 0:0，实际为 ${uid}:${gid}"
-            exit 1
-          fi
-          echo "✓ 默认运行用户为 ${uid}:${gid}"
-
-          docker rm --force smoke
+      # 冒烟通过后才推送。标签集合由上一步算出：正式版四个，候选版两个。
+      # 不推 sha —— 每次发版都是 semver，latest 已足够定位当前版本。
+      - name: 构建并推送
+        if: steps.version.outputs.publish == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deployments/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.version.outputs.image_tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       # ---- 刻意不在此创建 GitHub Release ----
       # GitHub Release 由 Release Please 独占：它在打 tag 的同时创建 Release，

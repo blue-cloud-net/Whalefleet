@@ -1,8 +1,8 @@
 # 0.19.0 性能监控实施规划（细化）
 
-> 本文记录 [0.19.0 性能监控交付方案](./v0.19.0-host-performance-plan.md) 的实施基线、技术决策和落点。
+> 本文记录 [0.19.0 性能监控交付方案](./host-performance-plan.md) 的实施基线、技术决策和落点。
 > R0a–R12 已在 `feat/v0.19.0` 落地。M19 的后台切回轮询恢复**已修复**（自动验证通过，浏览器实机待复验），WSL2 独立 Engine 待实测。
-> 容器占用增强 R13、R14 **已实现**（逐项结论见 M19–M25）。当前状态与实测证据以 [M01–M25 验收矩阵](./v0.19.0-host-performance-plan.md#019-全版本验收矩阵)为准。
+> 容器占用增强 R13、R14 **已实现**（逐项结论见 M19–M25）。当前状态与实测证据以 [M01–M25 验收矩阵](./host-performance-plan.md#019-全版本验收矩阵)为准。
 
 ---
 
@@ -156,7 +156,7 @@ Agent 传输累计收发字节。平台的 `HostMetricsStore` 以同一主机、
 
 方案评估时也考虑过由前端差分或新增速率端点。最终沿用宿主指标快照，由平台用已经按来源分开的历史统一计算。
 
-Grafana 按网卡对导出的累计量应用 `rate(...[5m])`。M12 用各自的采样窗口和公式核对，详见 [整版验收](./v0.19.0-host-performance-plan.md#019-全版本验收矩阵)。
+Grafana 按网卡对导出的累计量应用 `rate(...[5m])`。M12 用各自的采样窗口和公式核对，详见 [整版验收](./host-performance-plan.md#019-全版本验收矩阵)。
 
 ### 2.4 D3′ 的核实结论（已定稿）
 
@@ -227,8 +227,8 @@ Grafana 按网卡对导出的累计量应用 `rate(...[5m])`。M12 用各自的�
 
 | 步骤 | 任务 | 落点 |
 |------|--------|------|
-| 4.1 | R7 | [平台 override](../deployments/docker-compose.host-metrics.example.yml) 用于 `direct`，[Agent override](../deployments/docker-compose.agent.host-metrics.example.yml) 用于 Agent `direct` 和 `edge`。均只读挂载宿主 `/proc/1/net` 目录与同文件系统的磁盘探针目录 |
-| 4.2 | R7 | [部署环境变量](../deployments/.env.example) 分别提供平台本地采集和 Agent 采集配置，启动命令见 [交付方案](./v0.19.0-host-performance-plan.md#linux--wsl2-的-docker-compose-配置) |
+| 4.1 | R7 | [平台 override](../../deployments/docker-compose.host-metrics.example.yml) 用于 `direct`，[Agent override](../../deployments/docker-compose.agent.host-metrics.example.yml) 用于 Agent `direct` 和 `edge`。均只读挂载宿主 `/proc/1/net` 目录与同文件系统的磁盘探针目录 |
+| 4.2 | R7 | [部署环境变量](../../deployments/.env.example) 分别提供平台本地采集和 Agent 采集配置，启动命令见 [交付方案](./host-performance-plan.md#linux--wsl2-的-docker-compose-配置) |
 | 4.3 | R8 | 新增磁盘容量与网络累计字节的 Prometheus 序列，走 `MetricNames` 登记与标签白名单 |
 | 4.4 | R8 | Grafana 新增磁盘使用率与双向网速面板；同步 `MetricsExamplesGuardTests.RequiredMetrics` |
 | 4.5 | R10 | `docs/api-spec.md` 契约段、`docs/roadmap.md` 0.19 节勾选 |
@@ -239,16 +239,16 @@ Grafana 按网卡对导出的累计量应用 `rate(...[5m])`。M12 用各自的�
 
 ### 阶段五：容器占用页签（R11 / R12）✅ 已实现
 
-> 采样成本、配置默认值和页面行为见 [容器使用状态页专项规划](./v0.19.0-container-usage-plan.md)。
+> 采样成本、配置默认值和页面行为见 [容器使用状态页专项规划](./container-usage-plan.md)。
 
 | 步骤 | 任务 | 落点 | 说明 |
 |------|--------|------|------|
 | 5.1 | R11 | `Application/Containers/ContainerUsageAggregator.cs` | Singleton；按主机维护「容器 → 订阅 + 最近一帧缓存」集合；查询时枚举**可见**运行中容器 → 授权过滤 → 增删订阅 → 读缓存里的**最近一帧** → 组装快照与计数。⚠️ **首次订阅时 `History` 可能为空**（泵还没出第一帧）⇒ 每个订阅要起**后台消费任务**读 `ReadAllAsync()` 持续更新缓存，端点只读缓存、不阻塞等帧；此时该行显示「采集中」 |
 | 5.1b | R11 | `Application/Containers/ContainerUsageReleaseWorker.cs` | 以 `Usage:ReleaseSweepSeconds` 为间隔释放空闲主机的订阅和消费任务，避免主机长期无查询时持续占用 Docker 流 |
 | 5.2 | R11 | `Api/Controllers/ContainersController.cs` | `POST /api/v1/hosts/{hostId}/containers/usage`（无 Body）；主机 `host.read` + 容器级 `container.read` 过滤；**不新增错误码**（复用 `1100` / `1300` / `1301` / `1501`） |
-| 5.3 | R11 | `Api/DependencyInjection/UsageServiceCollectionExtensions.cs` | 绑定独立配置节 `Usage` 并在启动时校验，默认值见 [专项文档](./v0.19.0-container-usage-plan.md#31-服务端聚合) |
+| 5.3 | R11 | `Api/DependencyInjection/UsageServiceCollectionExtensions.cs` | 绑定独立配置节 `Usage` 并在启动时校验，默认值见 [专项文档](./container-usage-plan.md#31-服务端聚合) |
 | 5.4 | R12 | `views/HostStatusView.vue` + `components/business/ContainerUsagePanel.vue` | 两个 `el-tabs` 页签（**组件本地 state**，刷新回默认页签、不支持 URL 深链）；表格列：容器名 / 镜像 / 状态 / CPU % / 内存（用量 + 上限）/ 网络收 / 网络发 / 采样时刻；默认按 CPU % 降序，可切按内存降序 |
-| 5.5 | R12 | `stores/container-usage.ts` + `api/container.ts` + `types/api.ts` | 前台每 15 秒轮询，后台暂停，使用请求代次校验来丢弃换主机后的迟到响应。切回浏览器标签后的持续轮询待修、待复验（M19） |
+| 5.5 | R12 | `stores/container-usage.ts` + `api/container.ts` + `types/api.ts` | 前台每 15 秒轮询，后台暂停，使用请求代次校验来丢弃换主机后的迟到响应。切回浏览器标签后先重建定时器再取数，持续轮询已修复并验证（M19） |
 | 5.6 | R12 | i18n + mock + 测试 | `zh-CN.json` 与 `en-US.json` **同步**（字面花括号转义、**不在模板里拼 key**）；mock 复刻易忽略语义（`truncated`、`memoryLimit = 0`、网络首帧 `null`、CPU% 首帧为 0）；新增 `tests/container-usage.spec.ts`；`tests/routes.spec.ts` **不动**（无新路由） |
 
 **基础页签验收**见 M16–M19。
@@ -260,13 +260,13 @@ Grafana 按网卡对导出的累计量应用 `rate(...[5m])`。M12 用各自的�
 | R13 | 容器占用面板和轮询 store。补轮询恢复、可调刷新、表头排序、视图图标、图表和共享选区。 | M19、M20–M23 |
 | R14 | 聚合查询、共享采样器和对应 mock。服务端匹配关键字与 Docker 标签，从既有缓冲读取已授权且选中的容器短历史。 | M22–M23 |
 
-交互和取数契约见 [容器占用专项规划](./v0.19.0-container-usage-plan.md#页面交互已实现)。
+交互和取数契约见 [容器占用专项规划](./container-usage-plan.md#页面交互已实现)。
 
 ---
 
 ## 四、验收记录
 
-[全版本验收矩阵](./v0.19.0-host-performance-plan.md#019-全版本验收矩阵)维护每项的通过条件、实测证据、代码版本和待复验内容。历史证据包括 Windows 上的宿主指标回归，以及原生 Linux Docker 与浏览器上的容器占用专项，详见交付方案的验收批次。
+[全版本验收矩阵](./host-performance-plan.md#019-全版本验收矩阵)维护每项的通过条件、实测证据、代码版本和待复验内容。历史证据包括 Windows 上的宿主指标回归，以及原生 Linux Docker 与浏览器上的容器占用专项，详见交付方案的验收批次。
 
 容器占用已实测页签切换、表格、排序和前台轮询。浏览器从后台切回时只刷新一次的问题记入 M19。容器级撤权、超限与订阅失败仍按 M16、M18 的条件核验。WSL2 独立 Engine 的平台支持状态见 M06。
 
@@ -298,9 +298,9 @@ Grafana 按网卡对导出的累计量应用 `rate(...[5m])`。M12 用各自的�
 
 ## 六、集成
 
-- 开发留在 **`feat/v0.19.0`**，**不合入 `dev`**，**不推送**。
+- 开发在 **`feat/v0.19.0`** 完成，已于 2026-12-14 合入 `dev`（合并提交 `d4a93c8`）；本段为历史开发约定。
 - 提交按 AGENTS「提交规范」拆分：`feat(infra)` / `feat(api)` / `feat(ui)` / `feat(docker)` / `test(...)` / `docs(...)` 分开，**一次提交只做一件事**。
-- 0.x 期间**不打 tag、不推 GHCR**。
+- 0.x 期间**不打 release tag、不推 release 镜像**；分支快照/预览见 [发布约束](../constraints.md#镜像发布)。
 
 ---
 

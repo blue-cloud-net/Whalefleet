@@ -3,8 +3,8 @@
 本目录是 **A1「固定基线与准备数据」** 的产物：实施前的界面基线、mock 测试场景、
 实际列表查询口径，以及 0.19.0 四项前置的可用性结论。
 
-设计稿见 [../../v0.20.0-mobile-design.md](../../v0.20.0-mobile-design.md)（A1 一节），
-进度与决策见 [../../v0.20.0-mobile-progress.md](../../v0.20.0-mobile-progress.md)。
+设计稿见 [../mobile-design.md](../mobile-design.md)（A1 一节），
+进度与决策见 [../mobile-progress.md](../mobile-progress.md)。
 
 ---
 
@@ -22,8 +22,8 @@
 ### 1.1 复现方式
 
 ```bash
-# MyPC 侧
-cd /workspace/projects/Whalefleet/.worktrees/feat-v0.20.0/src/Whalefleet.UI
+# MyPC 侧（仓库根；下文的 <repo> 指仓库根目录）
+cd <repo>/src/Whalefleet.UI
 export PATH=$HOME/.nvm/versions/node/v26.13.1/bin:$PATH
 VITE_DEV_PORT=30130 pnpm dev:mock            # 后台
 
@@ -33,7 +33,7 @@ VITE_DEV_PORT=30130 pnpm dev:mock            # 后台
   --user-data-dir=/tmp/wf-edge-profile about:blank
 
 # 回到仓库根拍一张
-cd /workspace/projects/Whalefleet/.worktrees/feat-v0.20.0
+cd <repo>
 node scripts/mobile-shot.mjs http://127.0.0.1:30130/overview out.png \
   --width 390 --height 844 --mock default --user admin --reset-storage
 ```

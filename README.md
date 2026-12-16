@@ -16,7 +16,8 @@
 [![Docker Engine API v29.4.1](https://img.shields.io/badge/Docker_Engine_API-v29.4.1-2496ED)](https://github.com/testcontainers/Docker.DotNet)
 [![GHCR](https://img.shields.io/badge/GHCR-blue--cloud--net%2Fwhalefleet-2496ED)](https://ghcr.io/blue-cloud-net/whalefleet)
 
-> Current stage: **0.x feature iterations** — nothing is published to GHCR and no `0.x` tag is created.
+> Current stage: **0.x feature iterations** — no `0.x` release tag is created and no release image is published.
+> Branch images are available for testing: `dev` (development snapshot) and `preview` (main preview); see below.
 > The only target version is **`1.0.0`**, preceded by `1.0.0-rc.N`. The public API is **not** frozen before
 > `1.0.0`. See [docs/roadmap.md](docs/roadmap.md) for the version plan.
 
@@ -34,7 +35,7 @@
 - 🚨 **Alerting rules** (0.11.0): three severity levels with configurable thresholds, cooldowns, and webhook / email channels
 - 💻 **Web terminal** (0.8.0): xterm.js + a dedicated short-lived terminal token
 - 📦 **Docker Compose project management** (0.10.0): deploy / update / stop / remove a Compose file as a unit, with live progress and a **resource webhook** for CI; **`.env` variables** (0.15.0)
-- 🔌 **Agent host management** (planned for 0.17.0): direct and outbound Edge connections for managing Docker hosts. [Agent design](docs/v0.17.0-agent-design.md)
+- 🔌 **Agent host management** (0.17.0): direct and outbound Edge connections for managing Docker hosts. [Agent design](docs/v0.17.0-agent-design.md)
 - 🤖 **MCP server** (planned after 1.0.0): expose Docker management to AI clients (VS Code Copilot, Claude Desktop) — read-only by default, with environment-variable redaction. [MCP design](docs/post-1.0.0-mcp-design.md)
 - 🎨 **Modern UI**: UnoCSS + Element Plus + command palette (Ctrl+K) + global shortcuts + light/dark themes + three accent colors
 
@@ -92,9 +93,17 @@ If you **must mount the socket directly**, make sure the Whalefleet instance is 
 
 ### Option 1: Socket-Proxy Mode (recommended)
 
-> **Nothing is published to GHCR yet.** The project is in `0.x` feature iterations and no image is
-> released, so the only image source right now is a local build. The first published image ships with
-> `v1.0.0-rc.1`.
+> **No release image is published yet.** The project is in `0.x` feature iterations: no `0.x` tag is
+> created and no release image is published. For testing, a development snapshot is built from `dev`:
+>
+> ```bash
+> docker pull ghcr.io/blue-cloud-net/whalefleet:dev
+> ```
+>
+> Or `docker pull ghcr.io/blue-cloud-net/whalefleet:dev-<full-commit-sha>` to pin one build.
+> Snapshots are **unstable**, published from the `dev` branch for `linux/amd64` only, and carry no
+> version number or `latest`. A `main` preview is published as `preview` / `preview-<full-commit-sha>`
+> (`linux/amd64,linux/arm64`). To build locally instead, see below.
 
 ```bash
 # 1. Clone and enter the repository
@@ -194,10 +203,11 @@ The current host user needs read/write access to `/var/run/docker.sock` (usually
 
 | Document | Description |
 |----------|-------------|
+| [docs/README.md](docs/README.md) | Documentation index: which file is authoritative for status, where version records and archived material live |
 | [docs/overview.md](docs/overview.md) | Background, positioning, goals, non-goals, release model, repository identifiers |
 | [docs/constraints.md](docs/constraints.md) | Technology compose project version baseline, security / CI-CD constraints, deployment constraints, boundary conditions |
 | [docs/features.md](docs/features.md) | Complete feature list grouped by module (annotated by version) |
-| [docs/roadmap.md](docs/roadmap.md) | Version plan targeting `1.0.0` (0.1.0 – 0.21.0 feature iterations, then RC and the official release) |
+| [docs/roadmap.md](docs/roadmap.md) | Version plan targeting `1.0.0` (0.1.0 – 0.23.0 feature iterations, then RC and the official release) |
 | [docs/architecture.md](docs/architecture.md) | System layering, multi-host DockerClient factory, SDK isolation, communication mechanisms |
 | [docs/api-spec.md](docs/api-spec.md) | RPC-style API conventions + error code ranges + SignalR hubs + WebSocket terminal |
 | [docs/ui-guidelines.md](docs/ui-guidelines.md) | UI layout specs (layout diagrams / breakpoints / component tiers / shortcuts / themes / routing) |
@@ -241,7 +251,7 @@ Development environment: .NET 10 SDK + Node.js 20+ + pnpm.
 | Version range | Meaning | Tagged? | Published to GHCR? |
 |---------------|---------|:---:|-----------------|
 | `0.0.x` | Completed development iterations | ❌ | ❌ |
-| `0.x.0` | Feature iterations | ❌ iteration label only | ❌ |
+| `0.x.0` | Feature iterations | ❌ iteration label only | ❌ release images (branch snapshots/previews are separate, see below) |
 | `1.0.0-rc.N` | First public preview (bug fixes only) | ✅ | ✅ Pre-release, **no `latest`** |
 | `1.0.0` | **First official release** — the public API freeze starts here | ✅ | ✅ including `latest` |
 | `1.x.y` | Patch releases (from this level on, minor releases carry fixes) | ✅ | ✅ |
@@ -249,6 +259,9 @@ Development environment: .NET 10 SDK + Node.js 20+ + pnpm.
 - Image registry: `ghcr.io/blue-cloud-net/whalefleet`
 - Tag strategy: a stable release pushes four tags (`v1.2.3` / `1.2.3` / `1.2` / `latest`); an RC pushes only
   the two exact versions (`v1.0.0-rc.1` / `1.0.0-rc.1`)
+- Branch image channels (not releases, no Git tag / GitHub Release / `latest` / version tag):
+  push `dev` → `dev`, `dev-<full SHA>` (`linux/amd64`); push `main` → `preview`, `preview-<full SHA>`
+  (`linux/amd64,linux/arm64`). Both smoke-test the image before pushing.
 - Changelog: **fully manual** in both languages. [Release Please](https://github.com/googleapis/release-please)
   runs with `skip-changelog`, so its release PR only bumps the version; the section is written **inside that
   PR** before merging — merging it is what creates the tag, and no window exists between the two
@@ -260,8 +273,8 @@ Development environment: .NET 10 SDK + Node.js 20+ + pnpm.
 
 - **The project is in the 0.x feature-iteration phase** and is not officially released; the public API may change in breaking ways until `1.0.0`
 - **Single-instance deployment**: SQLite does not support horizontal multi-instance scaling (see [docs/constraints.md](docs/constraints.md#sqlite-部署细节))
-- **HTTPS**: the image listens on plain HTTP only; **production deployments must terminate TLS in front of it** — ready-to-adapt nginx and Traefik configs live in [examples/reverse-proxy/](examples/reverse-proxy/), and `ReverseProxy__*` must be set alongside them (see [.env.example](.env.example))
-- **Authorization granularity**: host visibility is host-scoped; container-level RBAC is scheduled for [0.12.0](docs/roadmap.md#0120---资源粒度-rbac)
+- **HTTPS**: the image listens on plain HTTP only; **production deployments must terminate TLS in front of it** — ready-to-adapt nginx and Traefik configs live in [examples/reverse-proxy/](examples/reverse-proxy/), and `ReverseProxy__*` must be set alongside them (see [deployments/.env.example](deployments/.env.example))
+- **Authorization granularity**: host visibility is host-scoped; container-level RBAC landed in [0.12.0](docs/roadmap.md#0120---资源粒度-rbac)
 - **No native package**: container and standalone-process deployments only; a systemd/native package is tracked in [docs/backlog.md](docs/backlog.md)
 
 ---

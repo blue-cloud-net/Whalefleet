@@ -17,7 +17,7 @@ namespace Whalefleet.Agent.Transport;
 /// 使用率 = 已用 / (已用 + 可用)。</para>
 /// <para><b>不是 Linux 时直接返回「不支持」</b>：Windows Docker Desktop、macOS 与
 /// Windows 原生宿主机都不在 0.19 的采集范围内（见
-/// <c>docs/v0.19.0-host-performance-plan.md</c>），此时给一个假数字比留空更糟。</para>
+/// <c>docs/v0.19.0/host-performance-plan.md</c>），此时给一个假数字比留空更糟。</para>
 /// </remarks>
 public static class LinuxFileSystem
 {

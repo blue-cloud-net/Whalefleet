@@ -26,7 +26,7 @@ import HostFormDialog from '@/components/business/HostFormDialog.vue'
  *   **名称 / 连接状态 / 连接方式 / 分组 / 观测时间**。
  *   窄屏上塞不下磁贴与端点全文，硬塞的结果是每样都看不清。
  *
- * 移动端形态是设计稿 `docs/design/v0.20.0/04-hosts.html` 的「主机卡片」。
+ * 移动端形态是设计稿 `docs/v0.20.0/prototype/04-hosts.html` 的「主机卡片」。
  */
 
 /**
