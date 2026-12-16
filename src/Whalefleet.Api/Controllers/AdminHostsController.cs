@@ -104,7 +104,7 @@ public sealed class AdminHostsController : ControllerBase
         [FromBody] UpdateHostRequest request,
         CancellationToken cancellationToken)
     {
-        var host = await _hosts.UpdateAsync(hostId, request, cancellationToken).ConfigureAwait(false);
+        var host = await _hosts.UpdateAsync(hostId, request, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return this.Ok(ApiResults.Ok(host));
     }

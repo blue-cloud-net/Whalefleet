@@ -135,8 +135,8 @@ public sealed class HostService
     public async Task<HostSummary> UpdateAsync(
         string hostId,
         UpdateHostRequest request,
-        CancellationToken cancellationToken = default,
-        DockerHostType? connectionType = null)
+        DockerHostType? connectionType = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 

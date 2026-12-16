@@ -392,7 +392,7 @@ public sealed class RestoreActivationController(
             {
                 Endpoint = request.Endpoint,
                 Enabled = request.Enabled,
-            }, cancellationToken, type).ConfigureAwait(false);
+            }, type, cancellationToken).ConfigureAwait(false);
             await audit.RecordAsync(new AuditLogDraft
             {
                 Category = AuditCategory.Activity,

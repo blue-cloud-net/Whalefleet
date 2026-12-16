@@ -213,14 +213,14 @@ public sealed class RepositoryServerAddress : ValueObject
     {
         if (text.Length == 0)
         {
-            throw new ArgumentException("仓库地址的端口号不得为空", "address");
+            throw new ArgumentException("仓库地址的端口号不得为空", nameof(text));
         }
 
         if (!Int32.TryParse(text, out var port) || port is < 1 or > 65535)
         {
             throw new ArgumentException(
                 $"仓库地址的端口号非法：「{text}」（应为 1-65535）",
-                "address");
+                nameof(text));
         }
 
         return port;
@@ -234,7 +234,7 @@ public sealed class RepositoryServerAddress : ValueObject
     {
         if (host.Length == 0)
         {
-            throw new ArgumentException("仓库地址缺少主机名", "address");
+            throw new ArgumentException("仓库地址缺少主机名", nameof(host));
         }
 
         // IPv6 字面量不走主机名规则：它含冒号与十六进制数字，
@@ -249,12 +249,12 @@ public sealed class RepositoryServerAddress : ValueObject
         {
             if (label.Length == 0)
             {
-                throw new ArgumentException("仓库地址的主机名含有空的标签", "address");
+                throw new ArgumentException("仓库地址的主机名含有空的标签", nameof(host));
             }
 
             if (label[0] == '-' || label[^1] == '-')
             {
-                throw new ArgumentException("仓库地址的主机名标签不得以「-」开头或结尾", "address");
+                throw new ArgumentException("仓库地址的主机名标签不得以「-」开头或结尾", nameof(host));
             }
 
             foreach (var ch in label)
@@ -265,7 +265,7 @@ public sealed class RepositoryServerAddress : ValueObject
                 {
                     throw new ArgumentException(
                         $"仓库地址的主机名含有非法字符：「{ch}」",
-                        "address");
+                        nameof(host));
                 }
             }
         }
@@ -292,7 +292,7 @@ public sealed class RepositoryServerAddress : ValueObject
             {
                 throw new ArgumentException(
                     $"仓库地址的 IPv6 字面量含有非法字符：「{ch}」",
-                    "address");
+                    nameof(host));
             }
         }
     }
