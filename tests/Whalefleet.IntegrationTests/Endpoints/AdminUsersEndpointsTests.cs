@@ -590,7 +590,7 @@ public class AdminUsersEndpointsTests : IAsyncLifetime
         (await ReadAsync(response)).GetProperty("code").GetInt32();
 
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response) =>
-        JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
+        JsonElement.Parse(await response.Content.ReadAsStringAsync());
 
     /// <summary>
     /// 用户对象的响应投影（只取断言用得到的字段）。

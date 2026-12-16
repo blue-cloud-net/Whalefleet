@@ -480,7 +480,7 @@ public class ImageUpdatePolicyEndpointsTests : IAsyncLifetime
     private static async Task<JsonElement> ReadDataAsync(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync();
-        var json = JsonDocument.Parse(text).RootElement.Clone();
+        var json = JsonElement.Parse(text);
 
         return json.GetProperty("data");
     }
@@ -493,7 +493,7 @@ public class ImageUpdatePolicyEndpointsTests : IAsyncLifetime
     private static async Task<int> ReadCodeAsync(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync();
-        var json = JsonDocument.Parse(text).RootElement.Clone();
+        var json = JsonElement.Parse(text);
 
         return json.GetProperty("code").GetInt32();
     }
@@ -513,7 +513,7 @@ public class ImageUpdatePolicyEndpointsTests : IAsyncLifetime
         login.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var text = await login.Content.ReadAsStringAsync();
-        var token = JsonDocument.Parse(text).RootElement.Clone()
+        var token = JsonElement.Parse(text)
             .GetProperty("data")
             .GetProperty("accessToken")
             .GetString();

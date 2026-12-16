@@ -905,7 +905,7 @@ public class VolumeEndpointsTests : IAsyncLifetime
     {
         var json = await response.Content.ReadAsStringAsync();
 
-        return JsonDocument.Parse(json).RootElement.Clone();
+        return JsonElement.Parse(json);
     }
 
     private sealed record LoginPayload(string AccessToken);

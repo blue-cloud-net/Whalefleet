@@ -340,7 +340,7 @@ public class HostGroupsEndpointsTests : IAsyncLifetime
     {
         var text = await response.Content.ReadAsStringAsync();
 
-        return JsonDocument.Parse(text).RootElement.Clone();
+        return JsonElement.Parse(text);
     }
 
     private sealed record GroupPayload(Guid Id, string Name, string? Description, int SortOrder, int HostCount);

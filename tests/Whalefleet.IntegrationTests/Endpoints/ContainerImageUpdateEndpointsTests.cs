@@ -28,12 +28,22 @@ namespace Whalefleet.IntegrationTests.Endpoints;
 /// <para><b>「摘要固定的镜像」是个必须覆盖的分支</b>：它压根没有「可更新的标签」，
 /// 端点必须<b>跳过</b>而不是去拉一个必然失败的引用。</para>
 /// </remarks>
+// CA1001 只认 IDisposable，认不出 IAsyncLifetime.DisposeAsync；
+// 而本类确实在 DisposeAsync 里释放了 ApiFactory（见下方）。
+#pragma warning disable CA1001
 public class ContainerImageUpdateEndpointsTests : IAsyncLifetime
+#pragma warning restore CA1001
 {
     private const string _password = "StrongP@ss123";
     private const string _adminName = "admin";
     private const string _localHost = "local";
     private const string _containersEndpoint = "/api/v1/hosts/local/containers";
+
+    /// <summary>任意容器标识（用于「未登录」用例）。</summary>
+    private static readonly string[] _anyContainerIds = ["whatever"];
+
+    /// <summary>确定不存在的容器标识。</summary>
+    private static readonly string[] _missingContainerIds = ["不存在的容器"];
 
     private readonly JsonSerializerOptions _jsonOptions = new()
     {
@@ -74,7 +84,7 @@ public class ContainerImageUpdateEndpointsTests : IAsyncLifetime
 
         using var response = await client.PostAsJsonAsync(
             $"{_containersEndpoint}/update-image",
-            new { containerIds = new[] { "whatever" } });
+            new { containerIds = _anyContainerIds });
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
@@ -98,7 +108,7 @@ public class ContainerImageUpdateEndpointsTests : IAsyncLifetime
 
         using var response = await client.PostAsJsonAsync(
             $"{_containersEndpoint}/update-image",
-            new { containerIds = new[] { "不存在的容器" } });
+            new { containerIds = _missingContainerIds });
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -155,7 +165,7 @@ public class ContainerImageUpdateEndpointsTests : IAsyncLifetime
     private static async Task<JsonElement> ReadDataAsync(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync();
-        var json = JsonDocument.Parse(text).RootElement.Clone();
+        var json = JsonElement.Parse(text);
 
         return json.GetProperty("data");
     }
@@ -173,7 +183,7 @@ public class ContainerImageUpdateEndpointsTests : IAsyncLifetime
         login.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var text = await login.Content.ReadAsStringAsync();
-        var token = JsonDocument.Parse(text).RootElement.Clone()
+        var token = JsonElement.Parse(text)
             .GetProperty("data")
             .GetProperty("accessToken")
             .GetString();

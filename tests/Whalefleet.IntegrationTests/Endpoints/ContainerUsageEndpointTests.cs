@@ -42,6 +42,15 @@ public class ContainerUsageEndpointTests : IAsyncLifetime
     private const string _localHost = "local";
     private const string _unknownHost = "no-such-host";
 
+    /// <summary>确定不存在的容器标识。</summary>
+    private static readonly string[] _missingContainerIds = ["no-such-container-id-zzz"];
+
+    /// <summary>反序列化响应体用的选项（缓存复用，避免每次序列化都新建）。</summary>
+    private static readonly JsonSerializerOptions _jsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
     private ApiFactory _factory = null!;
 
     /// <inheritdoc />
@@ -218,7 +227,7 @@ public class ContainerUsageEndpointTests : IAsyncLifetime
 
         using var response = await client.PostAsJsonAsync(
             $"/api/v1/hosts/{_localHost}/containers/usage",
-            new { historyContainerIds = new[] { "no-such-container-id-zzz" } });
+            new { historyContainerIds = _missingContainerIds });
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var usage = await ReadDataAsync<UsagePayload>(response);
@@ -235,7 +244,9 @@ public class ContainerUsageEndpointTests : IAsyncLifetime
         snapshot.StatusCode.Should().Be(HttpStatusCode.OK);
         var usage = await ReadDataAsync<UsagePayload>(snapshot);
 
-        var first = usage.Containers.FirstOrDefault();
+        // 用索引器而不是 FirstOrDefault：容器列表是可索引集合（CA1826），
+        // 空列表时同样要「没有可验证的对象 ⇒ 不算失败」。
+        var first = usage.Containers.Count > 0 ? usage.Containers[0] : null;
         if (first is null)
         {
             // 这台机器上没有运行中的容器 ⇒ 没有可验证的对象，不算失败
@@ -292,9 +303,9 @@ public class ContainerUsageEndpointTests : IAsyncLifetime
     private static async Task<T> ReadDataAsync<T>(HttpResponseMessage response)
     {
         var json = await response.Content.ReadAsStringAsync();
-        var root = JsonDocument.Parse(json).RootElement;
+        var root = JsonElement.Parse(json);
 
-        return root.GetProperty("data").Deserialize<T>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        return root.GetProperty("data").Deserialize<T>(_jsonOptions)!;
     }
 
     /// <summary>
@@ -306,7 +317,7 @@ public class ContainerUsageEndpointTests : IAsyncLifetime
     {
         var json = await response.Content.ReadAsStringAsync();
 
-        return JsonDocument.Parse(json).RootElement.Clone();
+        return JsonElement.Parse(json);
     }
 
     /// <summary>

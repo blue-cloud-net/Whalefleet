@@ -401,7 +401,7 @@ public class HostTagEndpointsTests : IAsyncLifetime
     {
         var text = await response.Content.ReadAsStringAsync();
 
-        return JsonDocument.Parse(text).RootElement.Clone();
+        return JsonElement.Parse(text);
     }
 
     private sealed record TagPayload(Guid Id, string Name, string? Description, string? Color, int HostCount);

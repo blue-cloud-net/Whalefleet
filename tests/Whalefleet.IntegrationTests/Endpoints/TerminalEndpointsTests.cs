@@ -300,7 +300,7 @@ public sealed class TerminalEndpointsTests : IAsyncLifetime
     {
         var text = await response.Content.ReadAsStringAsync();
 
-        return JsonDocument.Parse(text).RootElement.Clone();
+        return JsonElement.Parse(text);
     }
 
     private sealed record LoginPayload(string AccessToken);

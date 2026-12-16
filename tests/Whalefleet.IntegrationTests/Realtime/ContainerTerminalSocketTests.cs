@@ -94,7 +94,7 @@ public sealed class ContainerTerminalSocketTests : IAsyncLifetime
         // 而不是「未认证」——先判协议再判令牌，顺序不能反。
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        var body = JsonElement.Parse(await response.Content.ReadAsStringAsync());
 
         body.GetProperty("code").GetInt32().Should().Be(ErrorCodes.ValidationFailed);
     }
@@ -280,7 +280,7 @@ public sealed class ContainerTerminalSocketTests : IAsyncLifetime
     private static async Task<T> ReadDataAsync<T>(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync();
-        var body = JsonDocument.Parse(text).RootElement;
+        var body = JsonElement.Parse(text);
 
         body.GetProperty("success").GetBoolean().Should().BeTrue("响应体：" + text);
 

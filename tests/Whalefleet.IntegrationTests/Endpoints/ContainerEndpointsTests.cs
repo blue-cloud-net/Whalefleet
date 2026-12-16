@@ -922,7 +922,7 @@ public class ContainerEndpointsTests : IAsyncLifetime
     {
         var json = await response.Content.ReadAsStringAsync();
 
-        return JsonDocument.Parse(json).RootElement.Clone();
+        return JsonElement.Parse(json);
     }
 
     /// <summary>

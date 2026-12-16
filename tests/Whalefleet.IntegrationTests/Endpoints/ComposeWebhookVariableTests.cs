@@ -305,6 +305,6 @@ public class ComposeWebhookVariableTests : IAsyncLifetime
     {
         var text = await response.Content.ReadAsStringAsync();
 
-        return JsonDocument.Parse(text).RootElement.Clone();
+        return JsonElement.Parse(text);
     }
 }

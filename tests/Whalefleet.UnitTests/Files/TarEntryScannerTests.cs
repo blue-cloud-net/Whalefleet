@@ -20,6 +20,9 @@ namespace Whalefleet.UnitTests.Files;
 /// </remarks>
 public class TarEntryScannerTests
 {
+    /// <summary>截断后应当保留下来的名字前缀（按字典序）。</summary>
+    private static readonly string[] _expectedPrefixNames = ["a/", "a/child"];
+
     [Fact]
     public async Task ScanAsync_ShouldReturnAllEntriesWhenUnderLimits()
     {
@@ -72,7 +75,7 @@ public class TarEntryScannerTests
         // ⚠️ Equal 的 params 重载会把最后一个字符串当成**期望值**而不是说明——
         // 所以期望值要包成数组，才能把说明文字传给 because。
         entries.Select(entry => entry.Name).Should().Equal(
-            new[] { "a/", "a/child" },
+            _expectedPrefixNames,
             "截断必须落在名字序的前缀上——界面据此才能说清「只显示了前一部分」");
     }
 
