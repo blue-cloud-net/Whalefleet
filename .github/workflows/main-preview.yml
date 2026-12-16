@@ -2,7 +2,7 @@ name: main-preview
 
 # 分支预览镜像（不是版本发布）：
 # - 只接受 main 分支（push 自动、workflow_dispatch 手动）。
-# - 先在 runner 上用 amd64 镜像起容器冒烟，通过后再构建多架构并推 GHCR。
+# - 先在 runner 上用 amd64 和 arm64 镜像起容器冒烟，通过后再构建多架构并推 GHCR。
 # - 只推 preview 与 preview-<完整 SHA>，不推 latest / 版本号，不建 git tag 或 GitHub Release。
 
 on:
@@ -16,17 +16,27 @@ permissions:
 
 concurrency:
   group: main-preview-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository_owner }}/whalefleet
 
 jobs:
+  ci:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      branch-image: true
+
   preview:
     name: 构建、冒烟并推送 main 预览
+    needs: ci
+    if: always() && (needs.ci.result == 'success' || needs.ci.result == 'skipped')
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
 
     steps:
       - name: checkout
@@ -44,11 +54,13 @@ jobs:
           image="${REGISTRY}/${IMAGE_NAME}"
           echo "image=${image}" >> "$GITHUB_OUTPUT"
           echo "local_tag=whalefleet:preview-smoke" >> "$GITHUB_OUTPUT"
-          echo "tags<<EOF" >> "$GITHUB_OUTPUT"
-          echo "${image}:preview" >> "$GITHUB_OUTPUT"
-          echo "${image}:preview-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=${image}:preview-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
           echo "分支镜像不带版本号、不推 latest、不创建 tag 或 Release。"
+
+      - name: 设置 ARM64 模拟
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
 
       - name: 设置 Buildx
         uses: docker/setup-buildx-action@v4
@@ -65,43 +77,63 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: 构建冒烟镜像（arm64）
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deployments/Dockerfile
+          platforms: linux/arm64
+          load: true
+          push: false
+          tags: ${{ steps.meta.outputs.local_tag }}-arm64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
       - name: 推送前冒烟
         run: |
           set -euo pipefail
-          image="${{ steps.meta.outputs.local_tag }}"
-          container=main-preview-smoke
-          cleanup() { docker rm --force "${container}" >/dev/null 2>&1 || true; }
-          trap cleanup EXIT
+          local_tag="${{ steps.meta.outputs.local_tag }}"
+          for platform in linux/amd64 linux/arm64; do
+            (
+              image="$local_tag"
+              if [[ "$platform" == linux/arm64 ]]; then
+                image="$local_tag-arm64"
+              fi
+              container=main-preview-smoke
+              cleanup() { docker rm --force "${container}" >/dev/null 2>&1 || true; }
+              trap cleanup EXIT
 
-          docker run --detach --name "${container}" \
-            -e ADMIN__USER=admin \
-            -e ADMIN__PASSWORD='PreviewTestP@ssw0rd!' \
-            -e JWT__SECRET='preview-test-secret-key-0123456789abcdef' \
-            "${image}"
+              docker run --platform "${platform}" --detach --name "${container}" \
+                -e ADMIN__USER=admin \
+                -e ADMIN__PASSWORD='PreviewTestP@ssw0rd!' \
+                -e JWT__SECRET='preview-test-secret-key-0123456789abcdef' \
+                "${image}"
 
-          ok=0
-          for i in $(seq 1 30); do
-            if docker exec "${container}" curl --fail --silent --output /dev/null http://localhost:8080/healthz; then
-              ok=1
-              break
-            fi
-            sleep 5
+              ok=0
+              for i in $(seq 1 30); do
+                if docker exec "${container}" curl --fail --silent --output /dev/null http://localhost:8080/healthz; then
+                  ok=1
+                  break
+                fi
+                sleep 5
+              done
+              if [[ "${ok}" != "1" ]]; then
+                echo "::error::容器 150 秒内未通过健康检查"
+                docker logs "${container}"
+                exit 1
+              fi
+
+              docker exec "${container}" curl --fail --silent http://localhost:8080/ | grep '<div id="app">' > /dev/null
+
+              uid=$(docker exec "${container}" id -u)
+              gid=$(docker exec "${container}" id -g)
+              if [[ "${uid}:${gid}" != "0:0" ]]; then
+                echo "::error::容器默认用户应为 0:0，实际为 ${uid}:${gid}"
+                exit 1
+              fi
+              echo "✓ 启动 / 前端 / 默认运行用户三项均通过；开始多架构构建并推送"
+            )
           done
-          if [[ "${ok}" != "1" ]]; then
-            echo "::error::容器 150 秒内未通过健康检查"
-            docker logs "${container}"
-            exit 1
-          fi
-
-          docker exec "${container}" curl --fail --silent http://localhost:8080/ | grep --quiet '<div id="app">'
-
-          uid=$(docker exec "${container}" id -u)
-          gid=$(docker exec "${container}" id -g)
-          if [[ "${uid}:${gid}" != "0:0" ]]; then
-            echo "::error::容器默认用户应为 0:0，实际为 ${uid}:${gid}"
-            exit 1
-          fi
-          echo "✓ 启动 / 前端 / 默认运行用户三项均通过；开始多架构构建并推送"
 
       - name: 登录 GHCR
         uses: docker/login-action@v4
@@ -110,13 +142,26 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: 检查提交镜像是否已存在
+        id: existing
+        env:
+          SHA_TAG: ${{ steps.meta.outputs.sha_tag }}
+        run: bash scripts/ci-image-tag.sh probe "$SHA_TAG" >> "$GITHUB_OUTPUT"
+
       - name: 构建并推送 main 预览
+        if: steps.existing.outputs.exists == 'false'
         uses: docker/build-push-action@v7
         with:
           context: .
           file: deployments/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: ${{ steps.meta.outputs.sha_tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: 更新滚动镜像
+        env:
+          SHA_TAG: ${{ steps.meta.outputs.sha_tag }}
+          ROLLING_TAG: ${{ steps.meta.outputs.image }}:preview
+        run: bash scripts/ci-image-tag.sh promote "$SHA_TAG" "$ROLLING_TAG"

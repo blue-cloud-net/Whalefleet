@@ -488,7 +488,7 @@ flowchart TD
   E --> F["开出版本号 PR（只改 manifest + UI package.json）"]
   F --> G["人在此 PR 内手写 CHANGELOG 小节<br/>（中英双语）"]
   G --> H["合并 → Release Please 打 tag + 建 GitHub Release"]
-  H --> I["release.yml 在 tag 上构建、冒烟、推 GHCR"]
+  H --> I["Release Please 调用 release.yml 构建、冒烟、推 GHCR"]
   I --> J["人工把 CHANGELOG 小节粘进 Release 正文"]
 ```
 
@@ -500,9 +500,9 @@ flowchart TD
 | 2 | 两份 CHANGELOG **同步写**，版本号序列与条目数一致 | 中文版不会被自动生成 |
 | 3 | **`CHANGELOG.md` 不交给自动化** | Release Please 配了 `skip-changelog`；提交信息是中文，自动生成会把英文版变成中文 |
 | 4 | 合并到 `main` **不是发布** | 发布由 Release Please 判定，它比对上次发布后的提交 |
-| 5 | 0.x 期间**不合并**它开出的版本号 PR | 0.x 不打 release tag、不推 release 镜像；合并它会在无产出的情况下推一个 tag。分支镜像走独立通道，不能让 0.x 的 tag 出现 |
+| 5 | 0.x 期间**不合并**它开出的版本号 PR | Release Please 只在仓库变量 `ENABLE_VERSION_RELEASES=true` 且主分支 manifest 已进入 1.x 时创建发布 |
 | 6 | `1.x.y` 是**修复版本**；要发 RC 时写 `Release-As: 1.0.0-rc.1` | Release Please 取**最高级别** bump，因此 `1.x.y` 只在「上次发布后只有 fix」时才会出现 |
-| 7 | `dev → main` 的 PR 必须全绿才合 | 这是唯一的 CI 门：RP 开的 PR 用 `GITHUB_TOKEN` 创建，**不会触发 CI** |
+| 7 | `dev → main` 的 PR 必须全绿才合 | Release Please 用 `GITHUB_TOKEN` 开的 PR 需要仓库有写权限的成员批准 CI 运行 |
 
 ### 版本号
 
@@ -519,10 +519,10 @@ flowchart TD
 |---|---|---|---|
 | `dev-snapshot.yml` | push `dev` + 手动 | `dev`（滚动）、`dev-<完整 SHA>` | `linux/amd64` |
 | `main-preview.yml` | push `main` + 手动 | `preview`（滚动）、`preview-<完整 SHA>` | `linux/amd64,linux/arm64` |
-| `release.yml` | push tag `v*.*.*` | 仅 1.x（含 rc）的版本标签，规则见约束文档 | `linux/amd64,linux/arm64` |
+| `release.yml` | Release Please 调用或手工推送版本 tag | 仅 1.x（含 rc）的版本标签，规则见约束文档 | `linux/amd64,linux/arm64` |
 
-- 分支镜像**在推送前**先在 runner 起容器冒烟（`/healthz`、前端首页、uid:gid `0:0`）。
-- **不推 `latest`、不推版本号标签、不创建 git tag 或 GitHub Release**；同一分支的新构建会取消旧构建。
+- 分支镜像先跑后端构建和测试，再按发布架构冒烟（`/healthz`、前端首页、uid:gid `0:0`）。
+- **不推 `latest`、不推版本号标签、不创建 git tag 或 GitHub Release**。同一分支串行推送，SHA 标签只推一次，滚动标签只由分支头部更新。
 - 同仓库 workflow 用 `GITHUB_TOKEN` 推 GHCR；首次推送后需在仓库/包设置里确认包可见性。
 
 ---

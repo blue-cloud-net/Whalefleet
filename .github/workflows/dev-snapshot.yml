@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: dev-snapshot-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   REGISTRY: ghcr.io
@@ -24,8 +24,18 @@ env:
   IMAGE_NAME: ${{ github.repository_owner }}/whalefleet
 
 jobs:
+  ci:
+    if: github.ref == 'refs/heads/dev'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      branch-image: true
+
   snapshot:
     name: 构建、冒烟并推送 dev 快照
+    needs: ci
+    if: always() && (needs.ci.result == 'success' || needs.ci.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -45,10 +55,7 @@ jobs:
           image="${REGISTRY}/${IMAGE_NAME}"
           echo "image=${image}" >> "$GITHUB_OUTPUT"
           echo "local_tag=whalefleet:dev-smoke" >> "$GITHUB_OUTPUT"
-          echo "tags<<EOF" >> "$GITHUB_OUTPUT"
-          echo "${image}:dev" >> "$GITHUB_OUTPUT"
-          echo "${image}:dev-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=${image}:dev-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
           echo "分支镜像不带版本号、不推 latest、不创建 tag 或 Release。"
 
       - name: 设置 Buildx
@@ -94,7 +101,7 @@ jobs:
             exit 1
           fi
 
-          docker exec "${container}" curl --fail --silent http://localhost:8080/ | grep --quiet '<div id="app">'
+          docker exec "${container}" curl --fail --silent http://localhost:8080/ | grep '<div id="app">' > /dev/null
 
           uid=$(docker exec "${container}" id -u)
           gid=$(docker exec "${container}" id -g)
@@ -111,15 +118,23 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: 标记并推送 dev 快照
+      - name: 检查提交镜像是否已存在
+        id: existing
         env:
-          IMAGE: ${{ steps.meta.outputs.image }}
+          SHA_TAG: ${{ steps.meta.outputs.sha_tag }}
+        run: bash scripts/ci-image-tag.sh probe "$SHA_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: 推送提交镜像
+        if: steps.existing.outputs.exists == 'false'
+        env:
           LOCAL_TAG: ${{ steps.meta.outputs.local_tag }}
-          TAGS: ${{ steps.meta.outputs.tags }}
+          SHA_TAG: ${{ steps.meta.outputs.sha_tag }}
         run: |
-          set -euo pipefail
-          while IFS= read -r tag; do
-            [[ -n "${tag}" ]] || continue
-            docker tag "${LOCAL_TAG}" "${tag}"
-            docker push "${tag}"
-          done <<< "${TAGS}"
+          docker tag "$LOCAL_TAG" "$SHA_TAG"
+          docker push "$SHA_TAG"
+
+      - name: 更新滚动镜像
+        env:
+          SHA_TAG: ${{ steps.meta.outputs.sha_tag }}
+          ROLLING_TAG: ${{ steps.meta.outputs.image }}:dev
+        run: bash scripts/ci-image-tag.sh promote "$SHA_TAG" "$ROLLING_TAG"

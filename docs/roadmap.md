@@ -1178,7 +1178,7 @@ Docker 重启策略。接管前管理请求被阻断，探针观察到 Docker �
 |------|------|---------|------|:---:|:---:|
 | **开发快照** | push `dev`（自动）+ `workflow_dispatch` | `dev`（滚动）、`dev-<完整 SHA>`（不可变） | `linux/amd64` | ❌ | ❌ |
 | **分支预览** | push `main`（自动）+ `workflow_dispatch` | `preview`（滚动）、`preview-<完整 SHA>`（不可变） | `linux/amd64` + `linux/arm64` | ❌ | ❌ |
-| **正式发布** | push `v1.x.y` / `v1.0.0-rc.N` tag | `1.2.3` / `v1.2.3` / `1.2` / `latest`（RC 只推两个精确标签） | `linux/amd64` + `linux/arm64` | ✅（RC 不推 `latest`） | ✅（Release Please 独占） |
+| **正式发布** | Release Please 调用或手工推送 `v1.x.y` / `v1.0.0-rc.N` tag | `1.2.3` / `v1.2.3` / `1.2` / `latest`（RC 只推两个精确标签） | `linux/amd64` + `linux/arm64` | ✅（RC 不推 `latest`） | ✅（Release Please 独占） |
 
 **三条硬约束**（它们是「不与既有规则冲突」的全部依据）：
 
@@ -1188,7 +1188,7 @@ Docker 重启策略。接管前管理请求被阻断，探针观察到 Docker �
 2. **`0.x` 仍不打 tag、不发布 release 镜像**：原规则约束的是**版本发布**，
    不是「这个仓库里不许出现镜像」。`v0.*.*` 的 tag 仍被 `release.yml` 显式拒绝
    （防御性保留，并留下可查记录）。
-3. **推送前必须先冒烟**：三个通道都在推 GHCR **之前**启动容器，
+3. **推送前必须先冒烟**：分支镜像先通过后端构建和测试，三个通道都在推 GHCR **之前**按发布架构启动容器，
    验健康检查、前端首页与默认运行用户——GHCR 的标签一旦推上去就已被引用，
    撤回只会制造混乱。
 

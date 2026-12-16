@@ -8,6 +8,11 @@ name: ci
 # ⚠️ 所有 action 均已升到 Node 24 运行时，要求 Actions Runner ≥ v2.327.1。
 # GitHub 托管的 ubuntu-latest 已满足；**自托管 runner 必须先升级**，否则 job 直接启动失败。
 on:
+  workflow_call:
+    inputs:
+      branch-image:
+        type: boolean
+        default: false
   push:
     branches: [main]
   pull_request:
@@ -63,6 +68,7 @@ jobs:
   # （node 版本、lockfile、产物目录约定）。曾出现过「后端测试全绿，
   # 但镜像根本构建不出来」而 CI 完全无感。
   build-image:
+    if: inputs.branch-image != true
     name: 构建镜像（不推送）
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -142,6 +148,7 @@ jobs:
   # （见 docs/roadmap.md）。不是 0.x 的某个迭代——0.x 不对外发布，
   # 没有「发出去会被用户踩到」的压力。
   format-check:
+    if: inputs.branch-image != true
     name: 代码格式（暂不阻断）
     runs-on: ubuntu-latest
     timeout-minutes: 10
