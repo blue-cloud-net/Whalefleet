@@ -165,60 +165,77 @@ public class HostsEndpointsTests : IAsyncLifetime
     public async Task 概览_返回版本与资源计数()
     {
         using var client = await this.CreateAuthenticatedClientAsync(_adminName);
+        // 干净主机上没有任何数据卷：自建一个夹具卷，counts.volumes 才有可断言的对象。
+        var volume = $"hosts-overview-{Guid.NewGuid():N}"[..24];
 
-        using var response = await client.PostAsync($"/api/v1/hosts/{_localHost}/overview", content: null);
+        try
+        {
+            using var created = await client.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/volumes/create",
+                new { name = volume });
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+            created.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var overview = await ReadDataAsync<HostPayload>(response);
+            using var response = await client.PostAsync($"/api/v1/hosts/{_localHost}/overview", content: null);
 
-        overview.Id.Should().Be(_localHost);
-        overview.Status.Should().Be("online");
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        overview.Version.Should().NotBeNull();
-        overview.Version!.Version.Should().NotBeNullOrWhiteSpace("真实守护进程必然有引擎版本");
-        overview.Version.ApiVersion.Should().NotBeNullOrWhiteSpace();
-        overview.Version.Os.Should().NotBeNullOrWhiteSpace();
-        overview.Version.Arch.Should().NotBeNullOrWhiteSpace();
+            var overview = await ReadDataAsync<HostPayload>(response);
 
-        overview.Counts.Should().NotBeNull();
-        overview.Counts!.Containers.Should().BeGreaterThanOrEqualTo(0);
-        overview.Counts.Images.Should().BeGreaterThanOrEqualTo(0);
+            overview.Id.Should().Be(_localHost);
+            overview.Status.Should().Be("online");
 
-        // 卷 / 网络计数至少含 Docker 自建的 bridge 等，因此必然 > 0。
-        overview.Counts.Volumes.Should().BeGreaterThan(0);
-        overview.Counts.Networks.Should().BeGreaterThan(0);
+            overview.Version.Should().NotBeNull();
+            overview.Version!.Version.Should().NotBeNullOrWhiteSpace("真实守护进程必然有引擎版本");
+            overview.Version.ApiVersion.Should().NotBeNullOrWhiteSpace();
+            overview.Version.Os.Should().NotBeNullOrWhiteSpace();
+            overview.Version.Arch.Should().NotBeNullOrWhiteSpace();
 
-        // 运行 + 停止 必然不超过总数（暂停中的容器两边都不算，因此可能严格小于）。
-        overview.Counts.ContainersRunning.Should().BeGreaterThanOrEqualTo(0);
-        overview.Counts.ContainersStopped.Should().BeGreaterThanOrEqualTo(0);
-        (overview.Counts.ContainersRunning + overview.Counts.ContainersStopped)
-            .Should().BeLessThanOrEqualTo(overview.Counts.Containers);
+            overview.Counts.Should().NotBeNull();
+            overview.Counts!.Containers.Should().BeGreaterThanOrEqualTo(0);
+            overview.Counts.Images.Should().BeGreaterThanOrEqualTo(0);
 
-        // 健康 / 不健康只覆盖「配了健康检查」的容器，同样不可能超过总数。
-        overview.Counts.ContainersHealthy.Should().BeGreaterThanOrEqualTo(0);
-        overview.Counts.ContainersUnhealthy.Should().BeGreaterThanOrEqualTo(0);
-        (overview.Counts.ContainersHealthy + overview.Counts.ContainersUnhealthy)
-            .Should().BeLessThanOrEqualTo(overview.Counts.Containers);
+            // 卷由上面的夹具自建；网络计数至少含 Docker 自建的 bridge 等。
+            overview.Counts.Volumes.Should().BeGreaterThan(0);
+            overview.Counts.Networks.Should().BeGreaterThan(0);
 
-        // 镜像磁盘占用来自 /system/df：本机守护进程支持，因此必须给得出数字
-        // （给 null 会让界面显示「—」，而这个断言能拦住「调用写错了被静默吞掉」）。
-        overview.Counts.ImagesSizeBytes.Should().NotBeNull();
-        overview.Counts.ImagesSizeBytes!.Value.Should().BeGreaterThanOrEqualTo(0);
+            // 运行 + 停止 必然不超过总数（暂停中的容器两边都不算，因此可能严格小于）。
+            overview.Counts.ContainersRunning.Should().BeGreaterThanOrEqualTo(0);
+            overview.Counts.ContainersStopped.Should().BeGreaterThanOrEqualTo(0);
+            (overview.Counts.ContainersRunning + overview.Counts.ContainersStopped)
+                .Should().BeLessThanOrEqualTo(overview.Counts.Containers);
 
-        // 0.6.0：守护进程的静态信息（全部来自同一次 /info，不新增调用）。
-        // 本机是 Linux 上的真实守护进程，这几项必然给得出。
-        overview.Daemon.Should().NotBeNull();
-        overview.Daemon!.StorageDriver.Should().NotBeNullOrWhiteSpace("真实守护进程必然有存储驱动");
-        overview.Daemon.LoggingDriver.Should().NotBeNullOrWhiteSpace();
-        overview.Daemon.CpuCount.Should().BeGreaterThan(0);
-        overview.Daemon.MemoryBytes.Should().BeGreaterThan(0);
-        overview.Daemon.OperatingSystem.Should().NotBeNullOrWhiteSpace();
-        overview.Daemon.KernelVersion.Should().NotBeNullOrWhiteSpace();
+            // 健康 / 不健康只覆盖「配了健康检查」的容器，同样不可能超过总数。
+            overview.Counts.ContainersHealthy.Should().BeGreaterThanOrEqualTo(0);
+            overview.Counts.ContainersUnhealthy.Should().BeGreaterThanOrEqualTo(0);
+            (overview.Counts.ContainersHealthy + overview.Counts.ContainersUnhealthy)
+                .Should().BeLessThanOrEqualTo(overview.Counts.Containers);
 
-        // 新建的主机上没有任何标签：空数组而不是 null（null 会被读成「这趟没取」）
-        overview.Tags.Should().NotBeNull();
-        overview.Tags.Should().BeEmpty();
+            // 镜像磁盘占用来自 /system/df：本机守护进程支持，因此必须给得出数字
+            // （给 null 会让界面显示「—」，而这个断言能拦住「调用写错了被静默吞掉」）。
+            overview.Counts.ImagesSizeBytes.Should().NotBeNull();
+            overview.Counts.ImagesSizeBytes!.Value.Should().BeGreaterThanOrEqualTo(0);
+
+            // 0.6.0：守护进程的静态信息（全部来自同一次 /info，不新增调用）。
+            // 本机是 Linux 上的真实守护进程，这几项必然给得出。
+            overview.Daemon.Should().NotBeNull();
+            overview.Daemon!.StorageDriver.Should().NotBeNullOrWhiteSpace("真实守护进程必然有存储驱动");
+            overview.Daemon.LoggingDriver.Should().NotBeNullOrWhiteSpace();
+            overview.Daemon.CpuCount.Should().BeGreaterThan(0);
+            overview.Daemon.MemoryBytes.Should().BeGreaterThan(0);
+            overview.Daemon.OperatingSystem.Should().NotBeNullOrWhiteSpace();
+            overview.Daemon.KernelVersion.Should().NotBeNullOrWhiteSpace();
+
+            // 新建的主机上没有任何标签：空数组而不是 null（null 会被读成「这趟没取」）
+            overview.Tags.Should().NotBeNull();
+            overview.Tags.Should().BeEmpty();
+        }
+        finally
+        {
+            using var removed = await client.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/volumes/batch-remove",
+                new { names = new[] { volume } });
+        }
     }
 
     /// <summary>

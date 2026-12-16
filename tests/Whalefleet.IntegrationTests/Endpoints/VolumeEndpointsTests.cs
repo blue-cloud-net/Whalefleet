@@ -156,67 +156,95 @@ public class VolumeEndpointsTests : IAsyncLifetime
     public async Task 列出数据卷_返回条目与告警数组()
     {
         using var client = await this.LoginAsync();
+        var volume = NewName("list");
 
-        using var response = await client.PostAsJsonAsync(
-            $"/api/v1/hosts/{_localHost}/volumes/list",
-            new { });
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-
-        var result = await ReadDataAsync<VolumeListPayload>(response);
-
-        // warnings 必须恒为数组而不是 null：前端模板里直接 v-for 遍历它，
-        // 少了这个字段就是「列表页整块空白」。
-        result.Warnings.Should().NotBeNull();
-        result.Items.Should().NotBeNull();
-
-        // 内置卷必然存在，缺失说明映射把名字弄丢了。
-        result.Items.Should().NotBeEmpty();
-
-        result.Items.Should().AllSatisfy(item =>
+        try
         {
-            item.Name.Should().NotBeNullOrWhiteSpace();
-            item.Driver.Should().NotBeNullOrWhiteSpace();
+            using var created = await client.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/volumes/create",
+                new { name = volume });
 
-            // 字典恒为非 null：模板里直接遍历，少了就是「列表页整块空白」。
-            item.Labels.Should().NotBeNull();
-        });
+            created.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // Docker 19.03 起固定提供这三个内置网络/卷之外的内置卷命名习惯：
-        // 卷侧没有内置卷，但绝大多数镜像层会带出至少一个匿名卷 —— 不作断言，
-        // 只确保「没有重复名字」，那是映射层最容易犯的错。
-        result.Items.Select(item => item.Name).Should().OnlyHaveUniqueItems();
+            using var response = await client.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/volumes/list",
+                new { });
 
-        // 分页字段必须回带：界面用 `total` 算页数，用 `pageIndex` / `pageSize` 校准页码。
-        result.Total.Should().BeGreaterThanOrEqualTo(result.Items.Count);
-        result.PageIndex.Should().Be(0);
-        result.PageSize.Should().Be(20);
-        result.Items.Count.Should().BeLessThanOrEqualTo(result.PageSize);
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+            var result = await ReadDataAsync<VolumeListPayload>(response);
+
+            // warnings 必须恒为数组而不是 null：前端模板里直接 v-for 遍历它，
+            // 少了这个字段就是「列表页整块空白」。
+            result.Warnings.Should().NotBeNull();
+            result.Items.Should().NotBeNull();
+
+            // 干净宿主上没有内置卷：夹具卷必须出现在列表里，缺失说明映射把名字弄丢了。
+            result.Items.Should().NotBeEmpty();
+
+            result.Items.Should().AllSatisfy(item =>
+            {
+                item.Name.Should().NotBeNullOrWhiteSpace();
+                item.Driver.Should().NotBeNullOrWhiteSpace();
+
+                // 字典恒为非 null：模板里直接遍历，少了就是「列表页整块空白」。
+                item.Labels.Should().NotBeNull();
+            });
+
+            // 只确保「没有重复名字」，那是映射层最容易犯的错。
+            result.Items.Select(item => item.Name).Should().OnlyHaveUniqueItems();
+
+            // 分页字段必须回带：界面用 `total` 算页数，用 `pageIndex` / `pageSize` 校准页码。
+            result.Total.Should().BeGreaterThanOrEqualTo(result.Items.Count);
+            result.PageIndex.Should().Be(0);
+            result.PageSize.Should().Be(20);
+            result.Items.Count.Should().BeLessThanOrEqualTo(result.PageSize);
+        }
+        finally
+        {
+            await RemoveVolumeAsync(client, volume);
+        }
     }
 
     [DockerFact]
     public async Task 列出数据卷_分页参数生效且页码越界返回空页()
     {
         using var client = await this.LoginAsync();
+        var volume = NewName("page");
 
-        using var first = await client.PostAsJsonAsync(
-            $"/api/v1/hosts/{_localHost}/volumes/list",
-            new { pageIndex = 0, pageSize = 1 });
+        try
+        {
+            using var created = await client.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/volumes/create",
+                new { name = volume });
 
-        var firstPage = await ReadDataAsync<VolumeListPayload>(first);
+            created.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        firstPage.PageSize.Should().Be(1);
-        firstPage.Items.Should().HaveCount(1);
+            // 用唯一夹具名做搜索条件，把结果集固定为 1 条：
+            // 宿主上其他用例并发增删卷时，total 才不会在两次请求之间变化。
+            using var first = await client.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/volumes/list",
+                new { pageIndex = 0, pageSize = 1, search = volume });
 
-        using var beyond = await client.PostAsJsonAsync(
-            $"/api/v1/hosts/{_localHost}/volumes/list",
-            new { pageIndex = 100_000, pageSize = 100 });
+            var firstPage = await ReadDataAsync<VolumeListPayload>(first);
 
-        var beyondPage = await ReadDataAsync<VolumeListPayload>(beyond);
+            firstPage.PageSize.Should().Be(1);
+            firstPage.Items.Should().ContainSingle(item => item.Name == volume);
 
-        // 越界页返回「空的 items + 不变的 total」：界面据此停在页脚而不是整页报错
-        beyondPage.Items.Should().BeEmpty();
-        beyondPage.Total.Should().Be(firstPage.Total);
+            using var beyond = await client.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/volumes/list",
+                new { pageIndex = 100_000, pageSize = 100, search = volume });
+
+            var beyondPage = await ReadDataAsync<VolumeListPayload>(beyond);
+
+            // 越界页返回「空的 items + 不变的 total」：界面据此停在页脚而不是整页报错
+            beyondPage.Items.Should().BeEmpty();
+            beyondPage.Total.Should().Be(firstPage.Total);
+        }
+        finally
+        {
+            await RemoveVolumeAsync(client, volume);
+        }
     }
 
     [DockerFact]
@@ -242,26 +270,31 @@ public class VolumeEndpointsTests : IAsyncLifetime
     public async Task 列出数据卷_搜索按名称命中()
     {
         using var client = await this.LoginAsync();
+        var volume = NewName("hit");
 
-        using var all = await client.PostAsJsonAsync(
-            $"/api/v1/hosts/{_localHost}/volumes/list",
-            new { pageSize = 100 });
+        try
+        {
+            using var created = await client.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/volumes/create",
+                new { name = volume });
 
-        var allResult = await ReadDataAsync<VolumeListPayload>(all);
+            created.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        allResult.Items.Should().NotBeEmpty();
+            using var response = await client.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/volumes/list",
+                new { search = volume });
 
-        var target = allResult.Items[0].Name;
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        using var response = await client.PostAsJsonAsync(
-            $"/api/v1/hosts/{_localHost}/volumes/list",
-            new { search = target });
+            var result = await ReadDataAsync<VolumeListPayload>(response);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-
-        var result = await ReadDataAsync<VolumeListPayload>(response);
-
-        result.Items.Should().Contain(item => item.Name == target);
+            result.Items.Should().ContainSingle(item => item.Name == volume);
+            result.Total.Should().Be(1);
+        }
+        finally
+        {
+            await RemoveVolumeAsync(client, volume);
+        }
     }
 
     [DockerImageFact]

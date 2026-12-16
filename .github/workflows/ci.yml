@@ -57,6 +57,12 @@ jobs:
       - name: build (Release, warn-as-error)
         run: dotnet build --no-restore --configuration Release
 
+      # 集成测试需要一张「没有默认入口点」的本地镜像来承载 `cmd=["sleep","…"]`
+      # 的常驻容器。GitHub 托管 runner 预拉的镜像大多带默认入口点（会吃掉 sleep
+      # 命令导致容器秒退），因此显式拉一张最小镜像，让用例只依赖宿主确实有可用镜像。
+      - name: 准备集成测试镜像
+        run: docker pull alpine:3.21
+
       - name: test (Release)
         run: dotnet test --no-build --configuration Release --verbosity normal
   # ------------------------------------------------------------------

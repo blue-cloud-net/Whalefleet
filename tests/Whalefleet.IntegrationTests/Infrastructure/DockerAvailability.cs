@@ -488,10 +488,22 @@ public static class DockerAvailability
                     candidate => !String.IsNullOrWhiteSpace(candidate)
                         && !candidate.Contains("<none>", StringComparison.Ordinal));
 
-                if (tag is not null)
+                if (tag is null)
                 {
-                    candidates.Add(tag);
+                    continue;
                 }
+
+                // ⚠️ 带默认入口点的镜像绝不能作为「常驻容器」夹具：
+                // 用例只传 `cmd = ["sleep", "..."]`，而 Docker 会把入口点拼在命令前面。
+                // 入口点是脚本 / 服务端时，`sleep` 会被当成它的参数，进程可能在
+                // 1 秒探测窗口之后才退出——表现为「启动成功、随即暂停报未在运行」。
+                // 只有没有默认入口点的镜像才能保证 `cmd` 就是真正执行的命令。
+                if (!HasNoDefaultEntrypoint(client, image.ID))
+                {
+                    continue;
+                }
+
+                candidates.Add(tag);
             }
 
             return candidates;
@@ -500,6 +512,33 @@ public static class DockerAvailability
         {
             // 发现阶段任何失败都只意味着「不能用真实镜像跑用例」，不应把异常抛到测试发现里。
             return [];
+        }
+    }
+
+    /// <summary>
+    /// 判断镜像是否没有默认入口点。
+    /// </summary>
+    /// <param name="client">Docker 客户端。</param>
+    /// <param name="imageId">镜像标识。</param>
+    /// <returns>没有默认入口点返回 <see langword="true"/>。</returns>
+    /// <remarks>
+    /// 读取失败时保守地返回 <see langword="false"/>（不把无法确认的镜像交给用例）。
+    /// </remarks>
+    private static bool HasNoDefaultEntrypoint(DockerClient client, string imageId)
+    {
+        try
+        {
+            var inspection = client.Images
+                .InspectImageAsync(imageId)
+                .GetAwaiter()
+                .GetResult();
+            var entrypoint = inspection.Config?.Entrypoint;
+
+            return entrypoint is null || entrypoint.Count == 0;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return false;
         }
     }
 
