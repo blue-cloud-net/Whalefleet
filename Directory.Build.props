@@ -35,4 +35,18 @@
     <IsPackable>false</IsPackable>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
+
+  <!--
+    CLS 合规性声明（CA1014）。
+    统一在这里给所有程序集打上 [assembly: CLSCompliant(false)]。
+    声明 true 会被编译器拦下（CS3002）：Application 的公开契约直接暴露
+    Docker.DotNet 的 DockerClient 等第三方类型，它们本身不是 CLS 合规的。
+    本仓库是服务端应用，不面向「只能消费 CLS 合规程序集」的语言，
+    因此如实声明「不合规」——写进 props 是为了 8 个程序集只改一处。
+  -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.CLSCompliantAttribute">
+      <_Parameter1>false</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
 </Project>
