@@ -48,6 +48,7 @@ public sealed class ContainerTerminalService
     /// </summary>
     /// <param name="accessor">主机访问器（解析主机并取得 Docker 客户端）。</param>
     /// <param name="permissions">权限判定（<c>container.write</c>）。</param>
+    /// <param name="authorization">容器授权服务（终端访问的授权判定）。</param>
     /// <param name="options">终端选项。</param>
     /// <param name="logger">日志。</param>
     /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
@@ -95,7 +96,9 @@ public sealed class ContainerTerminalService
         var containerId = RequireContainerId(request.ContainerId);
         var shell = TerminalCommandValidator.NormalizeShell(request.Shell, _options);
         var command = TerminalCommandValidator.NormalizeCommand(request.Command, _options);
-        containerId = await _authorization.EnsureForUserAsync(userId, hostId, containerId, Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureForUserAsync(userId, hostId, containerId, Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
 
         // 先解析主机（主机不存在 → 1300），再判权限（→ 1501 / 1502），最后才碰守护进程。
         // 顺序不能反：对一台自己看不见的主机，连「容器在不在」都不该被告知。

@@ -2,6 +2,9 @@ using System.Threading.Channels;
 
 namespace Whalefleet.Agent.Transport;
 
+/// <summary>
+/// 隧道里的一条字节流：以 <see cref="Stream"/> 的形态对外，读写都经由帧传输。
+/// </summary>
 public sealed class TunnelStream : Stream
 {
     private readonly DockerTunnel _tunnel;
@@ -28,10 +31,19 @@ public sealed class TunnelStream : Stream
 
     internal CancellationToken Closed => _closed.Token;
 
+    /// <inheritdoc />
     public override bool CanRead => !_closed.IsCancellationRequested;
+
+    /// <inheritdoc />
     public override bool CanSeek => false;
+
+    /// <inheritdoc />
     public override bool CanWrite => !_closed.IsCancellationRequested && !_localEnded;
+
+    /// <inheritdoc />
     public override long Length => throw new NotSupportedException();
+
+    /// <inheritdoc />
     public override long Position
     {
         get => throw new NotSupportedException();
@@ -86,6 +98,7 @@ public sealed class TunnelStream : Stream
         }
     }
 
+    /// <inheritdoc />
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
         if (buffer.IsEmpty)
@@ -117,7 +130,10 @@ public sealed class TunnelStream : Stream
         return count;
     }
 
-    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    /// <inheritdoc />
+    public override async ValueTask WriteAsync(
+        ReadOnlyMemory<byte> buffer,
+        CancellationToken cancellationToken = default)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closed.Token);
         await _writer.WaitAsync(linked.Token).ConfigureAwait(false);
@@ -144,6 +160,10 @@ public sealed class TunnelStream : Stream
         }
     }
 
+    /// <summary>
+    /// 关闭写方向：向对端发出结束帧，之后不可再写。
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task CloseWriteAsync(CancellationToken cancellationToken = default)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closed.Token);
@@ -164,21 +184,32 @@ public sealed class TunnelStream : Stream
         }
     }
 
+    /// <inheritdoc />
     public override int Read(byte[] buffer, int offset, int count) =>
         this.ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
 
+    /// <inheritdoc />
     public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
         this.ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
+    /// <inheritdoc />
     public override void Write(byte[] buffer, int offset, int count) =>
         this.WriteAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
 
+    /// <inheritdoc />
     public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
         this.WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
+    /// <inheritdoc />
     public override void Flush() { }
+
+    /// <inheritdoc />
     public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <inheritdoc />
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    /// <inheritdoc />
     public override void SetLength(long value) => throw new NotSupportedException();
 
     internal void Abort()
@@ -189,6 +220,7 @@ public sealed class TunnelStream : Stream
         }
     }
 
+    /// <inheritdoc />
     protected override void Dispose(bool disposing)
     {
         if (disposing)
@@ -199,6 +231,7 @@ public sealed class TunnelStream : Stream
         base.Dispose(disposing);
     }
 
+    /// <inheritdoc />
     public override async ValueTask DisposeAsync()
     {
         await this.CloseAsync().ConfigureAwait(false);

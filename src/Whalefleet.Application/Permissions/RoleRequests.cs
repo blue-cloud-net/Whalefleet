@@ -74,7 +74,9 @@ public sealed record UpdateRoleRequest : RoleSelectorRequest
 /// <summary>
 /// 覆盖式设置角色权限集的请求契约（定位 + 新权限集）。
 /// </summary>
-/// <remarks>同样是因为「一个动作一个请求体」而与定位条件合并，理由见 <see cref="UpdateRoleRequest"/>。</remarks>
+/// <remarks>
+/// 同样是因为「一个动作一个请求体」而与定位条件合并，理由见 <see cref="UpdateRoleRequest"/>。
+/// </remarks>
 public sealed record SetRolePermissionsRequest : RoleSelectorRequest
 {
     /// <summary>

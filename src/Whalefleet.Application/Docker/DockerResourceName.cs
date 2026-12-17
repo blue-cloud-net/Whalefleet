@@ -32,18 +32,16 @@ internal static partial class DockerResourceName
     private static readonly Dictionary<string, string> _emptyLabels = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// 数据卷与网络的合法名字：字母或数字开头，其后是字母、数字、<c>_</c>、<c>.</c>、<c>-</c>。
+    /// 取得校验数据卷 / 网络名称的正则（惰性构造，避免每次调用都编译）。
     /// </summary>
     /// <remarks>
+    /// 合法名字：字母或数字开头，其后是字母、数字、<c>_</c>、<c>.</c>、<c>-</c>。
     /// 与守护进程的非 Swarm 分支保持一致。注意末尾是 <c>*</c> 而非 <c>+</c>：
     /// Docker 校验表达式里用的是 <c>+</c>（要求至少 2 个字符），但单字符名字在守护进程上确实能建出来，
     /// 按 <c>*</c> 校验不会把合法输入挡在门外，而按 <c>+</c> 有可能把合法的挡掉。
     /// </remarks>
-    [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$", RegexOptions.CultureInvariant)]
-    /// <summary>
-    /// 取得校验资源名称的正则（惰性构造，避免每次调用都编译）。
-    /// </summary>
     /// <returns>名称校验用的正则表达式。</returns>
+    [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$", RegexOptions.CultureInvariant)]
     private static partial Regex ValidNamePattern();
 
     /// <summary>

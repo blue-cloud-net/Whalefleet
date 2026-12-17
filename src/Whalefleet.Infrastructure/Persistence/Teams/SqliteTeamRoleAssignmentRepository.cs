@@ -84,7 +84,10 @@ internal sealed class SqliteTeamRoleAssignmentRepository
         Guid id,
         CancellationToken cancellationToken) =>
         connection.QuerySingleOrDefaultAsync<TeamRoleAssignment>(
-            new CommandDefinition(_selectByIdSql, new { Id = id.ToStorageText() }, cancellationToken: cancellationToken));
+            new CommandDefinition(
+                _selectByIdSql,
+                new { Id = id.ToStorageText() },
+                cancellationToken: cancellationToken));
 
     /// <inheritdoc />
     protected override string QueryAllSql => _queryAllSql;

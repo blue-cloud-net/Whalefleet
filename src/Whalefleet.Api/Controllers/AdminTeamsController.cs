@@ -170,6 +170,7 @@ public sealed class AdminTeamsController : ControllerBase
     /// <summary>
     /// 添加团队成员（<b>不会授予任何权限</b>）。
     /// </summary>
+    /// <param name="teamId">团队主键。</param>
     /// <param name="request">成员请求。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>统一响应，<c>data</c> 为实际新增的成员数。</returns>
@@ -200,6 +201,7 @@ public sealed class AdminTeamsController : ControllerBase
     /// <summary>
     /// 移除团队成员（其个人授权不受影响）。
     /// </summary>
+    /// <param name="teamId">团队主键。</param>
     /// <param name="request">成员请求。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>统一响应，<c>data</c> 为实际移除的成员数。</returns>
@@ -230,6 +232,7 @@ public sealed class AdminTeamsController : ControllerBase
     /// <summary>
     /// 给团队授予角色（<b>权限上限</b>，幂等）。
     /// </summary>
+    /// <param name="teamId">团队主键。</param>
     /// <param name="request">授权请求。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>统一响应，<c>data</c> 为团队角色授权记录。</returns>
@@ -260,6 +263,7 @@ public sealed class AdminTeamsController : ControllerBase
     /// <summary>
     /// 撤销团队的角色授权（软删除）。
     /// </summary>
+    /// <param name="teamId">团队主键。</param>
     /// <param name="request">授权请求。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>统一响应（无 <c>data</c> 字段）。</returns>
@@ -290,6 +294,7 @@ public sealed class AdminTeamsController : ControllerBase
     /// <summary>
     /// 把团队的角色授权<b>同步</b>到成员的个人授权（显式动作，幂等）。
     /// </summary>
+    /// <param name="teamId">团队主键。</param>
     /// <param name="request">同步请求。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>统一响应，<c>data</c> 为同步结果（新增 / 跳过 / 成员数）。</returns>

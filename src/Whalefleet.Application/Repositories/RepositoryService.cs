@@ -190,7 +190,8 @@ public sealed class RepositoryService : IRepositoryCredentialResolver
 
         if (request.Id is { } id && id != Guid.Empty)
         {
-            var saved = await _repositories.QueryByIdAsync(id, cancellationToken).ConfigureAwait(false) ?? throw new BusinessException(ErrorCodes.RepositoryNotFound, "仓库配置不存在");
+            var saved = await _repositories.QueryByIdAsync(id, cancellationToken).ConfigureAwait(false)
+                ?? throw new BusinessException(ErrorCodes.RepositoryNotFound, "仓库配置不存在");
 
             address = saved.ServerAddress;
             username = saved.Username;

@@ -33,7 +33,7 @@ namespace Whalefleet.Api.Middleware;
 /// </remarks>
 public sealed class MetricsInstrumentationMiddleware
 {
-    private const string MetricsPath = "/metrics";
+    private const string _metricsPath = "/metrics";
 
     private readonly RequestDelegate _next;
     private readonly IMetricsRegistry _registry;
@@ -119,7 +119,7 @@ public sealed class MetricsInstrumentationMiddleware
     private static bool IsMetricsRequest(HttpContext context)
     {
         PathString path = context.Request.Path;
-        return path.HasValue && string.Equals(path.Value, MetricsPath, StringComparison.OrdinalIgnoreCase);
+        return path.HasValue && String.Equals(path.Value, _metricsPath, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -134,11 +134,11 @@ public sealed class MetricsInstrumentationMiddleware
         RouteEndpoint? endpoint = context.GetEndpoint() as RouteEndpoint;
         string? pattern = endpoint?.RoutePattern?.RawText;
 
-        if (string.IsNullOrEmpty(pattern))
+        if (String.IsNullOrEmpty(pattern))
         {
             return MetricNames.UnmatchedRoute;
         }
 
-        return pattern.StartsWith('/') ? pattern : string.Concat("/", pattern);
+        return pattern.StartsWith('/') ? pattern : String.Concat("/", pattern);
     }
 }

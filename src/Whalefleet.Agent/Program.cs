@@ -1,4 +1,3 @@
-
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -34,7 +33,13 @@ builder.Services.AddSingleton(installation);
 
 if (String.Equals(mode, "edge", StringComparison.Ordinal))
 {
-    using var host = CreateEdgeHost(args, installation, settings["PlatformUrl"], settings["PairingCode"], socketPath, collector);
+    using var host = CreateEdgeHost(
+        args,
+        installation,
+        settings["PlatformUrl"],
+        settings["PairingCode"],
+        socketPath,
+        collector);
     await host.RunAsync().ConfigureAwait(false);
     return;
 }

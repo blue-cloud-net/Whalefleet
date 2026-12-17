@@ -243,8 +243,8 @@ internal sealed class ContainerEventWatcher : BackgroundService
     /// <summary>
     /// 一台主机的监听句柄。
     /// </summary>
-    /// <param name="HostId">主机名。</param>
-    /// <param name="Runner">实际监听逻辑。</param>
+    /// <param name="hostId">主机名。</param>
+    /// <param name="runner">实际监听逻辑。</param>
     private sealed class HostListener(string hostId, Func<string, CancellationToken, Task> runner) : IDisposable
     {
         private readonly CancellationTokenSource _cancellation = new();

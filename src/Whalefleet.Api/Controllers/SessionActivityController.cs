@@ -6,13 +6,17 @@ using Whalefleet.Application.Common;
 
 namespace Whalefleet.Api.Controllers;
 
-/// <summary>维护用户主动活动时间。</summary>
+/// <summary>
+/// 维护用户主动活动时间。
+/// </summary>
 [ApiController]
 [Authorize]
 [Route("api/v1/auth/activity")]
 public sealed class SessionActivityController(ISiteSettingsStore store, TimeProvider clock) : ControllerBase
 {
-    /// <summary>在服务端记录当前会话的一次主动交互。</summary>
+    /// <summary>
+    /// 在服务端记录当前会话的一次主动交互。
+    /// </summary>
     [HttpPost]
     public async Task<IActionResult> RecordAsync(CancellationToken cancellationToken)
     {

@@ -24,11 +24,15 @@ internal sealed class AgentConnectionWorker(
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
         try
         {
-            do
+            while (true)
             {
                 await this.RefreshAsync(stoppingToken).ConfigureAwait(false);
+
+                if (!await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+                {
+                    break;
+                }
             }
-            while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
         }
         finally
         {
@@ -127,9 +131,11 @@ internal sealed class AgentConnectionWorker(
         await using var connection = new HubConnectionBuilder().WithUrl(address, options =>
         {
             options.AccessTokenProvider = () => Task.FromResult<string?>(token);
-            options.HttpMessageHandlerFactory = handler => new SameOriginHandler(address, tls.ConfigureHandler(handler));
+            options.HttpMessageHandlerFactory = handler =>
+                new SameOriginHandler(address, tls.ConfigureHandler(handler));
             options.WebSocketConfiguration = socket =>
-                socket.RemoteCertificateValidationCallback = (_, certificate, chain, errors) => tls.Validate(certificate, chain, errors);
+                socket.RemoteCertificateValidationCallback = (_, certificate, chain, errors) =>
+                    tls.Validate(certificate, chain, errors);
         }).Build();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -161,7 +167,9 @@ internal sealed class AgentConnectionWorker(
             while (!stopped.IsCancellationRequested)
             {
                 await Task.Delay(AgentProtocol.Interval, stopped.Token).ConfigureAwait(false);
-                var current = await connection.InvokeAsync<AgentIdentity>("Heartbeat", stopped.Token).ConfigureAwait(false);
+                var current = await connection
+                    .InvokeAsync<AgentIdentity>("Heartbeat", stopped.Token)
+                    .ConfigureAwait(false);
                 if (current != identity)
                 {
                     throw new HubException("Agent 安装身份已变化");
@@ -213,7 +221,10 @@ internal sealed class AgentConnectionWorker(
     private async Task RevokeDirectAsync(AgentBinding binding, CancellationToken cancellationToken)
     {
         using var tls = new AgentTls(binding.AuthorityPem);
-        using var http = new HttpClient(tls.ConfigureHandler(new HttpClientHandler())) { Timeout = TimeSpan.FromSeconds(10) };
+        using var http = new HttpClient(tls.ConfigureHandler(new HttpClientHandler()))
+        {
+            Timeout = TimeSpan.FromSeconds(10),
+        };
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
             store.Unprotect(binding.ProtectedCredential!));
         var endpoint = new Uri(new Uri(binding.Endpoint!), AgentProtocol.RevokePath);
@@ -250,7 +261,9 @@ internal sealed class AgentConnectionWorker(
 
     private sealed class SameOriginHandler(Uri expected, HttpMessageHandler inner) : DelegatingHandler(inner)
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
         {
             if (request.RequestUri is not { Scheme: "https" } target
                 || !String.Equals(expected.Authority, target.Authority, StringComparison.OrdinalIgnoreCase))

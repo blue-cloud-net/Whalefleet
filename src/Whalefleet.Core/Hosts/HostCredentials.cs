@@ -72,6 +72,7 @@ public sealed class HostCredentials : ValueObject
     /// </summary>
     public override string ToString() => $"HostCredentials({this.Kind})";
 
+    /// <inheritdoc />
     protected override IEnumerable<object?> GetEqualityComponents()
     {
         yield return this.Kind;

@@ -268,6 +268,7 @@ public sealed class PasswordHash : ValueObject
     /// </summary>
     public override string ToString() => this.Encoded;
 
+    /// <inheritdoc />
     protected override IEnumerable<object?> GetEqualityComponents()
     {
         // 按规范化编码串比较：等价于「算法 + 版本 + 参数 + 盐 + 摘要」全部相同。

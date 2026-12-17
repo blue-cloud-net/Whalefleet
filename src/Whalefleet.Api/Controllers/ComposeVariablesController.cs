@@ -81,7 +81,11 @@ public sealed class ComposeVariablesController : ControllerBase
             .ConfigureAwait(false);
 
         var variables = await _variables
-            .ListForComposeAsync(host.Id, host.Name, RequireComposeName(request?.ComposeName), cancellationToken: cancellationToken)
+            .ListForComposeAsync(
+                host.Id,
+                host.Name,
+                RequireComposeName(request?.ComposeName),
+                cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
         return this.Ok(ApiResults.Ok(variables));

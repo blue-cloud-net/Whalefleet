@@ -129,7 +129,8 @@ public sealed class ProgressPublishThrottle
     /// <returns>该发布返回 <see langword="true"/>。</returns>
     /// <remarks>
     /// <b>首次调用总是返回 true</b>：用户点下「拉取」后应当<b>立刻</b>看到反馈，
-    /// 而不是等到 200 毫秒后才有动静。</remarks>
+    /// 而不是等到 200 毫秒后才有动静。
+    /// </remarks>
     public bool ShouldPublish()
     {
         var now = Environment.TickCount64;

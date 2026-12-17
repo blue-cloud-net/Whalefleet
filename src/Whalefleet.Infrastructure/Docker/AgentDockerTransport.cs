@@ -10,7 +10,9 @@ using Whalefleet.Application.Containers;
 
 namespace Whalefleet.Infrastructure.Docker;
 
-/// <summary>把 Docker SDK 的 HTTP 与升级连接复用到管理会话。</summary>
+/// <summary>
+/// 把 Docker SDK 的 HTTP 与升级连接复用到管理会话。
+/// </summary>
 internal sealed class AgentDockerTransport : IDockerHandlerFactory<DockerTunnel>
 {
     private static readonly AgentDockerTransport _factory = new();
@@ -92,7 +94,11 @@ internal sealed class AgentDockerTransport : IDockerHandlerFactory<DockerTunnel>
         }
 
         public override int Read(byte[] buffer, int offset, int count) => stream.Read(buffer, offset, count);
-        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        public override Task<int> ReadAsync(
+            byte[] buffer,
+            int offset,
+            int count,
+            CancellationToken cancellationToken) =>
             stream.ReadAsync(buffer, offset, count, cancellationToken);
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
             stream.ReadAsync(buffer, cancellationToken);
@@ -100,7 +106,9 @@ internal sealed class AgentDockerTransport : IDockerHandlerFactory<DockerTunnel>
         public override void Write(byte[] buffer, int offset, int count) => stream.Write(buffer, offset, count);
         public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
             stream.WriteAsync(buffer, offset, count, cancellationToken);
-        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+        public override ValueTask WriteAsync(
+            ReadOnlyMemory<byte> buffer,
+            CancellationToken cancellationToken = default) =>
             stream.WriteAsync(buffer, cancellationToken);
 
         public override void CloseWrite() => stream.CloseWriteAsync().GetAwaiter().GetResult();

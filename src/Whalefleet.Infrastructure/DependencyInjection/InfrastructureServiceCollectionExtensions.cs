@@ -6,8 +6,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 using Whalefleet.Application.Abstractions;
-using Whalefleet.Infrastructure.Persistence.Auth;
-using Whalefleet.Infrastructure.Sessions;
 using Whalefleet.Application.Abstractions.Notify;
 using Whalefleet.Application.Abstractions.Metrics;
 using Whalefleet.Application.Abstractions.Persistence;
@@ -17,10 +15,12 @@ using Whalefleet.Application.Images;
 using Whalefleet.Core.Auth;
 using Whalefleet.Infrastructure.Agents;
 using Whalefleet.Infrastructure.Docker;
-using Whalefleet.Infrastructure.Permissions;
 using Whalefleet.Infrastructure.Metrics;
 using Whalefleet.Infrastructure.Persistence;
+using Whalefleet.Infrastructure.Persistence.Auth;
+using Whalefleet.Infrastructure.Permissions;
 using Whalefleet.Infrastructure.Security;
+using Whalefleet.Infrastructure.Sessions;
 
 namespace Whalefleet.Infrastructure.DependencyInjection;
 
@@ -75,7 +75,8 @@ public static class InfrastructureServiceCollectionExtensions
         // ——那会创建多个互不相识的实例，回收任务将操作不到真正在用的那份池。
         services.AddSingleton<DockerClientPool>();
         services.AddSingleton<IDockerClientPool>(static provider => provider.GetRequiredService<DockerClientPool>());
-        services.AddSingleton<IDockerClientPoolMaintenance>(static provider => provider.GetRequiredService<DockerClientPool>());
+        services.AddSingleton<IDockerClientPoolMaintenance>(
+            static provider => provider.GetRequiredService<DockerClientPool>());
 
         // 指标仓储（0.19.0）：进程内单例，是所有埋点的唯一出口。
         // 刻意放在 Infrastructure 层——注册表要实现 Prometheus 文本渲染，

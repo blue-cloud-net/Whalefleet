@@ -12,10 +12,12 @@ namespace Whalefleet.Infrastructure.Persistence;
 /// </summary>
 public static class PlatformBackupArchive
 {
-    internal const string DatabaseEntry = "whalefleet.db";
-    internal const string ManifestEntry = "manifest.json";
+    internal const string _databaseEntry = "whalefleet.db";
+    internal const string _manifestEntry = "manifest.json";
 
-    /// <summary>将数据库快照和密钥打包。</summary>
+    /// <summary>
+    /// 将数据库快照和密钥打包。
+    /// </summary>
     public static async Task WriteAsync(
         string databasePath,
         string scratchDirectory,
@@ -25,7 +27,7 @@ public static class PlatformBackupArchive
         Action? snapshotCompleted = null)
     {
         var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
-        var snapshotPath = Path.Combine(scratchDirectory, DatabaseEntry);
+        var snapshotPath = Path.Combine(scratchDirectory, _databaseEntry);
         await using var source = Open(databasePath, SqliteOpenMode.ReadOnly);
         await using var snapshot = Open(snapshotPath, SqliteOpenMode.ReadWriteCreate);
         await source.OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -38,7 +40,7 @@ public static class PlatformBackupArchive
 
         using var archive = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: true);
         var entries = new Dictionary<string, string>(StringComparer.Ordinal);
-        await AddEntryAsync(archive, entries, DatabaseEntry, snapshotPath, cancellationToken)
+        await AddEntryAsync(archive, entries, _databaseEntry, snapshotPath, cancellationToken)
             .ConfigureAwait(false);
 
         if (!usesExternalJwtSecret)
@@ -59,7 +61,7 @@ public static class PlatformBackupArchive
                 .ConfigureAwait(false);
         }
 
-        await using var manifestStream = archive.CreateEntry(ManifestEntry).Open();
+        await using var manifestStream = archive.CreateEntry(_manifestEntry).Open();
         await JsonSerializer.SerializeAsync(
             manifestStream,
             new BackupManifest(1, schemaVersion, DateTimeOffset.UtcNow, usesExternalJwtSecret, entries),
@@ -67,7 +69,9 @@ public static class PlatformBackupArchive
             cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>校验并解开已落盘的备份。</summary>
+    /// <summary>
+    /// 校验并解开已落盘的备份。
+    /// </summary>
     public static async Task ValidateAndExtractAsync(
         Stream input,
         string scratchDirectory,
@@ -87,7 +91,7 @@ public static class PlatformBackupArchive
         long remaining = maxExpandedBytes;
         foreach (var entry in archive.Entries)
         {
-            if (entry.FullName is not (DatabaseEntry or ManifestEntry or "jwt.key" or "repository.key")
+            if (entry.FullName is not (_databaseEntry or _manifestEntry or "jwt.key" or "repository.key")
                 || !files.TryAdd(entry.FullName, entry)
                 || entry.Length > remaining)
             {
@@ -97,7 +101,7 @@ public static class PlatformBackupArchive
             remaining -= entry.Length;
         }
 
-        if (!files.TryGetValue(ManifestEntry, out var manifestEntry) || manifestEntry.Length is <= 0 or > 8192)
+        if (!files.TryGetValue(_manifestEntry, out var manifestEntry) || manifestEntry.Length is <= 0 or > 8192)
         {
             throw new InvalidDataException("The backup manifest is missing or invalid.");
         }
@@ -109,14 +113,14 @@ public static class PlatformBackupArchive
             || manifest.SchemaVersion <= 0
             || manifest.SchemaVersion > maxSchemaVersion
             || manifest.Entries is null
-            || !files.ContainsKey(DatabaseEntry)
+            || !files.ContainsKey(_databaseEntry)
             || files.ContainsKey("jwt.key") == manifest.UsesExternalJwtSecret
             || manifest.Entries.Count != files.Count - 1)
         {
             throw new InvalidDataException("The backup format, schema, or declared entries are invalid.");
         }
 
-        files.Remove(ManifestEntry);
+        files.Remove(_manifestEntry);
         foreach (var (name, entry) in files)
         {
             if (!manifest.Entries.TryGetValue(name, out var expectedHash)
@@ -152,6 +156,7 @@ public static class PlatformBackupArchive
 
                 await destination.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
             }
+
             destination.Position = 0;
             var hash = Convert.ToHexStringLower(
                 await SHA256.HashDataAsync(destination, cancellationToken).ConfigureAwait(false));
@@ -161,7 +166,7 @@ public static class PlatformBackupArchive
             }
         }
 
-        await using var database = Open(Path.Combine(scratchDirectory, DatabaseEntry), SqliteOpenMode.ReadOnly);
+        await using var database = Open(Path.Combine(scratchDirectory, _databaseEntry), SqliteOpenMode.ReadOnly);
         await database.OpenAsync(cancellationToken).ConfigureAwait(false);
         if (await InspectDatabaseAsync(database, cancellationToken).ConfigureAwait(false) != manifest.SchemaVersion)
         {
@@ -169,10 +174,12 @@ public static class PlatformBackupArchive
         }
     }
 
-    /// <summary>确认备份中存在能登录并接管的全局管理员。</summary>
+    /// <summary>
+    /// 确认备份中存在能登录并接管的全局管理员。
+    /// </summary>
     public static async Task EnsureRecoverableAdministratorAsync(string directory, CancellationToken cancellationToken)
     {
-        await using var database = Open(Path.Combine(directory, DatabaseEntry), SqliteOpenMode.ReadOnly);
+        await using var database = Open(Path.Combine(directory, _databaseEntry), SqliteOpenMode.ReadOnly);
         await database.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var command = database.CreateCommand();
         command.CommandText = """

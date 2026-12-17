@@ -32,7 +32,9 @@ public sealed class UserService
     /// <summary>
     /// 列表每页条数上限。
     /// </summary>
-    /// <remarks>夹紧而不是报错：分页参数是展示偏好，为此打断一次查询不值得；上限防止一次拉全表。</remarks>
+    /// <remarks>
+    /// 夹紧而不是报错：分页参数是展示偏好，为此打断一次查询不值得；上限防止一次拉全表。
+    /// </remarks>
     public const int MaxPageSize = 100;
 
     private readonly IUserRepository _users;

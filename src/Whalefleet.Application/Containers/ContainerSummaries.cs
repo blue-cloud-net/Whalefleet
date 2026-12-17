@@ -50,7 +50,9 @@ public sealed record ContainerSummary(
     string? ComposeProject,
     int? ExitCode)
 {
-    /// <summary>当前用户在该容器上的有效权限。</summary>
+    /// <summary>
+    /// 当前用户在该容器上的有效权限。
+    /// </summary>
     public IReadOnlyList<string> EffectivePermissions { get; init; } = [];
 }
 
@@ -150,6 +152,7 @@ public sealed record ContainerProjectCount(int Total, int Running);
 /// <param name="HostConfig">宿主侧配置。</param>
 /// <param name="Mounts">挂载。</param>
 /// <param name="Networks">网络接入信息。</param>
+/// <param name="Ports">端口映射（服务端已按容器端口排序）。</param>
 /// <remarks>
 /// <b>为什么是投影而不是原样返回 SDK 的 inspect 对象</b>：那个对象有几十个嵌套层级，
 /// 但运维真正会看的就是下面这些。投影的另一层价值是<b>写清楚哪些字段会给出</b>——
@@ -167,10 +170,14 @@ public sealed record ContainerDetail(
     IReadOnlyList<ContainerNetworkDetail> Networks,
     IReadOnlyList<ContainerPort> Ports)
 {
-    /// <summary>Docker image content identifier.</summary>
+    /// <summary>
+    /// Docker 镜像内容标识。
+    /// </summary>
     public string? ImageId { get; init; }
 
-    /// <summary>当前用户在该容器上的有效权限。</summary>
+    /// <summary>
+    /// 当前用户在该容器上的有效权限。
+    /// </summary>
     public IReadOnlyList<string> EffectivePermissions { get; init; } = [];
 }
 
@@ -202,9 +209,14 @@ public sealed record ContainerState(
     long RestartCount,
     ContainerHealthStatus HealthStatus)
 {
-    /// <summary>Consecutive failed health checks.</summary>
+    /// <summary>
+    /// 连续的健康检查失败次数。
+    /// </summary>
     public long? HealthFailingStreak { get; init; }
-    /// <summary>Completion time of the latest health check.</summary>
+
+    /// <summary>
+    /// 最近一次健康检查的完成时间。
+    /// </summary>
     public DateTimeOffset? HealthLastCheckedAt { get; init; }
 }
 
@@ -253,9 +265,14 @@ public sealed record ContainerHostConfigDetail(
     long? MemoryLimitBytes,
     long? NanoCpus)
 {
-    /// <summary>Docker logging driver.</summary>
+    /// <summary>
+    /// Docker 日志驱动。
+    /// </summary>
     public string? LogDriver { get; init; }
-    /// <summary>Whether the root filesystem is read-only.</summary>
+
+    /// <summary>
+    /// 根文件系统是否只读。
+    /// </summary>
     public bool? ReadOnlyRootFilesystem { get; init; }
 }
 
@@ -319,9 +336,11 @@ public sealed record ContainerCreatedResult(string ContainerId, IReadOnlyList<st
 /// <param name="Name">新名称。</param>
 /// <remarks>
 /// 回带名字而不是只返回 200：重命名后列表要能立刻刷新到新名字，
-/// 而拿到新名字最省事的做法是让服务端回显，不必再 inspect 一次。</remarks>
-#endregion
+/// 而拿到新名字最省事的做法是让服务端回显，不必再 inspect 一次。
+/// </remarks>
 public sealed record ContainerRenamedResult(string ContainerId, string Name);
+
+#endregion
 
 /// <summary>
 /// 容器更新结果（回带<b>更新后</b>的实际值）。

@@ -1,30 +1,48 @@
 namespace Whalefleet.Application.Platform;
 
-/// <summary>站点名称、登录导航及资源上传边界。</summary>
+/// <summary>
+/// 站点名称、登录导航及资源上传边界。
+/// </summary>
 public sealed record SiteSettings
 {
-    /// <summary>站点显示名称。</summary>
+    /// <summary>
+    /// 站点显示名称。
+    /// </summary>
     public string SiteName { get; init; } = "Whalefleet";
 
-    /// <summary>登录后默认页面。</summary>
+    /// <summary>
+    /// 登录后默认页面。
+    /// </summary>
     public string LandingPage { get; init; } = "overview";
 
-    /// <summary>主机仪表盘所选主机名。</summary>
+    /// <summary>
+    /// 主机仪表盘所选主机名。
+    /// </summary>
     public string? LandingHost { get; init; }
 
-    /// <summary>资源上传限制，空值采用部署设置。</summary>
+    /// <summary>
+    /// 资源上传限制，空值采用部署设置。
+    /// </summary>
     public long? MaxUploadBytes { get; init; }
 
-    /// <summary>首次登录后的最长会话时长，0 表示关闭。</summary>
+    /// <summary>
+    /// 首次登录后的最长会话时长，0 表示关闭。
+    /// </summary>
     public int MaxSessionMinutes { get; init; }
 
-    /// <summary>空闲超时，0 表示关闭。</summary>
+    /// <summary>
+    /// 空闲超时，0 表示关闭。
+    /// </summary>
     public int IdleSessionMinutes { get; init; }
 
-    /// <summary>用于检测并发设置保存。</summary>
+    /// <summary>
+    /// 用于检测并发设置保存。
+    /// </summary>
     public long Revision { get; init; }
 
-    /// <summary>验证并规范化站点设置。</summary>
+    /// <summary>
+    /// 验证并规范化站点设置。
+    /// </summary>
     public SiteSettings Normalize(long deploymentUploadLimit)
     {
         var name = this.SiteName.Trim();

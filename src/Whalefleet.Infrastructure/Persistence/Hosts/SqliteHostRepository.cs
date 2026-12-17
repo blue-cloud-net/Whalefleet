@@ -119,7 +119,10 @@ internal sealed class SqliteHostRepository : RepositoryBase<DockerHost, Guid>, I
         Guid id,
         CancellationToken cancellationToken) =>
         connection.QuerySingleOrDefaultAsync<DockerHost>(
-            new CommandDefinition(_selectByIdSql, new { Id = id.ToStorageText() }, cancellationToken: cancellationToken));
+            new CommandDefinition(
+                _selectByIdSql,
+                new { Id = id.ToStorageText() },
+                cancellationToken: cancellationToken));
 
     /// <inheritdoc />
     public async Task<DockerHost?> FindByNameAsync(
@@ -252,8 +255,6 @@ internal sealed class SqliteHostRepository : RepositoryBase<DockerHost, Guid>, I
     }
 
     /// <inheritdoc />
-
-
     private static object ToParameters(DockerHost host) => new
     {
         // 写入侧显式转文本：Dapper 的参数绑定会绕过类型处理器（值类型直接装箱），

@@ -30,7 +30,7 @@ namespace Whalefleet.Infrastructure.Persistence;
 /// <para><b>审计由仓储填充</b>：调用方只管调实体方法改业务属性，创建 / 修改 / 删除审计
 /// 由本类在写库前通过 <c>Mark*</c> 方法灌入，取值来自 <see cref="TimeProvider"/>
 /// 与 <see cref="ICurrentUser"/>——实体自身<b>不</b>获取当前时间与当前用户。</para>
-/// <para><b>为什么审计方法里用运行时类型判断而不是泛型约束</b>：<see cref="TEntity"/> 只能约束到
+/// <para><b>为什么审计方法里用运行时类型判断而不是泛型约束</b>：<typeparamref name="TEntity"/> 只能约束到
 /// <see cref="Entity{TId}"/>（覆盖全部实体），而 <c>MarkCreated</c> / <c>MarkModified</c> / <c>Delete</c>
 /// 分别定义在不同审计基类上。约束到具体基类会让基类无法服务"只带部分审计"的实体（如刷新令牌）；
 /// 因此这里按实际支持的层级逐级判断，不支持的那级直接跳过。</para>
@@ -51,19 +51,29 @@ internal abstract class RepositoryBase<TEntity, TId> : IRepository<TEntity, TId>
     /// </summary>
     protected const string SoftDeleteFilter = "is_deleted = 0";
 
-    /// <summary>操作名：按主键查询单条。</summary>
+    /// <summary>
+    /// 操作名：按主键查询单条。
+    /// </summary>
     protected const string OperationQueryById = "query_by_id";
 
-    /// <summary>操作名：全量列表查询。</summary>
+    /// <summary>
+    /// 操作名：全量列表查询。
+    /// </summary>
     protected const string OperationQueryAllList = "query_all_list";
 
-    /// <summary>操作名：插入。</summary>
+    /// <summary>
+    /// 操作名：插入。
+    /// </summary>
     protected const string OperationAdd = "add";
 
-    /// <summary>操作名：更新。</summary>
+    /// <summary>
+    /// 操作名：更新。
+    /// </summary>
     protected const string OperationUpdate = "update";
 
-    /// <summary>操作名：删除。</summary>
+    /// <summary>
+    /// 操作名：删除。
+    /// </summary>
     protected const string OperationRemove = "remove";
 
     /// <summary>

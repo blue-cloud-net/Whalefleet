@@ -46,7 +46,7 @@ public sealed class LocalHostMetricsOptions
     /// 两者不一致时（例如条目指向另一台机器的 TCP 端点），
     /// 本地采集采到的根本不是那台机器的数据 ⇒ 必须拒绝。
     /// </remarks>
-    public string ExpectedEndpoint { get; set; } = string.Empty;
+    public string ExpectedEndpoint { get; set; } = String.Empty;
 
     /// <summary>
     /// 采样间隔（秒）。
@@ -74,7 +74,7 @@ public sealed class LocalHostMetricsOptions
     /// 而不是给出一个「看起来很像但其实是别的盘」的百分比。
     /// 留空则跳过这项核对（此时无法证明一致，也无法证明不一致）。
     /// </remarks>
-    public string DockerRootDir { get; set; } = string.Empty;
+    public string DockerRootDir { get; set; } = String.Empty;
 
     /// <summary>
     /// 网卡累计字节文件（**容器内**路径）。

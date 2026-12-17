@@ -5,7 +5,9 @@ using Docker.DotNet.Handler.Abstractions;
 
 namespace Whalefleet.Application.Containers;
 
-/// <summary>Captures the Docker response before the SDK projects it onto its inspect model.</summary>
+/// <summary>
+/// 在 SDK 把 Docker 响应投影成 inspect 模型之前先把它捕获下来。
+/// </summary>
 public sealed class RawContainerInspect(IAuthProvider inner) : IAuthProvider
 {
     private static readonly AsyncLocal<Capture?> _current = new();
@@ -17,8 +19,13 @@ public sealed class RawContainerInspect(IAuthProvider inner) : IAuthProvider
     public HttpMessageHandler ConfigureHandler(HttpMessageHandler handler) =>
         new InspectHandler(inner.ConfigureHandler(handler));
 
-    /// <summary>Reads the original JSON using the configured Docker client.</summary>
-    public static async Task<JsonElement> ReadAsync(IDockerClient client, string id, CancellationToken cancellationToken)
+    /// <summary>
+    /// 用配置好的 Docker 客户端读取原始 JSON。
+    /// </summary>
+    public static async Task<JsonElement> ReadAsync(
+        IDockerClient client,
+        string id,
+        CancellationToken cancellationToken)
     {
         var previous = _current.Value;
         var capture = new Capture($"/containers/{id}/json");
@@ -31,12 +38,15 @@ public sealed class RawContainerInspect(IAuthProvider inner) : IAuthProvider
             }
             catch (JsonException) when (capture.Body is not null)
             {
-                // The raw response remains usable when the SDK model cannot represent it.
+                // SDK 模型表达不了时，原始响应仍然可用。
             }
 
-            using var json = JsonDocument.Parse(capture.Body ?? throw new InvalidOperationException("Missing Docker inspect response"));
+            using var json = JsonDocument.Parse(
+                capture.Body ?? throw new InvalidOperationException("Missing Docker inspect response"));
             if (json.RootElement.ValueKind != JsonValueKind.Object)
+            {
                 throw new JsonException("Docker inspect must return a JSON object");
+            }
 
             return json.RootElement.Clone();
         }

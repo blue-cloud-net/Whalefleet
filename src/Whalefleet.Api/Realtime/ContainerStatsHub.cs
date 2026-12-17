@@ -43,6 +43,7 @@ public sealed class ContainerStatsHub : Hub
     /// 初始化统计 Hub。
     /// </summary>
     /// <param name="resolver">主机解析与权限判定。</param>
+    /// <param name="scopeFactory">作用域工厂（推送前创建独立作用域，避免跨请求捕获 Scoped 服务）。</param>
     /// <param name="subscriptions">订阅注册表。</param>
     /// <param name="hubContext">Hub 上下文（后台推送用）。</param>
     /// <param name="sampler">进程内共享的采样器（一容器一条 Docker 流）。</param>
@@ -95,7 +96,12 @@ public sealed class ContainerStatsHub : Hub
                 .ConfigureAwait(false);
             using var authorizationScope = _scopeFactory.CreateScope();
             await authorizationScope.ServiceProvider.GetRequiredService<ContainerAuthorizationService>()
-                .EnsureForUserAsync(RealtimeHostResolver.ResolveUserId(this.Context), host.Name, containerId, Permission.ContainerRead, this.Context.ConnectionAborted)
+                .EnsureForUserAsync(
+                    RealtimeHostResolver.ResolveUserId(this.Context),
+                    host.Name,
+                    containerId,
+                    Permission.ContainerRead,
+                    this.Context.ConnectionAborted)
                 .ConfigureAwait(false);
         }
         catch (BusinessException exception)
@@ -185,7 +191,13 @@ public sealed class ContainerStatsHub : Hub
 
         return Task.Run(async () =>
         {
-            var monitor = ContainerPermissionMonitor.RunAsync(scopes, userId, hostId, containerId, Permission.ContainerRead, subscription.Cancellation);
+            var monitor = ContainerPermissionMonitor.RunAsync(
+                scopes,
+                userId,
+                hostId,
+                containerId,
+                Permission.ContainerRead,
+                subscription.Cancellation);
 
             // 采样器是进程内共享的：同一个容器无论多少订阅者，只占一条到 Docker 的流。
             // 订阅时它会先给一段历史快照（环形缓冲），因此新打开的页面不必等一分钟才有图。

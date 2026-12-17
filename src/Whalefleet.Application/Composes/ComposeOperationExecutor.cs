@@ -8,11 +8,11 @@ using Microsoft.Extensions.Logging;
 using Whalefleet.Application.Abstractions;
 using Whalefleet.Application.Abstractions.Realtime;
 using Whalefleet.Application.Common;
-using Whalefleet.Application.Operations;
-using Whalefleet.Application.Webhooks;
 using Whalefleet.Application.Docker;
 using Whalefleet.Application.Images;
+using Whalefleet.Application.Operations;
 using Whalefleet.Application.Variables;
+using Whalefleet.Application.Webhooks;
 
 namespace Whalefleet.Application.Composes;
 
@@ -160,7 +160,11 @@ public sealed class ComposeOperationExecutor
                     continue;
                 }
 
-                if (await EnsureNetworkAsync(client, request.ResourceName, network.ActualName, cancellationToken).ConfigureAwait(false))
+                if (await EnsureNetworkAsync(
+                    client,
+                    request.ResourceName,
+                    network.ActualName,
+                    cancellationToken).ConfigureAwait(false))
                 {
                     networksCreated++;
                     createdNetworkIds.Add(network.ActualName);
@@ -176,7 +180,11 @@ public sealed class ComposeOperationExecutor
                     continue;
                 }
 
-                if (await EnsureVolumeAsync(client, request.ResourceName, volume.ActualName, cancellationToken).ConfigureAwait(false))
+                if (await EnsureVolumeAsync(
+                    client,
+                    request.ResourceName,
+                    volume.ActualName,
+                    cancellationToken).ConfigureAwait(false))
                 {
                     volumesCreated++;
                 }
@@ -434,7 +442,11 @@ public sealed class ComposeOperationExecutor
             stopped++;
         }
 
-        _logger.LogInformation("主机 {HostId} 停止编排 {ComposeProject}：停了 {Stopped} 个容器", request.HostName, request.ResourceName, stopped);
+        _logger.LogInformation(
+            "主机 {HostId} 停止编排 {ComposeProject}：停了 {Stopped} 个容器",
+            request.HostName,
+            request.ResourceName,
+            stopped);
 
         return new ComposeOperationResult(0, 0, 0, 0, 0, stopped, 0, 0, 0);
     }

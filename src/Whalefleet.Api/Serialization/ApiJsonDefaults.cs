@@ -12,7 +12,7 @@ namespace Whalefleet.Api.Serialization;
 /// <para><b>唯一入口</b>：MVC（<c>AddJsonOptions</c>）与错误响应序列化器
 /// （<see cref="Errors.ErrorResponseWriter"/>）都必须经由此处配置，
 /// 否则两条路径的编码策略会各自漂移——正常响应可读、错误响应却是一堆 <c>\uXXXX</c>。</para>
-/// <para><b>编码策略</b>：使用 <see cref="JavaScriptEncoder.Create(UnicodeRanges.All)"/>。</para>
+/// <para><b>编码策略</b>：使用 <c>JavaScriptEncoder.Create(UnicodeRanges.All)</c>。</para>
 /// <list type="bullet">
 ///   <item><description>中文等非 ASCII 字符**原样输出**，不再转义为 <c>\uXXXX</c>——可读性更好、报文更小，
 ///   且与 <c>docs/api-spec.md</c> 的示例一致。</description></item>

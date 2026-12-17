@@ -9,11 +9,20 @@ using Whalefleet.Infrastructure.Agents;
 
 namespace Whalefleet.Api.Agents;
 
+/// <summary>
+/// Agent 主机的连接测试端点。
+/// </summary>
 [ApiController]
 [Authorize]
 [Route("api/v1/hosts/{hostId}/agent")]
 public sealed class AgentConnectionController(IDockerHostAccessor hosts, AgentSessions sessions) : ControllerBase
 {
+    /// <summary>
+    /// 试连 Agent 主机并返回当前连接状态。
+    /// </summary>
+    /// <param name="hostId">主机名。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>连接状态。</returns>
     [HttpPost("connect")]
     public async Task<IActionResult> ConnectAsync(string hostId, CancellationToken cancellationToken)
     {

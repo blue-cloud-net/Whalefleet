@@ -59,11 +59,13 @@ public sealed class VolumeService
     /// 初始化数据卷用例。
     /// </summary>
     /// <param name="accessor">主机访问器（解析主机并取得 Docker 客户端）。</param>
+    /// <param name="authorization">容器授权服务（卷写操作的授权判定）。</param>
     /// <param name="usageCache">卷用量短时缓存（单例）。</param>
     /// <param name="logger">日志。</param>
     /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
     public VolumeService(
-        IDockerHostAccessor accessor, ContainerAuthorizationService authorization,
+        IDockerHostAccessor accessor,
+        ContainerAuthorizationService authorization,
         VolumeUsageCache usageCache,
         ILogger<VolumeService> logger)
     {
@@ -125,13 +127,17 @@ public sealed class VolumeService
             var descending = !String.Equals(request.SortDir?.Trim(), "asc", StringComparison.OrdinalIgnoreCase);
             var direction = descending ? -1 : 1;
             filtered = [.. filtered
-                .OrderBy(resource => sortBy == "driver" ? resource.Driver : resource.Name,
-                    Comparer<string?>.Create((left, right) => direction * StringComparer.OrdinalIgnoreCase.Compare(left, right)))
+                .OrderBy(
+                    resource => sortBy == "driver" ? resource.Driver : resource.Name,
+                    Comparer<string?>.Create(
+                        (left, right) => direction * StringComparer.OrdinalIgnoreCase.Compare(left, right)))
                 .ThenBy(resource => resource.Name, StringComparer.Ordinal)];
         }
 
         var pageIndex = request.Unpaged ? 0 : Math.Max(request.PageIndex ?? 0, 0);
-        var pageSize = request.Unpaged ? filtered.Count : Math.Clamp(request.PageSize ?? _defaultPageSize, 1, _maxPageSize);
+        var pageSize = request.Unpaged
+            ? filtered.Count
+            : Math.Clamp(request.PageSize ?? _defaultPageSize, 1, _maxPageSize);
 
         _logger.LogDebug(
             "主机 {HostId} 数据卷列表：共 {Total} 个（搜索={Search}，用量 {UsageCount} 项，告警 {WarningCount} 条），返回第 {PageIndex} 页（每页 {PageSize}）",
@@ -388,7 +394,9 @@ public sealed class VolumeService
         ArgumentNullException.ThrowIfNull(request);
 
         var name = DockerResourceName.Require(request.Name, "name", "数据卷");
-        await _authorization.EnsureRelatedAsync(hostId, "volume", request.Name ?? String.Empty, cancellationToken).ConfigureAwait(false);
+        await _authorization
+            .EnsureRelatedAsync(hostId, "volume", request.Name ?? String.Empty, cancellationToken)
+            .ConfigureAwait(false);
         var force = request.Force ?? false;
 
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
@@ -434,7 +442,9 @@ public sealed class VolumeService
 
             try
             {
-                await _authorization.EnsureRelatedAsync(hostId, "volume", name, cancellationToken).ConfigureAwait(false);
+                await _authorization
+                    .EnsureRelatedAsync(hostId, "volume", name, cancellationToken)
+                    .ConfigureAwait(false);
                 await this.RemoveAsync(client, name, force, hostId, cancellationToken).ConfigureAwait(false);
             }
             catch (BusinessException exception)

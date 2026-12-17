@@ -213,7 +213,7 @@ public sealed class DownloadTicketStore
 
             if (_tickets.TryRemove(pair.Key, out var ticket))
             {
-                TryDeleteFile(ticket.FilePath);
+                this.TryDeleteFile(ticket.FilePath);
                 removed++;
             }
         }
@@ -255,7 +255,7 @@ public sealed class DownloadTicketStore
                 continue;
             }
 
-            TryDeleteFile(file);
+            this.TryDeleteFile(file);
             count++;
         }
 
@@ -303,7 +303,7 @@ public sealed class DownloadTicketStore
         {
             if (_tickets.TryRemove(ticket.Token, out _))
             {
-                TryDeleteFile(ticket.FilePath);
+                this.TryDeleteFile(ticket.FilePath);
             }
         }
 

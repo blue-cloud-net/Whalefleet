@@ -9,7 +9,7 @@ namespace Whalefleet.Application.Files;
 /// 每次推进都换一个新 record 替换进字典，在高并发下反而更容易出现
 /// 「读到的快照与刚写进去的不一致」。</para>
 /// <para><b>线程安全</b>：写来自后台工作线程，读来自 HTTP 请求线程。
-/// 这里用 <see cref="lock"/> 保护字段读写——更新都是「读几个字段、改、整体替换」，
+/// 这里用 <c>lock</c> 保护字段读写——更新都是「读几个字段、改、整体替换」，
 /// 加锁的成本远低于让读者看到半更新状态。</para>
 /// </remarks>
 internal sealed class TransferJobEntry
@@ -37,38 +37,54 @@ internal sealed class TransferJobEntry
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        JobId = request.JobId;
-        Operation = request.Operation;
-        HostId = request.HostId;
-        ResourceId = request.ResourceId;
-        ResourceName = request.ResourceName;
+        this.JobId = request.JobId;
+        this.Operation = request.Operation;
+        this.HostId = request.HostId;
+        this.ResourceId = request.ResourceId;
+        this.ResourceName = request.ResourceName;
         _fileName = request.FileName;
-        CreatedAt = now;
-        ExpiresAt = expiresAt;
+        this.CreatedAt = now;
+        this.ExpiresAt = expiresAt;
     }
 
-    /// <summary>任务标识。</summary>
+    /// <summary>
+    /// 任务标识。
+    /// </summary>
     public string JobId { get; }
 
-    /// <summary>操作类型。</summary>
+    /// <summary>
+    /// 操作类型。
+    /// </summary>
     public string Operation { get; }
 
-    /// <summary>所属主机名。</summary>
+    /// <summary>
+    /// 所属主机名。
+    /// </summary>
     public string HostId { get; }
 
-    /// <summary>资源标识。</summary>
+    /// <summary>
+    /// 资源标识。
+    /// </summary>
     public string ResourceId { get; }
 
-    /// <summary>资源名称。</summary>
+    /// <summary>
+    /// 资源名称。
+    /// </summary>
     public string ResourceName { get; }
 
-    /// <summary>创建时刻（UTC）。</summary>
+    /// <summary>
+    /// 创建时刻（UTC）。
+    /// </summary>
     public DateTime CreatedAt { get; }
 
-    /// <summary>过期时刻（UTC）。</summary>
+    /// <summary>
+    /// 过期时刻（UTC）。
+    /// </summary>
     public DateTime ExpiresAt { get; }
 
-    /// <summary>当前状态。</summary>
+    /// <summary>
+    /// 当前状态。
+    /// </summary>
     public string Status
     {
         get
@@ -80,7 +96,9 @@ internal sealed class TransferJobEntry
         }
     }
 
-    /// <summary>任务是否已结束。</summary>
+    /// <summary>
+    /// 任务是否已结束。
+    /// </summary>
     public bool IsTerminal
     {
         get
@@ -187,7 +205,7 @@ internal sealed class TransferJobEntry
             _artifactPath = null;
         }
 
-        if (string.IsNullOrWhiteSpace(path))
+        if (String.IsNullOrWhiteSpace(path))
         {
             return;
         }
@@ -215,11 +233,11 @@ internal sealed class TransferJobEntry
         lock (_gate)
         {
             return new TransferJobSnapshot(
-                JobId,
-                Operation,
-                HostId,
-                ResourceId,
-                ResourceName,
+                this.JobId,
+                this.Operation,
+                this.HostId,
+                this.ResourceId,
+                this.ResourceName,
                 _status,
                 _percent,
                 _step,
@@ -228,9 +246,9 @@ internal sealed class TransferJobEntry
                 _downloadUrl,
                 _fileName,
                 _sizeBytes,
-                CreatedAt,
+                this.CreatedAt,
                 _finishedAt,
-                ExpiresAt);
+                this.ExpiresAt);
         }
     }
 }

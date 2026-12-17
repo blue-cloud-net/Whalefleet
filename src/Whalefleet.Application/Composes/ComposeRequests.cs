@@ -51,7 +51,8 @@ public sealed record InspectComposeProjectRequest
 /// </summary>
 /// <remarks>
 /// <b>校验在请求期完成，执行在后台</b>：语法错、重名、非本平台部署这些问题
-/// 在 HTTP 响应里直接报出来，用户改一下 YAML 就能重来，不用等一个后台任务跑完。</remarks>
+/// 在 HTTP 响应里直接报出来，用户改一下 YAML 就能重来，不用等一个后台任务跑完。
+/// </remarks>
 public sealed record ApplyComposeProjectRequest
 {
     /// <summary>

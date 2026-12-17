@@ -193,10 +193,14 @@ internal sealed class SqliteTeamMemberRepository : ITeamMemberRepository
     /// </remarks>
     private sealed class MemberCountRow
     {
-        /// <summary>团队主键（小写 36 位文本）。</summary>
-        public string TeamId { get; set; } = string.Empty;
+        /// <summary>
+        /// 团队主键（小写 36 位文本）。
+        /// </summary>
+        public string TeamId { get; set; } = String.Empty;
 
-        /// <summary>成员数。</summary>
+        /// <summary>
+        /// 成员数。
+        /// </summary>
         public int Count { get; set; }
     }
 }

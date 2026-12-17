@@ -18,7 +18,9 @@ internal sealed class EdgeAgent(
     ILogger<EdgeAgent> logger)
     : BackgroundService
 {
-    /// <summary>宿主机指标的上报间隔。</summary>
+    /// <summary>
+    /// 宿主机指标的上报间隔。
+    /// </summary>
     private static readonly TimeSpan _metricsInterval = TimeSpan.FromSeconds(15);
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

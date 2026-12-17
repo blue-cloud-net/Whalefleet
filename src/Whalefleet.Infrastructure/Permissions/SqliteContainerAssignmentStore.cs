@@ -5,7 +5,9 @@ using Whalefleet.Infrastructure.Persistence;
 
 namespace Whalefleet.Infrastructure.Permissions;
 
-/// <summary>以单事务更新重建后的授权目标。</summary>
+/// <summary>
+/// 以单事务更新重建后的授权目标。
+/// </summary>
 internal sealed class SqliteContainerAssignmentStore(IDbConnectionFactory connections) : IContainerAssignmentStore
 {
     /// <inheritdoc />

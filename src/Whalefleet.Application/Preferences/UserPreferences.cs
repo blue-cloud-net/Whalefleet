@@ -1,22 +1,34 @@
 namespace Whalefleet.Application.Preferences;
 
-/// <summary>跨设备同步的个人偏好。</summary>
+/// <summary>
+/// 跨设备同步的个人偏好。
+/// </summary>
 public sealed record UserPreferences
 {
-    /// <summary>亮色、暗色或跟随系统。</summary>
+    /// <summary>
+    /// 亮色、暗色或跟随系统。
+    /// </summary>
     public string ThemeMode { get; init; } = "system";
 
-    /// <summary>主题色。</summary>
+    /// <summary>
+    /// 主题色。
+    /// </summary>
     public string ThemeColor { get; init; } = "blue";
 
-    /// <summary>界面语言。</summary>
+    /// <summary>
+    /// 界面语言。
+    /// </summary>
     public string Locale { get; init; } = "zh-CN";
 
-    /// <summary>每页条数，0 表示全部。</summary>
+    /// <summary>
+    /// 每页条数，0 表示全部。
+    /// </summary>
     public int PageSize { get; init; } = 20;
 }
 
-/// <summary>仅更新已指定的偏好字段。</summary>
+/// <summary>
+/// 仅更新已指定的偏好字段。
+/// </summary>
 public sealed record UserPreferencesUpdate(
     string? ThemeMode = null,
     string? ThemeColor = null,
@@ -24,7 +36,9 @@ public sealed record UserPreferencesUpdate(
     int? PageSize = null,
     bool InitializeOnly = false)
 {
-    /// <summary>验证偏好值与客户端支持的选项一致。</summary>
+    /// <summary>
+    /// 验证偏好值与客户端支持的选项一致。
+    /// </summary>
     public void Validate()
     {
         if (this.ThemeMode is not (null or "light" or "dark" or "system")

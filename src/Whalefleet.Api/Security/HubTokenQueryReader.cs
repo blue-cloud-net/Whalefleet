@@ -51,7 +51,9 @@ internal static class HubTokenQueryReader
         var request = context.Request;
 
         if (!request.Path.StartsWithSegments(_hubPathPrefix, StringComparison.OrdinalIgnoreCase)
-            || request.Path.StartsWithSegments(Whalefleet.Agent.Transport.AgentProtocol.HubPath, StringComparison.OrdinalIgnoreCase))
+            || request.Path.StartsWithSegments(
+                Whalefleet.Agent.Transport.AgentProtocol.HubPath,
+                StringComparison.OrdinalIgnoreCase))
         {
             return Task.CompletedTask;
         }

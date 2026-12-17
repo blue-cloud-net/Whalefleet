@@ -21,7 +21,9 @@ using Whalefleet.Infrastructure.Persistence;
 
 namespace Whalefleet.Api.Controllers;
 
-/// <summary>恢复后查看和确认实例接管。</summary>
+/// <summary>
+/// 恢复后查看和确认实例接管。
+/// </summary>
 [ApiController]
 [Authorize(Policy = PermissionPolicies.PlatformBackup)]
 [Route("api/v1/admin/backups")]
@@ -39,12 +41,16 @@ public sealed class RestoreActivationController(
     private static readonly SemaphoreSlim _stageLock = new(1);
     private const long _maxArchiveBytes = 2L * 1024 * 1024 * 1024;
 
-    /// <summary>在线生成并下载平台备份。</summary>
+    /// <summary>
+    /// 在线生成并下载平台备份。
+    /// </summary>
     [HttpPost("export")]
     public Task<IActionResult> ExportAsync(CancellationToken cancellationToken) =>
         this.CreateArchiveResponseAsync(currentUser.UserId, cancellationToken);
 
-    /// <summary>签发绑定当前会话的一次性浏览器下载票据。</summary>
+    /// <summary>
+    /// 签发绑定当前会话的一次性浏览器下载票据。
+    /// </summary>
     [HttpPost("export-ticket")]
     public IActionResult IssueExportTicket()
     {
@@ -61,7 +67,9 @@ public sealed class RestoreActivationController(
             : this.Accepted(ApiResults.Ok(new { ticket }));
     }
 
-    /// <summary>查询当前会话提交的备份任务。</summary>
+    /// <summary>
+    /// 查询当前会话提交的备份任务。
+    /// </summary>
     [HttpPost("export-status")]
     public IActionResult GetExportStatus(ExportStatusRequest request)
     {
@@ -75,7 +83,9 @@ public sealed class RestoreActivationController(
             : this.Ok(ApiResults.Ok(new { state }));
     }
 
-    /// <summary>凭一次性票据原生下载备份，先复核当前会话及全局权限。</summary>
+    /// <summary>
+    /// 凭一次性票据原生下载备份，先复核当前会话及全局权限。
+    /// </summary>
     [AllowAnonymous]
     [HttpPost("download")]
     [Consumes("application/x-www-form-urlencoded")]
@@ -106,7 +116,8 @@ public sealed class RestoreActivationController(
 
             await permissions.EnsurePermissionAsync(grant.UserId, null, Permission.PlatformBackup, cancellationToken)
                 .ConfigureAwait(false);
-            await this.RecordAsync(AuditActions.PlatformBackupExport, cancellationToken, grant.UserId).ConfigureAwait(false);
+            await this.RecordAsync(AuditActions.PlatformBackupExport, cancellationToken, grant.UserId)
+                .ConfigureAwait(false);
             this.Response.Headers.CacheControl = "no-store";
             var stream = new FileStream(grant.ArchivePath, FileMode.Open, FileAccess.Read, FileShare.Read,
                 81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
@@ -159,7 +170,9 @@ public sealed class RestoreActivationController(
         }
     }
 
-    /// <summary>上传并校验备份，返回短期暂存凭证。</summary>
+    /// <summary>
+    /// 上传并校验备份，返回短期暂存凭证。
+    /// </summary>
     [HttpPost("stage")]
     [Consumes("application/octet-stream")]
     [DisableRequestSizeLimit]
@@ -222,7 +235,8 @@ public sealed class RestoreActivationController(
                 Directory.Move(candidate, files.CandidateDirectory);
                 return this.Ok(ApiResults.Ok(new { receipt, stage.ExpiresAt }));
             }
-            catch (Exception exception) when (exception is InvalidDataException or JsonException or Microsoft.Data.Sqlite.SqliteException)
+            catch (Exception exception) when (
+                exception is InvalidDataException or JsonException or Microsoft.Data.Sqlite.SqliteException)
             {
                 throw new BusinessException(ErrorCodes.ValidationFailed, "备份格式无效、已损坏或与目标实例不兼容");
             }
@@ -237,7 +251,9 @@ public sealed class RestoreActivationController(
         }
     }
 
-    /// <summary>确认恢复，提交响应后由进程监管器拉起新实例。</summary>
+    /// <summary>
+    /// 确认恢复，提交响应后由进程监管器拉起新实例。
+    /// </summary>
     [HttpPost("apply")]
     public async Task<IActionResult> ApplyAsync(ApplyRequest request, CancellationToken cancellationToken)
     {
@@ -278,7 +294,9 @@ public sealed class RestoreActivationController(
         }
     }
 
-    /// <summary>凭短期恢复回执查询状态，适用于旧会话已经失效的浏览器。</summary>
+    /// <summary>
+    /// 凭短期恢复回执查询状态，适用于旧会话已经失效的浏览器。
+    /// </summary>
     [AllowAnonymous]
     [HttpPost("/api/v1/backups/restore-status")]
     public async Task<IActionResult> RestoreStatusAsync(ReceiptRequest request, CancellationToken cancellationToken)
@@ -320,7 +338,9 @@ public sealed class RestoreActivationController(
         && CryptographicOperations.FixedTimeEquals(
             System.Text.Encoding.UTF8.GetBytes(stage.Receipt), System.Text.Encoding.UTF8.GetBytes(receipt));
 
-    /// <summary>查看恢复实例是否等待接管。</summary>
+    /// <summary>
+    /// 查看恢复实例是否等待接管。
+    /// </summary>
     [HttpPost("activation-status")]
     public async Task<IActionResult> GetStatusAsync(CancellationToken cancellationToken)
     {
@@ -363,10 +383,15 @@ public sealed class RestoreActivationController(
 
     private sealed record ActivationHost(string Name, string Type, string? AgentMode, bool Enabled);
 
-    /// <summary>接管前保存主机连接地址或启用状态，保存时不探活。</summary>
+    /// <summary>
+    /// 接管前保存主机连接地址或启用状态，保存时不探活。
+    /// </summary>
     [HttpPost("activation-hosts/{name}/update")]
     public async Task<IActionResult> UpdateActivationHostAsync(
-        string name, ActivationHostRequest request, [FromServices] HostService hosts, CancellationToken cancellationToken)
+        string name,
+        ActivationHostRequest request,
+        [FromServices] HostService hosts,
+        CancellationToken cancellationToken)
     {
         await _stageLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -410,7 +435,9 @@ public sealed class RestoreActivationController(
         }
     }
 
-    /// <summary>验证管理员密码并启用实例外部管理通道。</summary>
+    /// <summary>
+    /// 验证管理员密码并启用实例外部管理通道。
+    /// </summary>
     [HttpPost("activate")]
     public async Task<IActionResult> ActivateAsync(ActivateRequest request, CancellationToken cancellationToken)
     {
@@ -451,7 +478,6 @@ public sealed class RestoreActivationController(
         {
             throw new BusinessException(ErrorCodes.Unauthenticated, "管理员凭据无效");
         }
-
     }
 
     private Task RecordAsync(string action, CancellationToken cancellationToken, Guid? actorId = null) =>
@@ -463,20 +489,30 @@ public sealed class RestoreActivationController(
             Outcome = AuditOutcome.Success,
         }, cancellationToken);
 
-    /// <summary>标识后台导出任务。</summary>
+    /// <summary>
+    /// 标识后台导出任务。
+    /// </summary>
     public sealed record ExportStatusRequest(Guid Ticket);
 
-    /// <summary>待接管主机可离线修改的配置。</summary>
+    /// <summary>
+    /// 待接管主机可离线修改的配置。
+    /// </summary>
     public sealed record ActivationHostRequest(string? Endpoint, bool Enabled, string? Type);
 
     private sealed record StagedRestore(string Receipt, Guid? UserId, DateTimeOffset ExpiresAt);
 
-    /// <summary>确认恢复时提交暂存回执和当前密码。</summary>
+    /// <summary>
+    /// 确认恢复时提交暂存回执和当前密码。
+    /// </summary>
     public sealed record ApplyRequest(string Receipt, string Password);
 
-    /// <summary>查询恢复状态的短期回执。</summary>
+    /// <summary>
+    /// 查询恢复状态的短期回执。
+    /// </summary>
     public sealed record ReceiptRequest(string Receipt);
 
-    /// <summary>用当前管理员密码确认接管。</summary>
+    /// <summary>
+    /// 用当前管理员密码确认接管。
+    /// </summary>
     public sealed record ActivateRequest(string Password, bool SourceStopped);
 }

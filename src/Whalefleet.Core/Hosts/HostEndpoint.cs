@@ -108,6 +108,7 @@ public sealed class HostEndpoint : ValueObject
         this.Value = trimmed;
     }
 
+    /// <inheritdoc />
     protected override IEnumerable<object?> GetEqualityComponents()
     {
         yield return this.Value;

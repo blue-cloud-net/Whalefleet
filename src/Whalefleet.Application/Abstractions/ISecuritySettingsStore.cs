@@ -6,7 +6,7 @@ namespace Whalefleet.Application.Abstractions;
 /// <remarks>
 /// <para><b>为什么是抽象</b>：设置存在 SQLite 的 <c>security_settings</c> 单行表里，
 /// 而应用层不应知道 SQL 与表结构。与 <c>IAuthorizationSettingsStore</c> 同口径。</para>
-/// <para><b>为什么放在 <c>Application/Abstractions</c> 而非 <c>Core</c></c>：
+/// <para><b>为什么放在 <c>Application/Abstractions</c> 而非 <c>Core</c></b>：
 /// 它是一个**外部资源**（持久化设置）的访问口，而不是业务概念。
 /// 业务概念（密码策略本身）在 <c>Application/Security/PasswordPolicyOptions</c>。</para>
 /// </remarks>

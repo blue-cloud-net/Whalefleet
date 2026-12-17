@@ -67,7 +67,9 @@ public interface ITeamMemberRepository
     /// <param name="teamIds">团队主键集合；为空时直接返回空字典（不发 SQL）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>团队主键 → 成员数。</returns>
-    /// <remarks>团队列表页要显示「多少人」；逐个 <c>ListMemberIdsAsync</c> 是 N+1。</remarks>
+    /// <remarks>
+    /// 团队列表页要显示「多少人」；逐个 <c>ListMemberIdsAsync</c> 是 N+1。
+    /// </remarks>
     Task<IReadOnlyDictionary<Guid, int>> CountMembersAsync(
         IReadOnlyCollection<Guid> teamIds,
         CancellationToken cancellationToken = default);

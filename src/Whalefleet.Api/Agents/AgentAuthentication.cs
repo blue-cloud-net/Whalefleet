@@ -26,7 +26,9 @@ internal sealed class AgentAuthentication(
             return AuthenticateResult.NoResult();
         }
 
-        var binding = await store.FindInstallationAsync(installationId, this.Context.RequestAborted).ConfigureAwait(false);
+        var binding = await store
+            .FindInstallationAsync(installationId, this.Context.RequestAborted)
+            .ConfigureAwait(false);
         if (binding is not { Mode: "edge", Enabled: 1, CredentialHash: { } hash }
             || !AgentConnectionStore.Matches(header[40..], hash))
         {

@@ -33,6 +33,7 @@ public sealed class DockerHostAccessor : IDockerHostAccessor
     /// <param name="pool">客户端池（Singleton）。</param>
     /// <param name="factory">客户端构建器（用于连通性测试）。</param>
     /// <param name="logger">日志。</param>
+    /// <param name="agents">Agent 会话访问；非 Agent 部署为 <see langword="null"/>。</param>
     /// <exception cref="ArgumentNullException">任一参数为 <see langword="null"/>。</exception>
     public DockerHostAccessor(
         IHostRepository hosts,

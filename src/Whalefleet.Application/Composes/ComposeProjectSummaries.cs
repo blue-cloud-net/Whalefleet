@@ -1,6 +1,6 @@
-namespace Whalefleet.Application.Composes;
-
 using Whalefleet.Application.Variables;
+
+namespace Whalefleet.Application.Composes;
 
 /// <summary>
 /// 编排 Compose 项目列表项。
@@ -127,18 +127,6 @@ public sealed record ComposeProjectListResult(
     int Total,
     int PageIndex,
     int PageSize);
-
-/// <summary>
-/// 编排任务的受理结果。
-/// </summary>
-/// <param name="TaskId">任务标识。</param>
-/// <param name="Status">任务当前状态。</param>
-/// <param name="QueuePosition">队列中的位置；<c>0</c> 表示正在执行。</param>
-/// <remarks>
-/// <b>为什么立刻返回而不是等任务跑完</b>：部署可能要拉镜像（几分钟），
-/// HTTP 请求扛不住——反代会把连接掐掉，客户端拿到的是「504 网关超时」
-/// 而不是「部署失败」。返回任务标识后，长耗时不再需要特殊处理。
-/// </remarks>
 
 /// <summary>
 /// Webhook 令牌信息。

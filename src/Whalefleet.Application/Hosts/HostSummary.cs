@@ -16,6 +16,10 @@ namespace Whalefleet.Application.Hosts;
 /// </param>
 /// <param name="AuthKind">认证方式（用于界面展示"这台机器带不带凭据"，<b>不含任何凭据内容</b>）。</param>
 /// <param name="GroupId">所属分组主键；<see langword="null"/> 表示未分组。</param>
+/// <param name="AgentMode">Agent 连接模式（direct / edge）；非 Agent 主机为 <see langword="null"/>。</param>
+/// <param name="AgentState">Agent 连接状态档位；非 Agent 主机为 <see langword="null"/>。</param>
+/// <param name="AgentVersion">Agent 版本；未知时为 <see langword="null"/>。</param>
+/// <param name="AgentLastSeenAt">Agent 最近一次心跳的时刻；未知时为 <see langword="null"/>。</param>
 /// <remarks>
 /// <para><b>为什么不直接返回实体</b>：<c>DockerHost</c> 带审计字段、凭据投影与领域方法，
 /// 直接序列化既泄漏内部结构，也会把「凭据」这类敏感字段带出去。</para>

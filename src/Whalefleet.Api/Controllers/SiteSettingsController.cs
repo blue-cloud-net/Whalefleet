@@ -12,13 +12,17 @@ using Whalefleet.Core.Auditing;
 
 namespace Whalefleet.Api.Controllers;
 
-/// <summary>管理站点名称、默认导航和上传设置。</summary>
+/// <summary>
+/// 管理站点名称、默认导航和上传设置。
+/// </summary>
 [ApiController]
 [Authorize]
 public sealed class SiteSettingsController(
     ISiteSettingsStore store, IOptions<FilesOptions> files, IAuditLogger audit) : ControllerBase
 {
-    /// <summary>登录页使用的公开站点名称。</summary>
+    /// <summary>
+    /// 登录页使用的公开站点名称。
+    /// </summary>
     [AllowAnonymous]
     [HttpGet("/api/v1/site/info")]
     public async Task<IActionResult> GetInfoAsync(CancellationToken cancellationToken)
@@ -27,7 +31,9 @@ public sealed class SiteSettingsController(
         return this.Ok(ApiResults.Ok(new { settings.SiteName }));
     }
 
-    /// <summary>当前用户使用的默认导航和有效上传上限。</summary>
+    /// <summary>
+    /// 当前用户使用的默认导航和有效上传上限。
+    /// </summary>
     [HttpPost("/api/v1/site/get")]
     public async Task<IActionResult> GetAsync(CancellationToken cancellationToken)
     {
@@ -41,7 +47,9 @@ public sealed class SiteSettingsController(
         }));
     }
 
-    /// <summary>读取管理员可编辑的站点设置。</summary>
+    /// <summary>
+    /// 读取管理员可编辑的站点设置。
+    /// </summary>
     [HttpPost("/api/v1/admin/settings/site/get")]
     [Authorize(Policy = PermissionPolicies.SiteSettingsWrite)]
     public async Task<IActionResult> GetAdminAsync(CancellationToken cancellationToken)
@@ -50,7 +58,9 @@ public sealed class SiteSettingsController(
         return this.Ok(ApiResults.Ok(new { settings, DeploymentUploadLimit = files.Value.MaxUploadBytes }));
     }
 
-    /// <summary>按版本保存站点设置。</summary>
+    /// <summary>
+    /// 按版本保存站点设置。
+    /// </summary>
     [HttpPost("/api/v1/admin/settings/site/update")]
     [Authorize(Policy = PermissionPolicies.SiteSettingsWrite)]
     public async Task<IActionResult> UpdateAsync(SiteSettings request, CancellationToken cancellationToken)

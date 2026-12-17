@@ -1,5 +1,3 @@
-using Whalefleet.Application.Abstractions.Agents;
-
 using System.Globalization;
 using System.Net.WebSockets;
 using System.Text;
@@ -11,6 +9,7 @@ using Microsoft.Extensions.Options;
 using Whalefleet.Api.Configuration;
 using Whalefleet.Api.Errors;
 using Whalefleet.Application.Abstractions;
+using Whalefleet.Application.Abstractions.Agents;
 using Whalefleet.Application.Abstractions.Auditing;
 using Whalefleet.Application.Abstractions.Terminal;
 using Whalefleet.Application.Common;
@@ -78,6 +77,7 @@ internal static class ContainerTerminalEndpoint
     /// <param name="terminals">终端用例（授权 + 开流）。</param>
     /// <param name="tokens">terminal token 服务。</param>
     /// <param name="registry">会话计数器。</param>
+    /// <param name="audit">审计日志。</param>
     /// <param name="options">终端选项。</param>
     /// <param name="clock">时间源（令牌过期判定用）。</param>
     /// <param name="loggerFactory">日志工厂（端点本身不是类，取不到 <c>ILogger&lt;T&gt;</c>）。</param>
@@ -123,7 +123,8 @@ internal static class ContainerTerminalEndpoint
 
         var siteSessions = context.RequestServices.GetRequiredService<ISiteSettingsStore>();
         if (grant.SessionId is Guid sessionId && !await siteSessions
-            .HasSessionTimeAsync(sessionId, clock.GetUtcNow().UtcDateTime, context.RequestAborted).ConfigureAwait(false))
+            .HasSessionTimeAsync(sessionId, clock.GetUtcNow().UtcDateTime, context.RequestAborted)
+            .ConfigureAwait(false))
         {
             await WriteErrorAsync(context, ErrorCodes.TerminalTokenInvalid, "终端所属登录会话已失效。").ConfigureAwait(false);
             return;
@@ -387,6 +388,7 @@ internal static class ContainerTerminalEndpoint
     /// <param name="socket">浏览器侧连接。</param>
     /// <param name="session">终端流。</param>
     /// <param name="cancellationToken">取消令牌。</param>
+    /// <param name="recordActivity">活动检查回调：写用户输入前调用，返回 <see langword="false"/> 表示会话已过期（返回 <c>session-expired</c>）；<see langword="null"/> 表示不检查。</param>
     /// <returns>结束原因（写进留痕日志）。</returns>
     /// <remarks>
     /// <para><b>文本帧是控制帧</b>：目前只有 resize（<c>{"type":"resize","cols":..,"rows":..}</c>），

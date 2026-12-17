@@ -14,7 +14,7 @@ namespace Whalefleet.Api.Metrics;
 /// </remarks>
 internal sealed class MetricsRefreshWorker : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan _interval = TimeSpan.FromSeconds(15);
 
     /// <summary>
     /// 主机指标允许的最长静默时长：超过它就认为这台机器已经下线。
@@ -23,7 +23,7 @@ internal sealed class MetricsRefreshWorker : BackgroundService
     /// 直连模式每 5 秒拉一次、边缘模式每 15 秒推一次，
     /// 因此 5 分钟的静默足以区分「暂时抖动」与「真的没了」。
     /// </remarks>
-    private static readonly TimeSpan HostMetricsMaxAge = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _hostMetricsMaxAge = TimeSpan.FromMinutes(5);
 
     private readonly IMetricsRegistry _registry;
     private readonly IDockerClientPool _clientPool;
@@ -72,7 +72,7 @@ internal sealed class MetricsRefreshWorker : BackgroundService
             this.WritePoolSize();
         }
 
-        using PeriodicTimer timer = new(Interval);
+        using PeriodicTimer timer = new(_interval);
 
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
         {
@@ -96,7 +96,7 @@ internal sealed class MetricsRefreshWorker : BackgroundService
     {
         try
         {
-            _hostMetrics.Prune(HostMetricsMaxAge);
+            _hostMetrics.Prune(_hostMetricsMaxAge);
         }
         catch (Exception exception)
         {

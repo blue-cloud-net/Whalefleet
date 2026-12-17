@@ -163,7 +163,7 @@ public sealed class ExportArtifactStore
     /// </remarks>
     public static bool IsArtifactFile(string fileName)
     {
-        if (string.IsNullOrWhiteSpace(fileName) ||
+        if (String.IsNullOrWhiteSpace(fileName) ||
             !fileName.EndsWith(".tar", StringComparison.OrdinalIgnoreCase))
         {
             return false;

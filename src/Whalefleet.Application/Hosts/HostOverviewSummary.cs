@@ -16,6 +16,12 @@ namespace Whalefleet.Application.Hosts;
 /// <param name="Version">Docker 版本信息；未取到时为 <see langword="null"/>。</param>
 /// <param name="Daemon">守护进程静态技术信息；未取到时为 <see langword="null"/>。</param>
 /// <param name="Tags">挂在该主机上的标签；列表与概览都给（没有标签时为空数组）。</param>
+/// <param name="GroupId">所属分组主键；<see langword="null"/> 表示未分组。</param>
+/// <param name="AgentMode">Agent 连接模式（direct / edge）；非 Agent 主机为 <see langword="null"/>。</param>
+/// <param name="AgentState">Agent 连接状态档位；非 Agent 主机为 <see langword="null"/>。</param>
+/// <param name="AgentVersion">Agent 版本；未知时为 <see langword="null"/>。</param>
+/// <param name="AgentLastSeenAt">Agent 最近一次心跳的时刻；未知时为 <see langword="null"/>。</param>
+/// <param name="Reachable">连通性探测结果；<see langword="null"/> 表示未探测。</param>
 /// <remarks>
 /// <para><b>为什么 <see cref="Id"/> 是主机名而不是 <c>hosts.id</c>（Guid）</b>：这个结构喂的是前端，
 /// 而前端的路由、切换逻辑、深链用的都是主机名。把 Guid 放进来会立刻多出一个「界面上的 id

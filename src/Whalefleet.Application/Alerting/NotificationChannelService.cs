@@ -63,7 +63,7 @@ public sealed class NotificationChannelService
     {
         var channels = await _channels.QueryAllListAsync(cancellationToken).ConfigureAwait(false);
 
-        return [.. channels.Select(ToDto)];
+        return [.. channels.Select(this.ToDto)];
     }
 
     /// <summary>
@@ -104,7 +104,7 @@ public sealed class NotificationChannelService
         await _channels.AddAsync(channel, cancellationToken).ConfigureAwait(false);
         await this.RecordAuditAsync(channel, "创建", cancellationToken).ConfigureAwait(false);
 
-        return ToDto(channel);
+        return this.ToDto(channel);
     }
 
     /// <summary>
@@ -149,7 +149,7 @@ public sealed class NotificationChannelService
 
         await this.RecordAuditAsync(channel, "更新", cancellationToken).ConfigureAwait(false);
 
-        return ToDto(channel);
+        return this.ToDto(channel);
     }
 
     /// <summary>

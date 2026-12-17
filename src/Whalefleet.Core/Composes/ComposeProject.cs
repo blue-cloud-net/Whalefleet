@@ -40,7 +40,9 @@ public sealed class ComposeProject : FullAuditedEntity<Guid, Guid>
     /// <summary>
     /// Compose 项目名称最大长度。
     /// </summary>
-    /// <remarks>与 Docker Compose 项目名的实际上限一致（63 字符，留给前缀拼接）。</remarks>
+    /// <remarks>
+    /// 与 Docker Compose 项目名的实际上限一致（63 字符，留给前缀拼接）。
+    /// </remarks>
     public const int MaxNameLength = 63;
 
     /// <summary>

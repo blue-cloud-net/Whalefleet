@@ -77,7 +77,8 @@ public sealed class DockerClientPool : IDockerClientPool, IDockerClientPoolMaint
                 _ => new PoolEntry(poolKey, connection, now, () => _factory.CreateClient(connection)));
 
             // 命中但已空闲超时：这里做「惰性」判定，使回收不必等后台任务的下一次扫描。
-            if (this.IsIdleExpired(entry, now) && _clients.TryRemove(new KeyValuePair<string, PoolEntry>(poolKey, entry)))
+            if (this.IsIdleExpired(entry, now)
+                && _clients.TryRemove(new KeyValuePair<string, PoolEntry>(poolKey, entry)))
             {
                 _logger.LogInformation(
                     "Docker 连接已空闲超时，重建客户端（HostId={HostId}，Connection={Connection}，Idle={Idle}）",
@@ -149,7 +150,8 @@ public sealed class DockerClientPool : IDockerClientPool, IDockerClientPoolMaint
 
         foreach (var (poolKey, entry) in _clients)
         {
-            if (!this.IsIdleExpired(entry, now) || !_clients.TryRemove(new KeyValuePair<string, PoolEntry>(poolKey, entry)))
+            if (!this.IsIdleExpired(entry, now)
+                || !_clients.TryRemove(new KeyValuePair<string, PoolEntry>(poolKey, entry)))
             {
                 continue;
             }

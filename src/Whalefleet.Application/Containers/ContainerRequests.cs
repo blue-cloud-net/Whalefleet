@@ -41,7 +41,9 @@ public sealed record ListContainersRequest
     /// </remarks>
     public string? Search { get; init; }
 
-    /// <summary>Docker 标签，支持键名或键=值，区分大小写。</summary>
+    /// <summary>
+    /// Docker 标签，支持键名或键=值，区分大小写。
+    /// </summary>
     public string? Label { get; init; }
 
     /// <summary>
@@ -70,7 +72,9 @@ public sealed record ListContainersRequest
     /// </summary>
     public int? PageSize { get; init; }
 
-    /// <summary>返回全部匹配结果，忽略分页参数。</summary>
+    /// <summary>
+    /// 返回全部匹配结果，忽略分页参数。
+    /// </summary>
     public bool Unpaged { get; init; }
 
     /// <summary>
@@ -85,7 +89,9 @@ public sealed record ListContainersRequest
     /// <summary>
     /// 排序方向；<c>asc</c> 为升序，其余（含省略）按降序。
     /// </summary>
-    /// <remarks>不校验：无法识别的值按降序处理，与「省略」行为一致。</remarks>
+    /// <remarks>
+    /// 不校验：无法识别的值按降序处理，与「省略」行为一致。
+    /// </remarks>
     public string? SortDir { get; init; }
 }
 
@@ -358,8 +364,10 @@ public sealed record CreateContainerRequest
     /// <summary>
     /// 健康检查定义；省略时用镜像里的 <c>HEALTHCHECK</c>。
     /// </summary>
-    /// <remarks>传 <c>["NONE"]</c> 表示<b>覆盖</b>镜像的健康检查并关闭它——这是 Docker 的既定语义，
-    /// 与「不传」截然不同，因此单独用一条注释标出来。</remarks>
+    /// <remarks>
+    /// 传 <c>["NONE"]</c> 表示<b>覆盖</b>镜像的健康检查并关闭它——这是 Docker 的既定语义，
+    /// 与「不传」截然不同，因此单独用一条注释标出来。
+    /// </remarks>
     public ContainerHealthCheck? HealthCheck { get; init; }
 
     /// <summary>
@@ -392,6 +400,7 @@ public sealed record CreateContainerRequest
     /// </summary>
     public long? NanoCpus { get; init; }
 }
+
     #endregion
 
 /// <summary>
@@ -573,7 +582,6 @@ public sealed record ResumeContainerRequest
 /// <para><b>时间单位对外一律用秒</b>：Docker 的 API 用纳秒，
 /// 那是 SDK 与守护进程之间的实现细节；对外用秒可读，换算在服务端做。</para>
 /// </remarks>
-#endregion
 public sealed record ContainerHealthCheck
 {
     /// <summary>
@@ -601,6 +609,8 @@ public sealed record ContainerHealthCheck
     /// </summary>
     public int? Retries { get; init; }
 }
+
+#endregion
 
 /// <summary>
 /// 设备映射（对应 <c>docker run --device</c>）。
@@ -775,8 +785,10 @@ public sealed record AddContainerVolumesRequest
     /// <summary>
     /// 重建成功后是否立即启动；<see langword="null"/> 表示<b>沿用原容器的运行状态</b>。
     /// </summary>
-    /// <remarks>默认「保持原状」而不是「总是启动」：
-    /// 对一个本来就没运行的容器擅自启动它，是用户没要求的副作用。</remarks>
+    /// <remarks>
+    /// 默认「保持原状」而不是「总是启动」：
+    /// 对一个本来就没运行的容器擅自启动它，是用户没要求的副作用。
+    /// </remarks>
     public bool? Start { get; init; }
 }
 
@@ -814,7 +826,9 @@ public sealed record RecreateContainerRequest
     /// <summary>
     /// 重建成功后是否立即启动；<see langword="null"/> 表示<b>沿用原容器的运行状态</b>。
     /// </summary>
-    /// <remarks>默认「保持原状」而不是「总是启动」：
-    /// 对一个本来就没运行的容器擅自启动它，是用户没要求的副作用。</remarks>
+    /// <remarks>
+    /// 默认「保持原状」而不是「总是启动」：
+    /// 对一个本来就没运行的容器擅自启动它，是用户没要求的副作用。
+    /// </remarks>
     public bool? Start { get; init; }
 }

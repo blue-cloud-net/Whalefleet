@@ -221,6 +221,7 @@ internal static class ComposeParser
                             names.Add(name);
                         }
                     }
+
                     break;
 
                 case YamlMappingNode mapping:
@@ -229,6 +230,7 @@ internal static class ComposeParser
                         Visit(pair.Key);
                         Visit(pair.Value);
                     }
+
                     break;
 
                 case YamlSequenceNode sequence:
@@ -236,6 +238,7 @@ internal static class ComposeParser
                     {
                         Visit(child);
                     }
+
                     break;
             }
         }
@@ -327,7 +330,6 @@ internal static class ComposeParser
             throw new BusinessException(ErrorCodes.ComposeInvalid, $"「{path}.image」不能为空");
         }
 
-
         return new ComposeService
         {
             Name = name,
@@ -390,7 +392,6 @@ internal static class ComposeParser
                 }
 
                 var value = scalar.Value ?? String.Empty;
-
 
                 environment.Add($"{key}={value}");
             }
@@ -621,7 +622,8 @@ internal static class ComposeParser
     /// <b>源是路径还是具名卷，靠前缀判定</b>：以 <c>.</c> / <c>/</c> / <c>~</c> 开头的是路径，
     /// 其余按具名卷处理。Compose 的判定更精细（还会去看路径是否存在），
     /// 但我们面对的可能是<b>远程主机</b>——本机的路径存在性说明不了那台机器的情况，
-    /// 因此用「看起来像路径」这个纯文本规则。</remarks>
+    /// 因此用「看起来像路径」这个纯文本规则。
+    /// </remarks>
     private static ComposeVolumeMount ParseMount(string text, string path)
     {
         var trimmed = text.Trim();

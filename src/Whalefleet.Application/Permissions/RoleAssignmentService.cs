@@ -48,6 +48,9 @@ public sealed class RoleAssignmentService
     /// <param name="hosts">主机仓储（按名称解析作用域主机）。</param>
     /// <param name="audit">审计日志（授权变更是安全事件，必须留痕）。</param>
     /// <param name="logger">日志。</param>
+    /// <param name="accessor">主机访问器（取主机客户端以同步容器权限）。</param>
+    /// <param name="coordinator">容器分配协调器（按主机串行化授权变更）。</param>
+    /// <param name="settings">授权设置存储（读取容器权限默认模式）。</param>
     /// <exception cref="ArgumentNullException">任一参数为 <see langword="null"/>。</exception>
     public RoleAssignmentService(
         IUserRoleAssignmentRepository assignments,
@@ -56,7 +59,9 @@ public sealed class RoleAssignmentService
         IHostRepository hosts,
         IAuditLogger audit,
         ILogger<RoleAssignmentService> logger,
-        IDockerHostAccessor accessor, ContainerAssignmentCoordinator coordinator, IAuthorizationSettingsStore settings)
+        IDockerHostAccessor accessor,
+        ContainerAssignmentCoordinator coordinator,
+        IAuthorizationSettingsStore settings)
     {
         ArgumentNullException.ThrowIfNull(assignments);
         ArgumentNullException.ThrowIfNull(roles);
@@ -139,7 +144,9 @@ public sealed class RoleAssignmentService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using var lease = await _coordinator.AcquireAsync(request.Host?.Trim() ?? "global", cancellationToken).ConfigureAwait(false);
+        using var lease = await _coordinator
+            .AcquireAsync(request.Host?.Trim() ?? "global", cancellationToken)
+            .ConfigureAwait(false);
 
         var userId = RequireUserId(request.UserId);
         var user = await this.RequireUserAsync(userId, cancellationToken).ConfigureAwait(false);
@@ -212,7 +219,9 @@ public sealed class RoleAssignmentService
             role.DisplayName,
             hostId,
             host?.Name,
-            assignment.LastModificationTime, assignment.ContainerId, await _settings.GetModeAsync(cancellationToken).ConfigureAwait(false));
+            assignment.LastModificationTime,
+            assignment.ContainerId,
+            await _settings.GetModeAsync(cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -229,7 +238,9 @@ public sealed class RoleAssignmentService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        using var lease = await _coordinator.AcquireAsync(request.Host?.Trim() ?? "global", cancellationToken).ConfigureAwait(false);
+        using var lease = await _coordinator
+            .AcquireAsync(request.Host?.Trim() ?? "global", cancellationToken)
+            .ConfigureAwait(false);
 
         var userId = RequireUserId(request.UserId);
         var role = await this.ResolveRoleAsync(request, cancellationToken).ConfigureAwait(false);
@@ -286,12 +297,6 @@ public sealed class RoleAssignmentService
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>角色。</returns>
     /// <exception cref="BusinessException">未给出定位条件（<c>1000</c>）或角色不存在（<c>1510</c>）。</exception>
-    /// <summary>
-    /// 按请求解析出目标角色。
-    /// </summary>
-    /// <param name="request">分配请求。</param>
-    /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>目标角色。</returns>
     private async Task<Role> ResolveRoleAsync(
         RoleSelectorRequest request,
         CancellationToken cancellationToken)

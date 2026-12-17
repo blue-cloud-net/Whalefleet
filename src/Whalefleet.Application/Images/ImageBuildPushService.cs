@@ -32,7 +32,8 @@ public sealed class ImageBuildPushService
     /// </summary>
     /// <remarks>
     /// 一次 <c>apt-get update</c> 能刷出几千行，全塞进响应体会让浏览器卡住。
-    /// 上限取一个「够看清失败原因」的值：构建失败的原因总在最后几十行。</remarks>
+    /// 上限取一个「够看清失败原因」的值：构建失败的原因总在最后几十行。
+    /// </remarks>
     private const int _maxLogLines = 500;
 
     /// <summary>
@@ -84,7 +85,8 @@ public sealed class ImageBuildPushService
     /// <b>构建过程不可取消到一半</b>：<paramref name="cancellationToken"/> 来自 HTTP 请求，
     /// 用户关掉页面时它会触发。此时构建会被中断，守护进程那边的临时层留在中间态——
     /// 但这是可接受的（<c>docker build</c> 被 Ctrl-C 也是这个结果），
-    /// 而强行忽略取消会让请求线程一直占着。</remarks>
+    /// 而强行忽略取消会让请求线程一直占着。
+    /// </remarks>
     public async Task<ImageBuildResult> BuildAsync(
         string hostId,
         BuildImageRequest request,
@@ -263,7 +265,7 @@ public sealed class ImageBuildPushService
     /// </exception>
     /// <remarks>
     /// <para><b>为什么必须带标签</b>：<c>docker push</c> 推的是「仓库:标签」，
-    /// 而悬空镜像（<c>&lt;none&gt;</lt;none&gt;</c>）没有可推的名字。
+    /// 而悬空镜像（<c>&lt;none&gt;:&lt;none&gt;</c>）没有可推的名字。
     /// 这里提前报错，而不是让守护进程回一句看不懂的 <c>refusing to push unqualified name</c>。</para>
     /// <para><b>仓库凭据怎么选</b>：显式给了主键就用它（配置不存在报 <c>1800</c>）；
     /// 否则从镜像引用里切出地址段（如 <c>harbor.local:5000/app:v1</c> → <c>harbor.local:5000</c>）
@@ -409,7 +411,7 @@ public sealed class ImageBuildPushService
     /// <returns>（仓库名，标签）。</returns>
     /// <remarks>
     /// 转发给 <see cref="ImageReference.Split"/>：判据必须与 Docker 一致，
-    /// 而那个类已经有单测钉住。**不</b>在这里重写一份——
+    /// 而那个类已经有单测钉住。**不**在这里重写一份——
     /// 两处各写一份必然漂移，而漂移的后果是「推到一个不存在的仓库」。
     /// </remarks>
     internal static (string Repository, string Tag) SplitReference(string reference) =>

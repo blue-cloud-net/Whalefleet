@@ -102,7 +102,7 @@ public sealed class ContainerUsageAggregator
             // 释放不再需要的订阅：容器已不可见、已停止，或本轮被上限挤出去了
             foreach (var pair in state.Containers.ToArray())
             {
-                if (selected.Exists(item => string.Equals(item.Id, pair.Key, StringComparison.Ordinal)))
+                if (selected.Exists(item => String.Equals(item.Id, pair.Key, StringComparison.Ordinal)))
                 {
                     continue;
                 }
@@ -531,13 +531,19 @@ public sealed class ContainerUsageAggregator
     /// </remarks>
     private sealed class HostState
     {
-        /// <summary>主机级锁：状态变更都是短临界区。</summary>
+        /// <summary>
+        /// 主机级锁：状态变更都是短临界区。
+        /// </summary>
         public object Gate { get; } = new();
 
-        /// <summary>容器标识 → 订阅。</summary>
+        /// <summary>
+        /// 容器标识 → 订阅。
+        /// </summary>
         public Dictionary<string, ContainerSubscription> Containers { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>最近一次查询的时刻；用于空闲释放。</summary>
+        /// <summary>
+        /// 最近一次查询的时刻；用于空闲释放。
+        /// </summary>
         public DateTimeOffset LastQueryAt { get; set; }
     }
 
@@ -562,22 +568,34 @@ public sealed class ContainerUsageAggregator
             _logger = logger;
         }
 
-        /// <summary>日志（由外层注入——嵌套类没有外层实例引用）。</summary>
+        /// <summary>
+        /// 日志（由外层注入——嵌套类没有外层实例引用）。
+        /// </summary>
         private readonly ILogger _logger;
 
-        /// <summary>容器标识（写日志用）。</summary>
+        /// <summary>
+        /// 容器标识（写日志用）。
+        /// </summary>
         public string ContainerId { get; }
 
-        /// <summary>采样器返回的订阅句柄。</summary>
+        /// <summary>
+        /// 采样器返回的订阅句柄。
+        /// </summary>
         public ContainerStatsSubscription Subscription { get; }
 
-        /// <summary>帧消费任务的取消源。</summary>
+        /// <summary>
+        /// 帧消费任务的取消源。
+        /// </summary>
         public CancellationTokenSource Cts => _cts;
 
-        /// <summary>帧消费任务。</summary>
+        /// <summary>
+        /// 帧消费任务。
+        /// </summary>
         public Task? Consumer { get; set; }
 
-        /// <summary>最近一帧；尚未到达时为 <see langword="null"/>。</summary>
+        /// <summary>
+        /// 最近一帧；尚未到达时为 <see langword="null"/>。
+        /// </summary>
         public ContainerStatsSample? Latest;
 
         /// <inheritdoc />

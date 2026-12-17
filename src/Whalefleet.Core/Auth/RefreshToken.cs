@@ -6,7 +6,7 @@ namespace Whalefleet.Core.Auth;
 /// <remarks>
 /// <para><b>只存哈希</b>：数据库里保存的是令牌原文的 SHA-256 哈希，<b>不是</b>令牌本身。
 /// 令牌原文只在签发响应的那一刻返回给客户端；即使数据库泄露，也无法据此冒用。</para>
-/// <para><b>一行 = 一个会话</b>：<see cref="Id"/> 既是会话 id，也是当前 refresh token 的 id；
+/// <para><b>一行 = 一个会话</b>：<see cref="global::Whalefleet.Core.Common.Entity{Guid}.Id"/> 既是会话 id，也是当前 refresh token 的 id；
 /// access token 的 <c>sid</c> 声明指向它。轮换时<b>原地更新</b>本行而不是插新行——
 /// 否则 access token 里的 <c>sid</c> 会在轮换后指向一个已失效的会话，
 /// 「会话列表」也会把一次登录显示成多条记录。</para>
@@ -134,7 +134,7 @@ public sealed class RefreshToken : CreationAuditedEntity<Guid, Guid>
     }
 
     /// <summary>
-    /// 轮换令牌：<b>原地更新</b>本记录，会话 id（<see cref="Id"/>）保持不变。
+    /// 轮换令牌：<b>原地更新</b>本记录，会话 id（<see cref="global::Whalefleet.Core.Common.Entity{Guid}.Id"/>）保持不变。
     /// </summary>
     /// <param name="newTokenHash">新令牌原文的哈希。</param>
     /// <param name="newExpiresAt">新的过期时间（UTC）。</param>

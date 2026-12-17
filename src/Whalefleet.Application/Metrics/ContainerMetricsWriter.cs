@@ -23,7 +23,7 @@ public sealed class ContainerMetricsWriter
     /// <summary>
     /// CPU 标签值：cAdvisor 的 CPU 累计时间只出「全部核合计」这一档。
     /// </summary>
-    private const string CpuTotal = "total";
+    private const string _cpuTotal = "total";
 
     /// <summary>
     /// 写入一帧容器采样。
@@ -57,7 +57,7 @@ public sealed class ContainerMetricsWriter
                     (MetricNames.LabelHost, hostName),
                     (MetricNames.LabelName, containerName),
                     (MetricNames.LabelImage, image),
-                    (MetricNames.LabelCpu, CpuTotal)),
+                    (MetricNames.LabelCpu, _cpuTotal)),
                 totalUsage / 1_000_000_000.0);
         }
 
@@ -116,7 +116,7 @@ public sealed class ContainerMetricsWriter
             (MetricNames.LabelHost, hostName),
             (MetricNames.LabelName, containerName),
             (MetricNames.LabelImage, image),
-            (MetricNames.LabelCpu, CpuTotal)));
+            (MetricNames.LabelCpu, _cpuTotal)));
 
         MetricsSink.RemoveSeries(MetricNames.ContainerMemoryUsageBytes, identity);
         MetricsSink.RemoveSeries(MetricNames.ContainerMemoryWorkingSetBytes, identity);

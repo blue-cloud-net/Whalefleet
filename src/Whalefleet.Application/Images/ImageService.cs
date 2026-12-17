@@ -1,4 +1,3 @@
-using Whalefleet.Application.Containers;
 using Docker.DotNet;
 using Docker.DotNet.Models;
 
@@ -7,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Whalefleet.Application.Abstractions;
 using Whalefleet.Application.Abstractions.Realtime;
 using Whalefleet.Application.Common;
+using Whalefleet.Application.Containers;
 using Whalefleet.Application.Docker;
 
 namespace Whalefleet.Application.Images;
@@ -41,7 +41,9 @@ public sealed class ImageService
     /// <summary>
     /// 列表每页条数上限。
     /// </summary>
-    /// <remarks>上限用于挡住「pageSize=100000」这种把整台宿主机镜像一次吐出去的要求，避免响应体失控。</remarks>
+    /// <remarks>
+    /// 上限用于挡住「pageSize=100000」这种把整台宿主机镜像一次吐出去的要求，避免响应体失控。
+    /// </remarks>
     private const int _maxPageSize = 100;
 
     /// <summary>
@@ -65,11 +67,13 @@ public sealed class ImageService
     /// </summary>
     /// <param name="accessor">主机访问器（解析主机并取得 Docker 客户端）。</param>
     /// <param name="logger">日志。</param>
+    /// <param name="authorization">容器授权服务（镜像写操作的授权判定）。</param>
     /// <param name="credentials">仓库凭据解析器。</param>
     /// <param name="progressPublisher">进度发布器（0.5.0）；为 <see langword="null"/> 时不推实时进度。</param>
     /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
     public ImageService(
-        IDockerHostAccessor accessor, ContainerAuthorizationService authorization,
+        IDockerHostAccessor accessor,
+        ContainerAuthorizationService authorization,
         ILogger<ImageService> logger,
         IRepositoryCredentialResolver credentials,
         IOperationProgressPublisher? progressPublisher = null)
@@ -117,7 +121,9 @@ public sealed class ImageService
         var filtered = Sort(Filter(images, request.Search), request.SortBy, request.SortDir);
 
         var pageIndex = request.Unpaged ? 0 : Math.Max(request.PageIndex ?? 0, 0);
-        var pageSize = request.Unpaged ? filtered.Count : Math.Clamp(request.PageSize ?? _defaultPageSize, 1, _maxPageSize);
+        var pageSize = request.Unpaged
+            ? filtered.Count
+            : Math.Clamp(request.PageSize ?? _defaultPageSize, 1, _maxPageSize);
 
         _logger.LogDebug(
             "主机 {HostId} 镜像列表：共 {Total} 个（含中间层={All}，搜索={Search}，排序={SortBy}/{SortDir}），返回第 {PageIndex} 页（每页 {PageSize}）",
@@ -325,7 +331,9 @@ public sealed class ImageService
         ArgumentNullException.ThrowIfNull(request);
 
         var imageId = RequireImageId(request.ImageId);
-        await _authorization.EnsureRelatedAsync(hostId, "image", request.ImageId ?? String.Empty, cancellationToken).ConfigureAwait(false);
+        await _authorization
+            .EnsureRelatedAsync(hostId, "image", request.ImageId ?? String.Empty, cancellationToken)
+            .ConfigureAwait(false);
         var force = request.Force ?? false;
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
@@ -371,7 +379,9 @@ public sealed class ImageService
 
             try
             {
-                await _authorization.EnsureRelatedAsync(hostId, "image", imageId, cancellationToken).ConfigureAwait(false);
+                await _authorization
+                    .EnsureRelatedAsync(hostId, "image", imageId, cancellationToken)
+                    .ConfigureAwait(false);
                 await this.RemoveAsync(client, imageId, force, hostId, cancellationToken).ConfigureAwait(false);
             }
             catch (BusinessException exception)

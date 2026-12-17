@@ -24,7 +24,7 @@ namespace Whalefleet.Core.Users;
 ///   全库<b>至多一个</b>，改默认由仓储在一个事务里完成。</description></item>
 /// </list>
 /// <para><b>角色不编码资源范围</b>：角色回答的是「能做什么」，而「在哪台主机上生效」
-/// 由 0.1.0 落地的 <c>user_role_assignments</c> 表（<see cref="HostId"/> 可空，NULL = 全局）
+/// 由 0.1.0 落地的 <c>user_role_assignments</c> 表（<see cref="UserRoleAssignment.HostId"/> 可空，NULL = 全局）
 /// 承担。因此不会出现"新建一个角色就等于新增一套可见主机"这种隐性授权。</para>
 /// <para><b>软删除</b>：角色被删除后其历史分配记录仍在（不级联删分配）；角色名可再次使用
 /// （唯一索引带 <c>WHERE is_deleted = 0</c>）。删除前必须确认没有有效分配（应用服务负责）。</para>

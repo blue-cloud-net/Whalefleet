@@ -295,7 +295,8 @@ public sealed class ImagesController : ControllerBase
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(request);
 
-        var limit = await ResourceUploadLimit.GetAsync(this.HttpContext, _filesOptions.MaxUploadBytes, cancellationToken)
+        var limit = await ResourceUploadLimit
+            .GetAsync(this.HttpContext, _filesOptions.MaxUploadBytes, cancellationToken)
             .ConfigureAwait(false);
         ResourceUploadLimit.EnsureLength(context.Length, limit);
         await using var stream = context.OpenReadStream();
@@ -445,6 +446,7 @@ public sealed class ImagesController : ControllerBase
     /// </summary>
     /// <param name="hostId">主机标识（主机名）。</param>
     /// <param name="request">状态查询请求（任务标识）。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>统一响应，<c>data</c> 为任务状态（完成时含下载地址）。</returns>
     /// <response code="200">查询成功。</response>
     /// <response code="400">任务标识为空（<c>1000</c>）。</response>
@@ -538,8 +540,6 @@ public sealed class ImagesController : ControllerBase
     /// 导入镜像 tar（等价 <c>docker load</c>，**原始请求体**）。
     /// </summary>
     /// <param name="hostId">主机标识（主机名）。</param>
-    /// <param name="repository">镜像仓库名（可空）。</param>
-    /// <param name="tag">镜像标签（可空）。</param>
     /// <param name="body">tar 流（请求体）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>统一响应，<c>data</c> 为导入结果。</returns>
@@ -578,7 +578,8 @@ public sealed class ImagesController : ControllerBase
         // 请求头已知长度时**提前拒绝**：否则要先把这 GB 级请求体传给守护进程，
         // 让它读到一半才发现超限——那时网络与磁盘都已经白花了。
         // 不知道长度（chunked）时靠 LimitedReadStream 在流式读取中逐字节兜底。
-        var limit = await ResourceUploadLimit.GetAsync(this.HttpContext, _filesOptions.MaxUploadBytes, cancellationToken)
+        var limit = await ResourceUploadLimit
+            .GetAsync(this.HttpContext, _filesOptions.MaxUploadBytes, cancellationToken)
             .ConfigureAwait(false);
         ResourceUploadLimit.EnsureLength(this.Request.ContentLength ?? 0, limit);
         await using var limited = new LimitedReadStream(body, limit);

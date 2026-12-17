@@ -268,7 +268,6 @@ public static class ApplicationServiceCollectionExtensions
         // 空闲清理：后台服务，Singleton；周期性释放长时间没有查询的主机的订阅。
         services.AddHostedService<ContainerUsageReleaseWorker>();
 
-        
         return services;
     }
 }

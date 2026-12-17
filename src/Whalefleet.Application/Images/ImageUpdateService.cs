@@ -115,13 +115,17 @@ public sealed class ImageUpdateService
         return [.. policies.Select(ToDto)];
     }
 
-    /// <summary>按容器实际使用的镜像检查更新，不修改容器或策略。</summary>
+    /// <summary>
+    /// 按容器实际使用的镜像检查更新，不修改容器或策略。
+    /// </summary>
     public async Task<IReadOnlyList<ContainerImageUpdateResult>> ProbeContainersAsync(
         string hostName,
         IReadOnlyList<string>? containerIds,
         CancellationToken cancellationToken)
     {
-        var targets = containerIds ?? await this.ListVisibleContainerIdsAsync(hostName, cancellationToken).ConfigureAwait(false);
+        var targets = containerIds ?? await this
+            .ListVisibleContainerIdsAsync(hostName, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostName, cancellationToken).ConfigureAwait(false);
         var probes = new ConcurrentDictionary<(string Repository, string Tag), Lazy<Task<RegistryProbeResult>>>();
         var publishedAt = new ConcurrentDictionary<(string Repository, string Tag), Lazy<Task<DateTime?>>>();
@@ -133,7 +137,9 @@ public sealed class ImageUpdateService
             async (index, token) =>
             {
                 var id = targets[index];
-                results[index] = await this.ProbeContainerAsync(client, id, probes, publishedAt, images, token).ConfigureAwait(false);
+                results[index] = await this
+                    .ProbeContainerAsync(client, id, probes, publishedAt, images, token)
+                    .ConfigureAwait(false);
             }).ConfigureAwait(false);
         return results;
     }
@@ -184,7 +190,9 @@ public sealed class ImageUpdateService
 
         try
         {
-            var container = await client.Containers.InspectContainerAsync(containerId, cancellationToken).ConfigureAwait(false);
+            var container = await client.Containers
+                .InspectContainerAsync(containerId, cancellationToken)
+                .ConfigureAwait(false);
             // 守护进程给的名字带前导斜杠，界面上不要那个斜杠。
             containerName = container.Name?.TrimStart('/');
             var reference = container.Config?.Image;
@@ -192,7 +200,10 @@ public sealed class ImageUpdateService
             if (String.IsNullOrWhiteSpace(reference))
             {
                 return ProbeResult(containerId, ContainerImageUpdateState.Undeterminable,
-                    ContainerImageUpdateReason.NoImageReference, reference: null, checkedAt: checkedAt, containerName: containerName);
+                    ContainerImageUpdateReason.NoImageReference,
+                    reference: null,
+                    checkedAt: checkedAt,
+                    containerName: containerName);
             }
 
             // 引用固定在摘要上（repo@sha256:…）或只给了镜像 ID：本来就没有「更新」这回事。
@@ -200,7 +211,10 @@ public sealed class ImageUpdateService
                 || reference.StartsWith("sha256:", StringComparison.Ordinal))
             {
                 return ProbeResult(containerId, ContainerImageUpdateState.Undeterminable,
-                    ContainerImageUpdateReason.DigestPinned, reference: reference, checkedAt: checkedAt, containerName: containerName);
+                    ContainerImageUpdateReason.DigestPinned,
+                    reference: reference,
+                    checkedAt: checkedAt,
+                    containerName: containerName);
             }
 
             var target = ImageReference.Split(reference);
@@ -218,7 +232,10 @@ public sealed class ImageUpdateService
             {
                 // 本地构建的镜像没有仓库摘要——无从比较，但不是「检查失败」。
                 return ProbeResult(containerId, ContainerImageUpdateState.Undeterminable,
-                    ContainerImageUpdateReason.NoRepoDigest, reference: reference, checkedAt: checkedAt, containerName: containerName);
+                    ContainerImageUpdateReason.NoRepoDigest,
+                    reference: reference,
+                    checkedAt: checkedAt,
+                    containerName: containerName);
             }
 
             var probe = await probes.GetOrAdd(target, key => new Lazy<Task<RegistryProbeResult>>(
@@ -247,7 +264,12 @@ public sealed class ImageUpdateService
             // 这一步比摘要探测贵（清单 + 镜像配置两个请求），
             // 因此只在「确实有更新」时才付，且按仓库 + 标签去重。
             var published = await publishedAt.GetOrAdd(target, key => new Lazy<Task<DateTime?>>(
-                () => this.ProbePublishedAtAsync(key.Repository, key.Tag, image.Os, image.Architecture, cancellationToken)))
+                () => this.ProbePublishedAtAsync(
+                    key.Repository,
+                    key.Tag,
+                    image.Os,
+                    image.Architecture,
+                    cancellationToken)))
                 .Value.ConfigureAwait(false);
 
             return ProbeResult(containerId,
@@ -264,11 +286,16 @@ public sealed class ImageUpdateService
         {
             _logger.LogDebug(error, "读取容器 {ContainerId} 的本地镜像摘要失败", containerId);
             return ProbeResult(containerId, ContainerImageUpdateState.Failed,
-                ContainerImageUpdateReason.ProbeFailed, reference: null, checkedAt: checkedAt, containerName: containerName);
+                ContainerImageUpdateReason.ProbeFailed,
+                reference: null,
+                checkedAt: checkedAt,
+                containerName: containerName);
         }
     }
 
-    /// <summary>把仓库探测结论翻译成「为什么查不到」。</summary>
+    /// <summary>
+    /// 把仓库探测结论翻译成「为什么查不到」。
+    /// </summary>
     private static ContainerImageUpdateReason ReasonFromProbeStatus(RegistryProbeStatus status) => status switch
     {
         RegistryProbeStatus.NotFound => ContainerImageUpdateReason.RegistryNotFound,
@@ -366,7 +393,9 @@ public sealed class ImageUpdateService
         }
     }
 
-    /// <summary>组装一条检查结果。</summary>
+    /// <summary>
+    /// 组装一条检查结果。
+    /// </summary>
     private static ContainerImageUpdateResult ProbeResult(
         string containerId,
         ContainerImageUpdateState state,
@@ -394,11 +423,16 @@ public sealed class ImageUpdateService
     {
         var server = ImageReference.ExtractServerAddress(repository);
         if (server is not ("docker.io" or "index.docker.io" or ImageReference.DockerHubServerAddress))
+        {
             return repository;
+        }
 
         var slash = repository.IndexOf('/', StringComparison.Ordinal);
-        if (slash >= 0 && repository[..slash] is "docker.io" or "index.docker.io" or ImageReference.DockerHubServerAddress)
+        if (slash >= 0
+            && repository[..slash] is "docker.io" or "index.docker.io" or ImageReference.DockerHubServerAddress)
+        {
             repository = repository[(slash + 1)..];
+        }
 
         return repository.Contains('/', StringComparison.Ordinal) ? repository : $"library/{repository}";
     }
@@ -437,13 +471,17 @@ public sealed class ImageUpdateService
             async (index, token) =>
             {
                 var id = containerIds[index];
-                outcomes[index] = await this.UpdateContainerAsync(client, hostName, id, pulls, token).ConfigureAwait(false);
+                outcomes[index] = await this
+                    .UpdateContainerAsync(client, hostName, id, pulls, token)
+                    .ConfigureAwait(false);
             }).ConfigureAwait(false);
 
         return outcomes;
     }
 
-    /// <summary>拉取并重建单个容器。</summary>
+    /// <summary>
+    /// 拉取并重建单个容器。
+    /// </summary>
     private async Task<ContainerImageUpdateApplyResult> UpdateContainerAsync(
         IDockerClient client,
         string hostName,
@@ -455,7 +493,9 @@ public sealed class ImageUpdateService
 
         try
         {
-            var container = await client.Containers.InspectContainerAsync(containerId, cancellationToken).ConfigureAwait(false);
+            var container = await client.Containers
+                .InspectContainerAsync(containerId, cancellationToken)
+                .ConfigureAwait(false);
             name = container.Name?.TrimStart('/') ?? containerId;
 
             var reference = container.Config?.Image;
@@ -581,6 +621,7 @@ public sealed class ImageUpdateService
             _logger.LogWarning(error, "记录容器 {ContainerId} 镜像更新的审计失败", containerId);
         }
     }
+
     /// <summary>
     /// 新增一条策略。
     /// </summary>

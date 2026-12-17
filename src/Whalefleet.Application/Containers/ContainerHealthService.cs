@@ -42,10 +42,12 @@ public sealed class ContainerHealthService
     /// </summary>
     /// <param name="accessor">主机访问器。</param>
     /// <param name="logger">日志。</param>
+    /// <param name="authorization">容器授权服务（批量查询前做可见性过滤）。</param>
     /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
     public ContainerHealthService(
         IDockerHostAccessor accessor,
-        ILogger<ContainerHealthService> logger, ContainerAuthorizationService authorization)
+        ILogger<ContainerHealthService> logger,
+        ContainerAuthorizationService authorization)
     {
         ArgumentNullException.ThrowIfNull(accessor);
         ArgumentNullException.ThrowIfNull(logger);
@@ -127,9 +129,15 @@ public sealed class ContainerHealthService
         var visible = new List<ContainerHealthSummary>();
         foreach (var result in results.OfType<ContainerHealthSummary>())
         {
-            var effective = await _authorization.GetPermissionsAsync(hostId, result.ContainerId, cancellationToken).ConfigureAwait(false);
-            if (effective.Contains(Whalefleet.Core.Permissions.Permission.ContainerRead)) visible.Add(result);
+            var effective = await _authorization
+                .GetPermissionsAsync(hostId, result.ContainerId, cancellationToken)
+                .ConfigureAwait(false);
+            if (effective.Contains(Whalefleet.Core.Permissions.Permission.ContainerRead))
+            {
+                visible.Add(result);
+            }
         }
+
         return new ContainerHealthResult(visible);
     }
 

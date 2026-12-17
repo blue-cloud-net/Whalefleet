@@ -28,7 +28,7 @@ public interface IDockerClientPool
     /// </summary>
     /// <param name="connection">连接描述。</param>
     /// <returns>客户端（归池管理，调用方<b>不要</b>释放）。</returns>
-    /// <exception cref="Common.BusinessException">端点无法规范化（错误码 <c>1301</c>）。</exception>
+    /// <exception cref="Whalefleet.Application.Common.BusinessException">端点无法规范化（错误码 <c>1301</c>）。</exception>
     /// <exception cref="ObjectDisposedException">池已被释放。</exception>
     IDockerClient GetOrCreate(DockerHostConnection connection);
 

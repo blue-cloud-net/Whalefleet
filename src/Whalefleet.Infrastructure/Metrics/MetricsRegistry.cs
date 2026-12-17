@@ -216,7 +216,7 @@ public sealed class MetricsRegistry : IMetricsRegistry
     }
 
     private static string BuildKey(string name, MetricLabels labels) =>
-        string.Concat(name, "\u0000", labels.ToKey());
+        String.Concat(name, "\u0000", labels.ToKey());
 
     private sealed class Series(string name, MetricType type, MetricLabels labels)
     {

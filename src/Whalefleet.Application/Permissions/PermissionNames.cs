@@ -5,7 +5,7 @@ namespace Whalefleet.Application.Permissions;
 /// </summary>
 /// <remarks>
 /// <para><b>为什么不把校验放在实体里</b>：<c>Core</c> 的
-/// <see cref="Core.Permissions.Role.SetPermissions"/> 抛 <see cref="ArgumentException"/>，
+/// <see cref="Core.Users.Role.SetPermissions"/> 抛 <see cref="ArgumentException"/>，
 /// 那是给调用方看的编程错误。这里要做的是把客户端发来的任意字符串翻译成
 /// <see cref="Common.BusinessException"/>（<c>1000</c> / 400），两者不是同一层。</para>
 /// <para><b>为什么是白名单而不是宽松解析</b>：<c>"7"</c>、<c>"read, write"</c>、<c>"ALL"</c> 这类
@@ -33,7 +33,7 @@ public static class PermissionNames
     /// （<c>"read"</c> 而不是 <c>"host.read"</c>、<c>"ALL"</c>、<c>"7"</c>），
     /// 给它独立码，界面才能提示「请从权限目录里选」——见 <c>docs/api-spec.md</c>
     /// 「未知权限名一律 <c>1514</c>/400，且不落库」。</para>
-    /// <para>⚠️ <b>这条曾经把 <c>1514</c> 漏成 <c>1000</b></b>：错误码在
+    /// <para>⚠️ <b>这条曾经把 <c>1514</c> 漏成 <c>1000</c></b>：错误码在
     /// <c>ErrorCodes</c>、<c>ErrorCodeCatalog</c>、前端 <c>ErrorCode</c> 表与
     /// <c>docs/api-spec.md</c> 四处都登记齐了，唯独抛出点还在用
     /// <c>BusinessException.Validation</c>，于是那个专用文案永远不出现。

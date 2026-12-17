@@ -48,8 +48,20 @@ public abstract class ValueObject
         return hash.ToHashCode();
     }
 
+    /// <summary>
+    /// 相等判定：两侧都为空算相等，否则按 equality component 逐项比较。
+    /// </summary>
+    /// <param name="left">左侧值对象。</param>
+    /// <param name="right">右侧值对象。</param>
+    /// <returns>相等返回 <see langword="true"/>。</returns>
     public static bool operator ==(ValueObject? left, ValueObject? right) =>
         left is null ? right is null : left.Equals(right);
 
+    /// <summary>
+    /// 不等判定：与 <see cref="op_Equality"/> 互为取反。
+    /// </summary>
+    /// <param name="left">左侧值对象。</param>
+    /// <param name="right">右侧值对象。</param>
+    /// <returns>不等返回 <see langword="true"/>。</returns>
     public static bool operator !=(ValueObject? left, ValueObject? right) => !(left == right);
 }

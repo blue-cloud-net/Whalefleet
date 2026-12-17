@@ -120,7 +120,7 @@ public sealed class ContainerFileService
 
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
-        var (entries, readTruncated) = await ReadEntriesAsync(client, canonical, normalized, cancellationToken)
+        var (entries, readTruncated) = await this.ReadEntriesAsync(client, canonical, normalized, cancellationToken)
             .ConfigureAwait(false);
 
         var limit = _options.Value.MaxListEntries;
@@ -246,7 +246,9 @@ public sealed class ContainerFileService
         {
             TarEntry? entry;
 
-            while ((entry = await reader.GetNextEntryAsync(cancellationToken: cancellationToken).ConfigureAwait(false)) is not null)
+            while ((entry = await reader
+                .GetNextEntryAsync(cancellationToken: cancellationToken)
+                .ConfigureAwait(false)) is not null)
             {
                 if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
                 {
@@ -405,7 +407,8 @@ public sealed class ContainerFileService
             // 守护进程对「路径不存在」回 404，而 SDK 会把它包成
             // DockerContainerNotFoundException —— 翻译成本项目的「文件不存在」，
             // 而不是笼统的「容器不存在」（两者对用户是完全不同的信息）。
-            if (exception is DockerContainerNotFoundException or DockerApiException { StatusCode: System.Net.HttpStatusCode.NotFound })
+            if (exception is DockerContainerNotFoundException
+                or DockerApiException { StatusCode: System.Net.HttpStatusCode.NotFound })
             {
                 throw new BusinessException(
                     ErrorCodes.FilePathNotFound,
@@ -433,7 +436,8 @@ public sealed class ContainerFileService
                     _options.Value.MaxArchiveBytes,
                     cancellationToken).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (budget.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException)
+                when (budget.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
                 throw new BusinessException(
                     ErrorCodes.DockerTimeout,
@@ -515,7 +519,9 @@ public sealed class ContainerFileService
         }
 
         /// <inheritdoc />
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        public override async ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default)
         {
             // tar 子流在条目末尾可能向 Docker SDK 发起零字节读取，分块 HTTP 流会误报截断。
             if (_remaining == 0 || buffer.IsEmpty)
@@ -530,7 +536,11 @@ public sealed class ContainerFileService
         }
 
         /// <inheritdoc />
-        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        public override Task<int> ReadAsync(
+            byte[] buffer,
+            int offset,
+            int count,
+            CancellationToken cancellationToken) =>
             this.ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
         /// <inheritdoc />

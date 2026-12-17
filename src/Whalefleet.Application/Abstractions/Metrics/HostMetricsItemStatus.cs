@@ -27,19 +27,29 @@ public sealed record HostMetricsItemStatus(string Item, string State, string? Re
 /// </remarks>
 public static class HostMetricItems
 {
-    /// <summary>CPU。</summary>
+    /// <summary>
+    /// CPU。
+    /// </summary>
     public const string Cpu = MetricItems.Cpu;
 
-    /// <summary>内存。</summary>
+    /// <summary>
+    /// 内存。
+    /// </summary>
     public const string Memory = MetricItems.Memory;
 
-    /// <summary>负载。</summary>
+    /// <summary>
+    /// 负载。
+    /// </summary>
     public const string Load = MetricItems.Load;
 
-    /// <summary>磁盘。</summary>
+    /// <summary>
+    /// 磁盘。
+    /// </summary>
     public const string Disk = MetricItems.Disk;
 
-    /// <summary>网络。</summary>
+    /// <summary>
+    /// 网络。
+    /// </summary>
     public const string Network = MetricItems.Network;
 }
 
@@ -51,22 +61,34 @@ public static class HostMetricItems
 /// </remarks>
 public static class HostMetricStates
 {
-    /// <summary>有可用读数。</summary>
+    /// <summary>
+    /// 有可用读数。
+    /// </summary>
     public const string Ok = MetricItemStates.Ok;
 
-    /// <summary>这一项没采到（有具体原因码说明为什么）。</summary>
+    /// <summary>
+    /// 这一项没采到（有具体原因码说明为什么）。
+    /// </summary>
     public const string Missing = MetricItemStates.Missing;
 
-    /// <summary>当前平台 / 部署方式不支持这一项。</summary>
+    /// <summary>
+    /// 当前平台 / 部署方式不支持这一项。
+    /// </summary>
     public const string Unsupported = MetricItemStates.Unsupported;
 
-    /// <summary>还需要下一份样本才能算出（区间型指标的第一帧）。</summary>
+    /// <summary>
+    /// 还需要下一份样本才能算出（区间型指标的第一帧）。
+    /// </summary>
     public const string AwaitingSample = MetricItemStates.AwaitingSample;
 
-    /// <summary>采集未开启。</summary>
+    /// <summary>
+    /// 采集未开启。
+    /// </summary>
     public const string Disabled = MetricItemStates.Disabled;
 
-    /// <summary>采集过程出错。</summary>
+    /// <summary>
+    /// 采集过程出错。
+    /// </summary>
     public const string Failed = MetricItemStates.Failed;
 }
 
@@ -81,31 +103,49 @@ public static class HostMetricStates
 /// </remarks>
 public static class HostMetricReasons
 {
-    /// <summary>采集未开启（配置里 <c>Enabled=false</c>）。</summary>
+    /// <summary>
+    /// 采集未开启（配置里 <c>Enabled=false</c>）。
+    /// </summary>
     public const string CollectionDisabled = MetricItemReasons.CollectionDisabled;
 
-    /// <summary>缺少只读映射（容器里那个路径根本不存在）。</summary>
+    /// <summary>
+    /// 缺少只读映射（容器里那个路径根本不存在）。
+    /// </summary>
     public const string NotMounted = MetricItemReasons.NotMounted;
 
-    /// <summary>权限不足（映射存在但读不了）。</summary>
+    /// <summary>
+    /// 权限不足（映射存在但读不了）。
+    /// </summary>
     public const string PermissionDenied = MetricItemReasons.PermissionDenied;
 
-    /// <summary>路径配置与实际不符（挂的目录不是 Docker 数据根目录所在的文件系统）。</summary>
+    /// <summary>
+    /// 路径配置与实际不符（挂的目录不是 Docker 数据根目录所在的文件系统）。
+    /// </summary>
     public const string PathMismatch = MetricItemReasons.PathMismatch;
 
-    /// <summary>配置的网卡不存在。</summary>
+    /// <summary>
+    /// 配置的网卡不存在。
+    /// </summary>
     public const string InterfaceMissing = MetricItemReasons.InterfaceMissing;
 
-    /// <summary>旧 Agent 不具备该能力。</summary>
+    /// <summary>
+    /// 旧 Agent 不具备该能力。
+    /// </summary>
     public const string AgentTooOld = MetricItemReasons.AgentTooOld;
 
-    /// <summary>当前平台 / 部署方式不支持该采集。</summary>
+    /// <summary>
+    /// 当前平台 / 部署方式不支持该采集。
+    /// </summary>
     public const string UnsupportedPlatform = MetricItemReasons.UnsupportedPlatform;
 
-    /// <summary>还需要下一份样本才能算出。</summary>
+    /// <summary>
+    /// 还需要下一份样本才能算出。
+    /// </summary>
     public const string AwaitingSample = MetricItemReasons.AwaitingSample;
 
-    /// <summary>内容解析失败。</summary>
+    /// <summary>
+    /// 内容解析失败。
+    /// </summary>
     public const string ParseFailed = MetricItemReasons.ParseFailed;
 }
 
@@ -119,12 +159,18 @@ public static class HostMetricReasons
 /// </remarks>
 public static class HostMetricSources
 {
-    /// <summary>平台容器内的本地采集（Linux 本地 Socket 主机）。</summary>
+    /// <summary>
+    /// 平台容器内的本地采集（Linux 本地 Socket 主机）。
+    /// </summary>
     public const string PlatformLocal = "platform-local";
 
-    /// <summary>Agent 直连（平台主动拉取）。</summary>
+    /// <summary>
+    /// Agent 直连（平台主动拉取）。
+    /// </summary>
     public const string AgentDirect = MetricSources.AgentDirect;
 
-    /// <summary>Agent Edge（Agent 主动上报）。</summary>
+    /// <summary>
+    /// Agent Edge（Agent 主动上报）。
+    /// </summary>
     public const string AgentEdge = MetricSources.AgentEdge;
 }

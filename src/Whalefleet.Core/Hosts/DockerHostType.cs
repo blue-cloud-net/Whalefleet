@@ -23,6 +23,8 @@ public enum DockerHostType
     /// </summary>
     Tcp = 1,
 
-    /// <summary>直连或 Edge Agent。</summary>
+    /// <summary>
+    /// 直连或 Edge Agent。
+    /// </summary>
     Agent = 2,
 }

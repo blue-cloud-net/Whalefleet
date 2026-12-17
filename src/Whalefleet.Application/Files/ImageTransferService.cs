@@ -95,7 +95,8 @@ public sealed class ImageTransferService
             var fileName = BuildFileName(image);
             var path = _artifacts.AllocatePath(Guid.NewGuid().ToString("N"));
 
-            var size = await WriteToFileAsync(stream, path, image.Size, progress, cancellationToken).ConfigureAwait(false);
+            var size = await WriteToFileAsync(stream, path, image.Size, progress, cancellationToken)
+                .ConfigureAwait(false);
 
             _logger.LogInformation(
                 "主机 {HostId} 导出镜像 {ImageId}（引用 {References}）→ {Path}（{Size} 字节）",

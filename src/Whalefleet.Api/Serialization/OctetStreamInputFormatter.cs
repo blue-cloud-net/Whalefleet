@@ -62,7 +62,7 @@ public sealed class OctetStreamInputFormatter : IInputFormatter
 
         var contentType = context.HttpContext.Request.ContentType;
 
-        if (string.IsNullOrWhiteSpace(contentType))
+        if (String.IsNullOrWhiteSpace(contentType))
         {
             return false;
         }

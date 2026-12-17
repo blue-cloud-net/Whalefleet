@@ -82,7 +82,9 @@ public sealed record UpdateHostRequest
 /// <summary>
 /// 测试未保存配置的请求契约（对应 <c>POST /api/v1/admin/hosts/test</c>）。
 /// </summary>
-/// <remarks>刻意不带 <c>hostId</c>：测的是「还没保存的那份配置」。</remarks>
+/// <remarks>
+/// 刻意不带 <c>hostId</c>：测的是「还没保存的那份配置」。
+/// </remarks>
 public sealed record TestHostRequest
 {
     /// <summary>

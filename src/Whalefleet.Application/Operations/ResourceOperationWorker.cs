@@ -46,6 +46,7 @@ public sealed class ResourceOperationWorker : BackgroundService
     /// </summary>
     /// <param name="queue">操作队列。</param>
     /// <param name="registry">任务登记表。</param>
+    /// <param name="containerRegistry">容器重建任务登记表。</param>
     /// <param name="scopeFactory">依赖注入作用域工厂。</param>
     /// <param name="timeProvider">时间源。</param>
     /// <param name="logger">日志。</param>
@@ -117,7 +118,8 @@ public sealed class ResourceOperationWorker : BackgroundService
 
         try
         {
-            using var hostWork = await HostWorkScope.BeginAsync(scope.ServiceProvider, request.HostName, CancellationToken.None)
+            using var hostWork = await HostWorkScope
+                .BeginAsync(scope.ServiceProvider, request.HostName, CancellationToken.None)
                 .ConfigureAwait(false);
             var executor = scope.ServiceProvider.GetRequiredService<ComposeOperationExecutor>();
             var result = await executor.ExecuteAsync(request, CancellationToken.None).ConfigureAwait(false);
@@ -202,7 +204,8 @@ public sealed class ResourceOperationWorker : BackgroundService
 
         try
         {
-            using var hostWork = await HostWorkScope.BeginAsync(scope.ServiceProvider, request.HostName, CancellationToken.None)
+            using var hostWork = await HostWorkScope
+                .BeginAsync(scope.ServiceProvider, request.HostName, CancellationToken.None)
                 .ConfigureAwait(false);
             var executor = scope.ServiceProvider.GetRequiredService<ContainerRebuildExecutor>();
             var result = await executor.ExecuteAsync(request, CancellationToken.None).ConfigureAwait(false);

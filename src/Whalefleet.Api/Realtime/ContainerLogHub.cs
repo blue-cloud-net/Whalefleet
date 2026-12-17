@@ -107,7 +107,12 @@ public sealed class ContainerLogHub : Hub
                 .ConfigureAwait(false);
             using var authorizationScope = _scopeFactory.CreateScope();
             await authorizationScope.ServiceProvider.GetRequiredService<ContainerAuthorizationService>()
-                .EnsureForUserAsync(RealtimeHostResolver.ResolveUserId(this.Context), host.Name, containerId, Permission.ContainerRead, this.Context.ConnectionAborted)
+                .EnsureForUserAsync(
+                    RealtimeHostResolver.ResolveUserId(this.Context),
+                    host.Name,
+                    containerId,
+                    Permission.ContainerRead,
+                    this.Context.ConnectionAborted)
                 .ConfigureAwait(false);
         }
         catch (BusinessException exception)
@@ -211,7 +216,13 @@ public sealed class ContainerLogHub : Hub
 
         return Task.Run(async () =>
         {
-            var monitor = ContainerPermissionMonitor.RunAsync(scopes, userId, hostId, containerId, Permission.ContainerRead, subscription.Cancellation);
+            var monitor = ContainerPermissionMonitor.RunAsync(
+                scopes,
+                userId,
+                hostId,
+                containerId,
+                Permission.ContainerRead,
+                subscription.Cancellation);
 
             // 自己的作用域：Hub 实例在方法返回后就被释放了，
             // 注入进来的 Scoped 服务（主机访问器、权限判定）不能带进后台任务。
@@ -244,7 +255,8 @@ public sealed class ContainerLogHub : Hub
 
                     if (shouldFlush)
                     {
-                        await SendBatchAsync(hubContext, connectionId, containerId, batch, logger).ConfigureAwait(false);
+                        await SendBatchAsync(hubContext, connectionId, containerId, batch, logger)
+                            .ConfigureAwait(false);
                         batch.Clear();
                         lastFlush = elapsed;
                     }

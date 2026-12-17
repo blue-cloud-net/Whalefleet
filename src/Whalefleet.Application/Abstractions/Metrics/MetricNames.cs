@@ -27,106 +27,174 @@ public sealed record MetricDefinition(
 /// </remarks>
 public static class MetricNames
 {
-    /// <summary>平台自身：HTTP 请求总数。</summary>
+    /// <summary>
+    /// 平台自身：HTTP 请求总数。
+    /// </summary>
     public const string HttpRequestsTotal = "whalefleet_node_http_requests_total";
 
-    /// <summary>平台自身：HTTP 请求耗时分布。</summary>
+    /// <summary>
+    /// 平台自身：HTTP 请求耗时分布。
+    /// </summary>
     public const string HttpRequestDurationSeconds = "whalefleet_node_http_request_duration_seconds";
 
-    /// <summary>平台自身：Docker 调用总数。</summary>
+    /// <summary>
+    /// 平台自身：Docker 调用总数。
+    /// </summary>
     public const string DockerCallsTotal = "whalefleet_node_docker_calls_total";
 
-    /// <summary>平台自身：Docker 调用失败总数。</summary>
+    /// <summary>
+    /// 平台自身：Docker 调用失败总数。
+    /// </summary>
     public const string DockerCallFailuresTotal = "whalefleet_node_docker_call_failures_total";
 
-    /// <summary>平台自身：Docker 调用耗时分布。</summary>
+    /// <summary>
+    /// 平台自身：Docker 调用耗时分布。
+    /// </summary>
     public const string DockerCallDurationSeconds = "whalefleet_node_docker_call_duration_seconds";
 
-    /// <summary>平台自身：数据库查询耗时分布。</summary>
+    /// <summary>
+    /// 平台自身：数据库查询耗时分布。
+    /// </summary>
     public const string DbQueryDurationSeconds = "whalefleet_node_db_query_duration_seconds";
 
-    /// <summary>平台自身：Docker 客户端池水位。</summary>
+    /// <summary>
+    /// 平台自身：Docker 客户端池水位。
+    /// </summary>
     public const string DockerClientsPoolSize = "whalefleet_node_docker_clients_pool_size";
 
-    /// <summary>被管主机：每核 CPU 累计秒（node_exporter 原名）。</summary>
+    /// <summary>
+    /// 被管主机：每核 CPU 累计秒（node_exporter 原名）。
+    /// </summary>
     public const string NodeCpuSecondsTotal = "node_cpu_seconds_total";
 
-    /// <summary>被管主机：每核 guest CPU 累计秒（node_exporter 原名）。</summary>
+    /// <summary>
+    /// 被管主机：每核 guest CPU 累计秒（node_exporter 原名）。
+    /// </summary>
     public const string NodeCpuGuestSecondsTotal = "node_cpu_guest_seconds_total";
 
-    /// <summary>被管主机：1 分钟负载（node_exporter 原名）。</summary>
+    /// <summary>
+    /// 被管主机：1 分钟负载（node_exporter 原名）。
+    /// </summary>
     public const string NodeLoad1 = "node_load1";
 
-    /// <summary>被管主机：5 分钟负载（node_exporter 原名）。</summary>
+    /// <summary>
+    /// 被管主机：5 分钟负载（node_exporter 原名）。
+    /// </summary>
     public const string NodeLoad5 = "node_load5";
 
-    /// <summary>被管主机：15 分钟负载（node_exporter 原名）。</summary>
+    /// <summary>
+    /// 被管主机：15 分钟负载（node_exporter 原名）。
+    /// </summary>
     public const string NodeLoad15 = "node_load15";
 
-    /// <summary>被管主机：开机时刻（node_exporter 原名）。</summary>
+    /// <summary>
+    /// 被管主机：开机时刻（node_exporter 原名）。
+    /// </summary>
     public const string NodeBootTimeSeconds = "node_boot_time_seconds";
 
-    /// <summary>被管主机：采样时刻（node_exporter 原名）。</summary>
+    /// <summary>
+    /// 被管主机：采样时刻（node_exporter 原名）。
+    /// </summary>
     public const string NodeTimeSeconds = "node_time_seconds";
 
-    /// <summary>被管主机：内存字段的<b>前缀模式</b>（<c>node_memory_</c>）。</summary>
+    /// <summary>
+    /// 被管主机：内存字段的<b>前缀模式</b>（<c>node_memory_</c>）。
+    /// </summary>
     public const string NodeMemoryPrefix = "node_memory_";
 
-    /// <summary>被管主机：内存字段带单位时的后缀（<c>_bytes</c>）。</summary>
+    /// <summary>
+    /// 被管主机：内存字段带单位时的后缀（<c>_bytes</c>）。
+    /// </summary>
     public const string NodeMemoryBytesSuffix = "_bytes";
 
-    /// <summary>被管主机：文件系统总容量（node_exporter 原名）。</summary>
+    /// <summary>
+    /// 被管主机：文件系统总容量（node_exporter 原名）。
+    /// </summary>
     public const string NodeFilesystemSizeBytes = "node_filesystem_size_bytes";
 
-    /// <summary>被管主机：文件系统<b>非特权用户可用</b>空间（node_exporter 原名）。</summary>
+    /// <summary>
+    /// 被管主机：文件系统<b>非特权用户可用</b>空间（node_exporter 原名）。
+    /// </summary>
     public const string NodeFilesystemAvailBytes = "node_filesystem_avail_bytes";
 
-    /// <summary>被管主机：网卡累计接收字节（node_exporter 原名）。</summary>
+    /// <summary>
+    /// 被管主机：网卡累计接收字节（node_exporter 原名）。
+    /// </summary>
     public const string NodeNetworkReceiveBytesTotal = "node_network_receive_bytes_total";
 
-    /// <summary>被管主机：网卡累计发送字节（node_exporter 原名）。</summary>
+    /// <summary>
+    /// 被管主机：网卡累计发送字节（node_exporter 原名）。
+    /// </summary>
     public const string NodeNetworkTransmitBytesTotal = "node_network_transmit_bytes_total";
 
-    /// <summary>容器：CPU 累计秒（cAdvisor 原名，带 <c>cpu</c> 标签）。</summary>
+    /// <summary>
+    /// 容器：CPU 累计秒（cAdvisor 原名，带 <c>cpu</c> 标签）。
+    /// </summary>
     public const string ContainerCpuUsageSecondsTotal = "container_cpu_usage_seconds_total";
 
-    /// <summary>容器：内存总用量（cAdvisor 原名）。</summary>
+    /// <summary>
+    /// 容器：内存总用量（cAdvisor 原名）。
+    /// </summary>
     public const string ContainerMemoryUsageBytes = "container_memory_usage_bytes";
 
-    /// <summary>容器：内存工作集（cAdvisor 原名）。</summary>
+    /// <summary>
+    /// 容器：内存工作集（cAdvisor 原名）。
+    /// </summary>
     public const string ContainerMemoryWorkingSetBytes = "container_memory_working_set_bytes";
 
-    /// <summary>容器：内存上限（cAdvisor 原名）。</summary>
+    /// <summary>
+    /// 容器：内存上限（cAdvisor 原名）。
+    /// </summary>
     public const string ContainerSpecMemoryLimitBytes = "container_spec_memory_limit_bytes";
 
-    /// <summary>容器：网络累计接收字节（cAdvisor 原名）。</summary>
+    /// <summary>
+    /// 容器：网络累计接收字节（cAdvisor 原名）。
+    /// </summary>
     public const string ContainerNetworkReceiveBytesTotal = "container_network_receive_bytes_total";
 
-    /// <summary>容器：网络累计发送字节（cAdvisor 原名）。</summary>
+    /// <summary>
+    /// 容器：网络累计发送字节（cAdvisor 原名）。
+    /// </summary>
     public const string ContainerNetworkTransmitBytesTotal = "container_network_transmit_bytes_total";
 
-    /// <summary>容器：创建时刻（cAdvisor 原名；值取<b>创建时间</b>，不是启动时间）。</summary>
+    /// <summary>
+    /// 容器：创建时刻（cAdvisor 原名；值取<b>创建时间</b>，不是启动时间）。
+    /// </summary>
     public const string ContainerStartTimeSeconds = "container_start_time_seconds";
 
-    /// <summary>标签名：HTTP 方法。</summary>
+    /// <summary>
+    /// 标签名：HTTP 方法。
+    /// </summary>
     public const string LabelMethod = "method";
 
-    /// <summary>标签名：路由模板（<b>不是</b>原始路径）。</summary>
+    /// <summary>
+    /// 标签名：路由模板（<b>不是</b>原始路径）。
+    /// </summary>
     public const string LabelRoute = "route";
 
-    /// <summary>标签名：响应状态码。</summary>
+    /// <summary>
+    /// 标签名：响应状态码。
+    /// </summary>
     public const string LabelStatus = "status";
 
-    /// <summary>标签名：主机名（<c>hosts.name</c>）。</summary>
+    /// <summary>
+    /// 标签名：主机名（<c>hosts.name</c>）。
+    /// </summary>
     public const string LabelHost = "host";
 
-    /// <summary>标签名：数据库操作名。</summary>
+    /// <summary>
+    /// 标签名：数据库操作名。
+    /// </summary>
     public const string LabelOperation = "operation";
 
-    /// <summary>标签名：CPU 序号（被管主机是每核序号；容器恒为 <c>total</c>）。</summary>
+    /// <summary>
+    /// 标签名：CPU 序号（被管主机是每核序号；容器恒为 <c>total</c>）。
+    /// </summary>
     public const string LabelCpu = "cpu";
 
-    /// <summary>标签名：CPU 模式（<c>user</c> / <c>nice</c> / …）。</summary>
+    /// <summary>
+    /// 标签名：CPU 模式（<c>user</c> / <c>nice</c> / …）。
+    /// </summary>
     public const string LabelMode = "mode";
 
     /// <summary>
@@ -139,19 +207,29 @@ public static class MetricNames
     /// </remarks>
     public const string LabelDevice = "device";
 
-    /// <summary>标签名：容器名。</summary>
+    /// <summary>
+    /// 标签名：容器名。
+    /// </summary>
     public const string LabelName = "name";
 
-    /// <summary>标签名：容器镜像名。</summary>
+    /// <summary>
+    /// 标签名：容器镜像名。
+    /// </summary>
     public const string LabelImage = "image";
 
-    /// <summary>命名空间：被管主机（node_exporter）。</summary>
+    /// <summary>
+    /// 命名空间：被管主机（node_exporter）。
+    /// </summary>
     public const string NamespaceNode = "node_";
 
-    /// <summary>命名空间：容器（cAdvisor）。</summary>
+    /// <summary>
+    /// 命名空间：容器（cAdvisor）。
+    /// </summary>
     public const string NamespaceContainer = "container_";
 
-    /// <summary>命名空间：平台自身。</summary>
+    /// <summary>
+    /// 命名空间：平台自身。
+    /// </summary>
     public const string NamespacePlatform = "whalefleet_node_";
 
     /// <summary>
@@ -162,7 +240,7 @@ public static class MetricNames
     /// </remarks>
     public const string UnmatchedRoute = "unmatched";
 
-    private static readonly Dictionary<string, MetricDefinition> Definitions =
+    private static readonly Dictionary<string, MetricDefinition> _definitions =
         new(StringComparer.Ordinal)
         {
             [HttpRequestsTotal] = new(
@@ -298,7 +376,7 @@ public static class MetricNames
     /// <summary>
     /// 全部<b>固定名</b>指标的登记项。
     /// </summary>
-    public static IReadOnlyCollection<MetricDefinition> All => Definitions.Values;
+    public static IReadOnlyCollection<MetricDefinition> All => _definitions.Values;
 
     /// <summary>
     /// 指标名是否已登记（固定名，或符合 <c>node_memory_</c> 前缀模式）。
@@ -321,7 +399,7 @@ public static class MetricNames
             return false;
         }
 
-        if (Definitions.TryGetValue(name, out MetricDefinition? fixedDefinition))
+        if (_definitions.TryGetValue(name, out MetricDefinition? fixedDefinition))
         {
             definition = fixedDefinition;
             return true;
@@ -375,7 +453,7 @@ public static class MetricNames
 
             foreach (string candidate in definition.AllowedLabelNames)
             {
-                if (string.Equals(candidate, labelName, StringComparison.Ordinal))
+                if (String.Equals(candidate, labelName, StringComparison.Ordinal))
                 {
                     allowed = true;
                     break;
@@ -385,7 +463,7 @@ public static class MetricNames
             if (!allowed)
             {
                 throw new ArgumentException(
-                    $"指标 {name} 不允许标签 {labelName}（允许的标签：{string.Join(", ", definition.AllowedLabelNames)}）。",
+                    $"指标 {name} 不允许标签 {labelName}（允许的标签：{String.Join(", ", definition.AllowedLabelNames)}）。",
                     nameof(labels));
             }
         }
@@ -459,7 +537,7 @@ public static class MetricNames
             return false;
         }
 
-        if (!char.IsAsciiLetter(key[0]))
+        if (!Char.IsAsciiLetter(key[0]))
         {
             return false;
         }
@@ -468,7 +546,7 @@ public static class MetricNames
         {
             char c = key[i];
 
-            if (!char.IsAsciiLetterOrDigit(c) && c != '_')
+            if (!Char.IsAsciiLetterOrDigit(c) && c != '_')
             {
                 return false;
             }

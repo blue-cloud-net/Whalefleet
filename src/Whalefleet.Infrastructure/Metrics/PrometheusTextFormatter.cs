@@ -27,7 +27,7 @@ public static class PrometheusTextFormatter
 
         if (samples.Count == 0)
         {
-            return string.Empty;
+            return String.Empty;
         }
 
         StringBuilder builder = new();
@@ -35,7 +35,7 @@ public static class PrometheusTextFormatter
 
         foreach (MetricSample sample in samples)
         {
-            if (!string.Equals(currentName, sample.Name, StringComparison.Ordinal))
+            if (!String.Equals(currentName, sample.Name, StringComparison.Ordinal))
             {
                 currentName = sample.Name;
                 MetricDefinition definition = MetricNames.Resolve(sample.Name);
@@ -54,7 +54,7 @@ public static class PrometheusTextFormatter
             }
 
             builder.Append(sample.Name);
-            builder.Append(sample.Suffix ?? string.Empty);
+            builder.Append(sample.Suffix ?? String.Empty);
 
             AppendLabels(builder, sample);
 

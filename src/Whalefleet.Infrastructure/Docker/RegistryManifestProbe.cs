@@ -419,7 +419,7 @@ internal sealed class RegistryManifestProbe : IRegistryManifestProbe
                 }
             }
 
-            if (string.IsNullOrWhiteSpace(configDigest))
+            if (String.IsNullOrWhiteSpace(configDigest))
             {
                 return new RegistryPublishedAtResult(Message: "仓库未返回镜像配置");
             }

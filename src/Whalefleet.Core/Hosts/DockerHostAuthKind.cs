@@ -4,7 +4,7 @@ namespace Whalefleet.Core.Hosts;
 /// Docker 主机的认证方式。
 /// </summary>
 /// <remarks>
-/// <para><b>为什么定义在 Core</b>：它是 <see cref="DockerHostCredentials"/> 值对象与实体
+/// <para><b>为什么定义在 Core</b>：它是 <see cref="HostCredentials"/> 值对象与实体
 /// <see cref="DockerHost"/> 的组成部分，同时被应用层的 <c>DockerHostAuth</c> 复用；
 /// 详见 <see cref="DockerHostType"/> 的同类说明。</para>
 /// <para>0.0.8 在引入 <c>Docker.DotNet.Enhanced.X509</c> / <c>.BasicAuth</c> 后启用

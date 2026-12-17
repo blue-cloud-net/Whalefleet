@@ -4,9 +4,18 @@ using Whalefleet.Core.Hosts;
 
 namespace Whalefleet.Application.Abstractions.Agents;
 
-/// <summary>把非 HTTP 操作计入主机切换与 Edge 会话的生命周期。</summary>
+/// <summary>
+/// 把非 HTTP 操作计入主机切换与 Edge 会话的生命周期。
+/// </summary>
 public sealed class HostWorkScope(IDisposable? operation, IDisposable? agentLease) : IDisposable
 {
+    /// <summary>
+    /// 解析主机并把这次非 HTTP 操作计入主机切换与 Edge 会话的生命周期。
+    /// </summary>
+    /// <param name="services">用于解析依赖的服务提供器。</param>
+    /// <param name="hostName">主机名。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>作用域句柄；未登记主机操作协调器时返回 <see langword="null"/>。</returns>
     public static async Task<HostWorkScope?> BeginAsync(
         IServiceProvider services, string hostName, CancellationToken cancellationToken)
     {
@@ -25,6 +34,7 @@ public sealed class HostWorkScope(IDisposable? operation, IDisposable? agentLeas
         return new HostWorkScope(operation, agentLease);
     }
 
+    /// <inheritdoc />
     public void Dispose()
     {
         agentLease?.Dispose();

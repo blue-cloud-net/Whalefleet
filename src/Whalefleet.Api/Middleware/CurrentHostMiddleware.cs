@@ -1,8 +1,9 @@
+using Microsoft.Extensions.DependencyInjection;
+
 using Whalefleet.Api.Security;
 using Whalefleet.Api.Terminal;
 using Whalefleet.Application.Abstractions;
 using Whalefleet.Application.Abstractions.Agents;
-using Microsoft.Extensions.DependencyInjection;
 using Whalefleet.Application.Common;
 using Whalefleet.Core.Permissions;
 

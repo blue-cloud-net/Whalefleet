@@ -4,7 +4,9 @@ using Whalefleet.Application.Abstractions.Persistence;
 
 namespace Whalefleet.Infrastructure.Permissions;
 
-/// <summary>持久化实例级授权模式，不跨请求缓存。</summary>
+/// <summary>
+/// 持久化实例级授权模式，不跨请求缓存。
+/// </summary>
 internal sealed class SqliteAuthorizationSettingsStore(IDbConnectionFactory connections) : IAuthorizationSettingsStore
 {
     /// <inheritdoc />

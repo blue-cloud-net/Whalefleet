@@ -28,5 +28,5 @@ public sealed class MetricsOptions
     /// 启用而未配置令牌 ⇒ <b>启动即失败</b>（不是「放行匿名」也不是「永远 401」——
     /// 后者会让部署者以为端点已生效而其实一直抓不到数据）。
     /// </remarks>
-    public string Token { get; set; } = string.Empty;
+    public string Token { get; set; } = String.Empty;
 }

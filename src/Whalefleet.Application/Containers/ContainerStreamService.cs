@@ -179,7 +179,9 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
         // 取不到就不写容器指标——总比挂一个空标签或错的标签强。
         var context = _metrics is null
             ? null
-            : await this.ResolveContainerMetricContextAsync(client, containerId, cancellationToken).ConfigureAwait(false);
+            : await this
+                .ResolveContainerMetricContextAsync(client, containerId, cancellationToken)
+                .ConfigureAwait(false);
 
         var pump = new StatsPump(channel.Writer, _metrics, hostId, context);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -230,9 +232,9 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
             var inspect = await client.Containers.InspectContainerAsync(containerId, cancellationToken)
                 .ConfigureAwait(false);
 
-            string image = inspect.Config?.Image ?? inspect.Image ?? string.Empty;
+            string image = inspect.Config?.Image ?? inspect.Image ?? String.Empty;
 
-            if (string.IsNullOrWhiteSpace(image))
+            if (String.IsNullOrWhiteSpace(image))
             {
                 return null;
             }
@@ -562,7 +564,9 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
             _context = context;
         }
 
-        /// <summary>最近一次写入指标时用的容器名（用于结束时清理序列）。</summary>
+        /// <summary>
+        /// 最近一次写入指标时用的容器名（用于结束时清理序列）。
+        /// </summary>
         public string? LastContainerName { get; private set; }
 
         /// <summary>
@@ -627,7 +631,7 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
             // Docker 的采样帧里容器名带前导斜杠（"/web"），cAdvisor 的 name 标签不带。
             string? name = value.Name?.TrimStart('/');
 
-            if (string.IsNullOrEmpty(name))
+            if (String.IsNullOrEmpty(name))
             {
                 return;
             }
@@ -702,11 +706,11 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
 
             foreach (var entry in entries)
             {
-                if (string.Equals(entry.Op, "read", StringComparison.OrdinalIgnoreCase))
+                if (String.Equals(entry.Op, "read", StringComparison.OrdinalIgnoreCase))
                 {
                     read += (long)entry.Value;
                 }
-                else if (string.Equals(entry.Op, "write", StringComparison.OrdinalIgnoreCase))
+                else if (String.Equals(entry.Op, "write", StringComparison.OrdinalIgnoreCase))
                 {
                     write += (long)entry.Value;
                 }
@@ -736,7 +740,11 @@ public sealed class ContainerStreamService : IContainerLogProvider, IContainerSt
             _previousDiskWrite = write;
             _previousDiskAt = timestamp;
 
-            if (read is null || write is null || previousRead is null || previousWrite is null || previousAt is not { } startedAt)
+            if (read is null
+                || write is null
+                || previousRead is null
+                || previousWrite is null
+                || previousAt is not { } startedAt)
             {
                 return (null, null);
             }

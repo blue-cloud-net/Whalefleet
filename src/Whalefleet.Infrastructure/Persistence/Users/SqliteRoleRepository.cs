@@ -148,7 +148,10 @@ internal sealed class SqliteRoleRepository : RepositoryBase<Role, Guid>, IRoleRe
         Guid id,
         CancellationToken cancellationToken) =>
         connection.QuerySingleOrDefaultAsync<Role>(
-            new CommandDefinition(_selectByIdSql, new { Id = id.ToStorageText() }, cancellationToken: cancellationToken));
+            new CommandDefinition(
+                _selectByIdSql,
+                new { Id = id.ToStorageText() },
+                cancellationToken: cancellationToken));
 
     /// <inheritdoc />
     public async Task<Role?> FindByNameAsync(string name, CancellationToken cancellationToken = default)

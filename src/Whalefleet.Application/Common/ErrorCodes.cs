@@ -374,6 +374,42 @@ public static class ErrorCodes
     public const int TeamRoleAssignmentNotFound = 1516;
     #endregion
 
+    #region 1700-1799 告警与通知
+
+    /// <summary>
+    /// 告警规则不存在（HTTP 404）。
+    /// </summary>
+    public const int AlertRuleNotFound = 1700;
+
+    /// <summary>
+    /// 告警规则参数非法（阈值顺序 / 取值 / 窗口）（HTTP 400）。
+    /// </summary>
+    public const int AlertRuleInvalid = 1701;
+
+    /// <summary>
+    /// 通知渠道不存在（HTTP 404）。
+    /// </summary>
+    public const int NotificationChannelNotFound = 1702;
+
+    /// <summary>
+    /// 通知渠道测试失败（HTTP 502）。
+    /// </summary>
+    /// <remarks>
+    /// 归 502 而不是 400：请求本身合法，失败发生在与外部系统（Webhook / SMTP）交互时。
+    /// </remarks>
+    public const int NotificationChannelTestFailed = 1703;
+
+    /// <summary>
+    /// 通知不存在（HTTP 404）。
+    /// </summary>
+    public const int NotificationNotFound = 1704;
+
+    /// <summary>
+    /// 通知渠道名已被占用（HTTP 400）。
+    /// </summary>
+    public const int NotificationChannelNameAlreadyExists = 1705;
+    #endregion
+
     #region 1800-1899 仓库与镜像构建 / 推送
 
     /// <summary>
@@ -402,7 +438,9 @@ public static class ErrorCodes
     /// <summary>
     /// 未找到该地址对应的仓库凭据（HTTP 400）。
     /// </summary>
-    /// <remarks>推镜像到未登记的地址时抛出；匿名仓库除外（那要求用户显式声明「不需要凭据」）。</remarks>
+    /// <remarks>
+    /// 推镜像到未登记的地址时抛出；匿名仓库除外（那要求用户显式声明「不需要凭据」）。
+    /// </remarks>
     public const int RepositoryCredentialMissing = 1803;
 
     /// <summary>
@@ -422,7 +460,9 @@ public static class ErrorCodes
     /// <summary>
     /// 镜像构建失败（HTTP 500）。
     /// </summary>
-    /// <remarks>消息里带守护进程给出的构建错误（缺文件、语法错、基础镜像拉不动等）。</remarks>
+    /// <remarks>
+    /// 消息里带守护进程给出的构建错误（缺文件、语法错、基础镜像拉不动等）。
+    /// </remarks>
     public const int ImageBuildFailed = 1806;
 
     /// <summary>
@@ -576,47 +616,11 @@ public static class ErrorCodes
     public const int ContainerWebhookNotFound = 1915;
     #endregion
 
-    #region 1700-1799 告警与通知
-
-    /// <summary>
-    /// 告警规则不存在（HTTP 404）。
-    /// </summary>
-    public const int AlertRuleNotFound = 1700;
-
-    /// <summary>
-    /// 告警规则参数非法（阈值顺序 / 取值 / 窗口）（HTTP 400）。
-    /// </summary>
-    public const int AlertRuleInvalid = 1701;
-
-    /// <summary>
-    /// 通知渠道不存在（HTTP 404）。
-    /// </summary>
-    public const int NotificationChannelNotFound = 1702;
-
-    /// <summary>
-    /// 通知渠道测试失败（HTTP 502）。
-    /// </summary>
-    /// <remarks>
-    /// 归 502 而不是 400：请求本身合法，失败发生在与外部系统（Webhook / SMTP）交互时。
-    /// </remarks>
-    public const int NotificationChannelTestFailed = 1703;
-
-    /// <summary>
-    /// 通知不存在（HTTP 404）。
-    /// </summary>
-    public const int NotificationNotFound = 1704;
-
-    /// <summary>
-    /// 通知渠道名已被占用（HTTP 400）。
-    /// </summary>
-    public const int NotificationChannelNameAlreadyExists = 1705;
-    #endregion
-
     #region 9000-9999 服务器内部错误
 
     /// <summary>
     /// 服务器内部错误（未捕获异常，HTTP 500）。
     /// </summary>
     public const int InternalError = 9999;
-}
     #endregion
+}

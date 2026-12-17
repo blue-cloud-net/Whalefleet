@@ -28,7 +28,9 @@ public sealed record ListImagesRequest
     /// </summary>
     public int? PageSize { get; init; }
 
-    /// <summary>返回全部匹配结果，忽略分页参数。</summary>
+    /// <summary>
+    /// 返回全部匹配结果，忽略分页参数。
+    /// </summary>
     public bool Unpaged { get; init; }
 
     /// <summary>
@@ -43,7 +45,9 @@ public sealed record ListImagesRequest
     /// <summary>
     /// 排序方向；<c>desc</c>（或省略）为降序，<c>asc</c> 为升序。
     /// </summary>
-    /// <remarks>同样不校验：无法识别的值按降序处理，与「省略」行为一致。</remarks>
+    /// <remarks>
+    /// 同样不校验：无法识别的值按降序处理，与「省略」行为一致。
+    /// </remarks>
     public string? SortDir { get; init; }
 }
 
@@ -212,7 +216,9 @@ public sealed record TagImageRequest
     /// <summary>
     /// 目标仓库名（如 <c>registry.example.com/team/app</c>）；必填。
     /// </summary>
-    /// <remarks>不带标签——标签由 <see cref="Tag"/> 单独给，避免 <c>nginx:1.27:alpine</c> 那类拼接歧义。</remarks>
+    /// <remarks>
+    /// 不带标签——标签由 <see cref="Tag"/> 单独给，避免 <c>nginx:1.27:alpine</c> 那类拼接歧义。
+    /// </remarks>
     public string? Repository { get; init; }
 
     /// <summary>

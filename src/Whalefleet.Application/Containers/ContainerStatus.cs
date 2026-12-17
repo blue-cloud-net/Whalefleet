@@ -50,7 +50,7 @@ public static class ContainerStatus
     /// <returns>退出码；容器仍在运行、从未启动、或文本无法解析时返回 <see langword="null"/>。</returns>
     public static int? ParseExitCode(string? status)
     {
-        if (string.IsNullOrEmpty(status))
+        if (String.IsNullOrEmpty(status))
         {
             return null;
         }
@@ -71,7 +71,7 @@ public static class ContainerStatus
 
         var digits = status[start..end].Trim();
 
-        return int.TryParse(digits, out var code) ? code : null;
+        return Int32.TryParse(digits, out var code) ? code : null;
     }
 
     /// <summary>

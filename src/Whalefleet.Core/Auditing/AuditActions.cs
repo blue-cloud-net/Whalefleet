@@ -17,13 +17,19 @@ namespace Whalefleet.Core.Auditing;
 /// </remarks>
 public static class AuditActions
 {
-    /// <summary>导出平台备份。</summary>
+    /// <summary>
+    /// 导出平台备份。
+    /// </summary>
     public const string PlatformBackupExport = "platform.backup.export";
 
-    /// <summary>确认恢复平台备份。</summary>
+    /// <summary>
+    /// 确认恢复平台备份。
+    /// </summary>
     public const string PlatformBackupApply = "platform.backup.apply";
 
-    /// <summary>确认恢复实例接管。</summary>
+    /// <summary>
+    /// 确认恢复实例接管。
+    /// </summary>
     public const string PlatformBackupActivate = "platform.backup.activate";
 
     #region 认证（category = Authentication）
@@ -42,6 +48,7 @@ public static class AuditActions
     /// 刷新令牌被重放（旧令牌再次使用 → 该用户全部会话被撤销）。
     /// </summary>
     public const string RefreshTokenReplayed = "auth.refresh.replayed";
+
     #endregion
 
     #region 容器
@@ -150,6 +157,7 @@ public static class AuditActions
     /// 写入容器内的文件（0.14.0）。
     /// </summary>
     public const string ContainerFilesWrite = "container.files.write";
+
     #endregion
 
     #region 镜像
@@ -193,6 +201,7 @@ public static class AuditActions
     /// 导入镜像（0.14.0）。
     /// </summary>
     public const string ImageImport = "image.import";
+
     #endregion
 
     #region 数据卷 / 网络
@@ -246,6 +255,7 @@ public static class AuditActions
     /// 容器断开网络。
     /// </summary>
     public const string NetworkDisconnect = "network.disconnect";
+
     #endregion
 
     #region 编排 ComposeProject
@@ -294,6 +304,7 @@ public static class AuditActions
     /// 吊销 Webhook 令牌。
     /// </summary>
     public const string ComposeWebhookRevoke = "compose.webhook.revoke";
+
     #endregion
 
     #region 主机
@@ -312,6 +323,7 @@ public static class AuditActions
     /// 删除主机。
     /// </summary>
     public const string HostRemove = "host.remove";
+
     #endregion
 
     #region 用户与角色
@@ -425,6 +437,7 @@ public static class AuditActions
     /// 撤销角色分配。
     /// </summary>
     public const string RoleRevoke = "role.revoke";
+
     #endregion
 
     #region 审计自身
@@ -439,6 +452,8 @@ public static class AuditActions
     /// </summary>
     public const string HttpError = "http.error";
 
+    #endregion
+
     #region 告警与通知
 
     /// <summary>
@@ -450,6 +465,7 @@ public static class AuditActions
     /// 新增 / 修改 / 删除 / 测试通知渠道。
     /// </summary>
     public const string NotificationChannelUpdate = "alert.channel.update";
+
     #endregion
 
     #region 环境变量
@@ -462,6 +478,7 @@ public static class AuditActions
     /// 而审计日志会被采集器上报到集中式系统。
     /// </remarks>
     public const string VariableUpdate = "variable.update";
+
     #endregion
 
     #region 容器重建 Webhook
@@ -470,6 +487,7 @@ public static class AuditActions
     /// 由 Webhook 触发的容器重建。
     /// </summary>
     public const string ContainerWebhookRecreate = "container.webhook.recreate";
+
     #endregion
 
     #region 镜像自动更新
@@ -488,9 +506,9 @@ public static class AuditActions
     /// 镜像自动更新策略的新增 / 修改 / 删除。
     /// </summary>
     public const string ImageUpdatePolicyChange = "image.update.policy";
+
     #endregion
 }
-    #endregion
 
 /// <summary>
 /// 审计目标的类型标识（<c>target_type</c> 列）。

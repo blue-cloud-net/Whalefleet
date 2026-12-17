@@ -20,7 +20,10 @@ namespace Whalefleet.Application.Volumes;
 /// 与 <c>local</c> 会各缓存一份，等于缓存失效。</para>
 /// </remarks>
 public sealed class VolumeUsageCache
-{    /// <summary>缓存有效期。</summary>
+{
+    /// <summary>
+    /// 缓存有效期。
+    /// </summary>
     /// <remarks>
     /// 30 秒是「用户连续翻页 / 点一次刷新」与「删除卷后数字立刻变」之间的折中：
     /// 比这更短会让分页重新变得值不回票价，更长则会让删除后的数字明显滞后。

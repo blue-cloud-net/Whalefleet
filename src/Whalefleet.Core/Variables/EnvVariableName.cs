@@ -123,7 +123,7 @@ public sealed class EnvVariableName : ValueObject
     /// <param name="character">字符。</param>
     /// <returns>合法返回 <see langword="true"/>。</returns>
     private static bool IsValidStart(char character) =>
-        character is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '_';
+        character is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or '_';
 
     /// <summary>
     /// 后续字符是否合法：字母、数字或下划线。
@@ -131,5 +131,5 @@ public sealed class EnvVariableName : ValueObject
     /// <param name="character">字符。</param>
     /// <returns>合法返回 <see langword="true"/>。</returns>
     private static bool IsValidPart(char character) =>
-        character is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_';
+        character is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_';
 }

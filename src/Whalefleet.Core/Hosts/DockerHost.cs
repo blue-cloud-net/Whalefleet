@@ -9,7 +9,7 @@ namespace Whalefleet.Core.Hosts;
 /// <para><b>不做权威端点校验</b>：端点的规范形式与合法性由 <c>DockerEndpointNormalizer</c> 判定
 /// （在 Infrastructure），本实体只拒绝明显矛盾的一对（如 <c>Tcp</c> + <c>/var/run/docker.sock</c>），
 /// 避免同一套规则在两处漂移。</para>
-/// <para><b>连接缓存</b>：客户端的缓存键是「规范化连接串」，<b>不是</b> <see cref="Id"/> 或
+/// <para><b>连接缓存</b>：客户端的缓存键是「规范化连接串」，<b>不是</b> <see cref="global::Whalefleet.Core.Common.Entity{Guid}.Id"/> 或
 /// <see cref="Name"/>。因此两台主机名指向同一守护进程时会共享同一个客户端；
 /// 改动端点或凭据后必须调用 <c>IDockerClientFactory.Invalidate</c>（0.0.8 由应用服务负责）。</para>
 /// <para><b>名称不可改</b>：<see cref="Name"/> 是业务侧的主机标识（URL 与 <c>X-Host-Id</c> 都用它），
@@ -130,7 +130,9 @@ public sealed class DockerHost : FullAuditedEntity<Guid, Guid>
     /// <param name="credentials">新的凭据；为 <see langword="null"/> 时视为无认证。</param>
     /// <exception cref="ArgumentException">连接方式未知，或端点与连接方式矛盾。</exception>
     /// <exception cref="ArgumentNullException"><paramref name="endpoint"/> 为 <see langword="null"/>。</exception>
-    /// <remarks>调用方在保存后应让 <c>IDockerClientFactory</c> 中该主机的缓存客户端失效。</remarks>
+    /// <remarks>
+    /// 调用方在保存后应让 <c>IDockerClientFactory</c> 中该主机的缓存客户端失效。
+    /// </remarks>
     public void UpdateConnection(
         DockerHostType type,
         HostEndpoint endpoint,

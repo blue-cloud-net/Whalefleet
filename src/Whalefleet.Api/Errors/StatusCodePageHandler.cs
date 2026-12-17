@@ -13,7 +13,7 @@ namespace Whalefleet.Api.Errors;
 /// 这些由框架在管道末端直接产生，不经过任何 Controller，因此不会被
 /// <c>ExceptionHandlingMiddleware</c> 捕获。</para>
 /// <para><c>UseStatusCodePages</c> 本身只在「响应未开始且无响应体」时触发，
-/// <c>/healthz</c 与正常 Controller 响应不受影响；本类仍做一次防御性检查。</para>
+/// <c>/healthz</c> 与正常 Controller 响应不受影响；本类仍做一次防御性检查。</para>
 /// </remarks>
 internal static class StatusCodePageHandler
 {

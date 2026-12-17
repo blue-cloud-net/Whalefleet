@@ -7,7 +7,9 @@ using Whalefleet.Core.Auditing;
 
 namespace Whalefleet.Api.Controllers;
 
-/// <summary>仅内置全局管理员可管理实例级授权策略。</summary>
+/// <summary>
+/// 仅内置全局管理员可管理实例级授权策略。
+/// </summary>
 [ApiController]
 [Authorize]
 [Route("api/v1/admin/settings/authorization")]
@@ -16,7 +18,9 @@ public sealed class AuthorizationSettingsController(
     IPermissionChecker permissions,
     IAuditLogger audit) : ControllerBase
 {
-    /// <summary>读取实例级授权模式。</summary>
+    /// <summary>
+    /// 读取实例级授权模式。
+    /// </summary>
     [HttpPost("get")]
     public async Task<IActionResult> GetAsync(CancellationToken cancellationToken)
     {
@@ -25,9 +29,13 @@ public sealed class AuthorizationSettingsController(
             await settings.GetModeAsync(cancellationToken).ConfigureAwait(false))));
     }
 
-    /// <summary>保存模式并记录安全审计。</summary>
+    /// <summary>
+    /// 保存模式并记录安全审计。
+    /// </summary>
     [HttpPost("update")]
-    public async Task<IActionResult> UpdateAsync([FromBody] AuthorizationSettingsRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> UpdateAsync(
+        [FromBody] AuthorizationSettingsRequest request,
+        CancellationToken cancellationToken)
     {
         await this.EnsureAdminAsync(cancellationToken).ConfigureAwait(false);
         if (request.ContainerPermissionMode is not ("inheritHost" or "requireAssignment"))
@@ -52,6 +60,8 @@ public sealed class AuthorizationSettingsController(
     }
 }
 
-/// <summary>实例级容器授权策略。</summary>
+/// <summary>
+/// 实例级容器授权策略。
+/// </summary>
 /// <param name="ContainerPermissionMode">inheritHost 或 requireAssignment。</param>
 public sealed record AuthorizationSettingsRequest(string ContainerPermissionMode);

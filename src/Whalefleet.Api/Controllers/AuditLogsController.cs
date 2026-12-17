@@ -153,7 +153,10 @@ public sealed class AuditLogsController : ControllerBase
             .ExportAsync(category, request, hostId: null, cancellationToken)
             .ConfigureAwait(false);
 
-        var stamp = _clock.GetUtcNow().UtcDateTime.ToString("yyyyMMdd-HHmm", System.Globalization.CultureInfo.InvariantCulture);
+        var stamp = _clock
+            .GetUtcNow()
+            .UtcDateTime
+            .ToString("yyyyMMdd-HHmm", System.Globalization.CultureInfo.InvariantCulture);
 
         this.Response.ContentType = "text/csv; charset=utf-8";
         this.Response.Headers.ContentDisposition = $"attachment; filename=\"audit-{slug}-{stamp}.csv\"";

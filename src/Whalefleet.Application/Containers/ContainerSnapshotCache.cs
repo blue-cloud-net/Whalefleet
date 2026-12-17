@@ -27,7 +27,9 @@ namespace Whalefleet.Application.Containers;
 /// </remarks>
 public sealed class ContainerSnapshotCache
 {
-    /// <summary>缓存有效期。</summary>
+    /// <summary>
+    /// 缓存有效期。
+    /// </summary>
     /// <remarks>
     /// 5 秒 = 前端的轮询间隔（<c>POLL_INTERVAL = 5000</c>）。比它更短会让切筛选
     /// 重新变得值不回票价，更长则会让「容器在别处被停掉」迟迟反映不出来。
@@ -179,7 +181,7 @@ public sealed class ContainerSnapshotCache
     private static string Normalize(string hostId) => hostId.Trim().ToLowerInvariant();
 
     private static BucketKey KeyOf(string hostId, bool includeStopped, string? project) =>
-        new(Normalize(hostId), includeStopped, project?.Trim().ToLowerInvariant() ?? string.Empty);
+        new(Normalize(hostId), includeStopped, project?.Trim().ToLowerInvariant() ?? String.Empty);
 
     /// <summary>
     /// 一个缓存桶：某台主机的某一种「是否含已停止容器 × 项目」口径。

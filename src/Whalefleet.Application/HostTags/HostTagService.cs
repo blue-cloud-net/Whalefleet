@@ -45,7 +45,9 @@ public sealed class HostTagService
     /// </summary>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>按名称升序的标签列表。</returns>
-    /// <remarks>不做分页：标签由人工维护，现实里是十几个；加 <c>pageIndex</c> 只会让调用方多一层判断。</remarks>
+    /// <remarks>
+    /// 不做分页：标签由人工维护，现实里是十几个；加 <c>pageIndex</c> 只会让调用方多一层判断。
+    /// </remarks>
     public async Task<IReadOnlyList<HostTagSummary>> ListAsync(
         CancellationToken cancellationToken = default)
     {

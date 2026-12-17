@@ -23,6 +23,16 @@ public sealed record AlertRuleDto(
 /// 新建告警规则的请求。
 /// </summary>
 /// <param name="Host">主机名；空表示全局规则。**不叫 hostId**：请求体里没有主机主键。</param>
+/// <param name="Kind">规则类型。</param>
+/// <param name="Enabled">是否启用。</param>
+/// <param name="InfoThreshold">info 级阈值；事件型规则（主机离线）为 <see langword="null"/>。</param>
+/// <param name="WarningThreshold">warning 级阈值；事件型规则（主机离线）为 <see langword="null"/>。</param>
+/// <param name="CriticalThreshold">critical 级阈值；事件型规则（主机离线）为 <see langword="null"/>。</param>
+/// <param name="Severity">事件型规则使用的固定严重度（主机离线）；阈值型规则忽略本字段。</param>
+/// <param name="ConsecutiveSamples">连续多少个采样命中才触发，用于压掉瞬时毛刺。</param>
+/// <param name="WindowSeconds">统计窗口（秒）；仅登录失败激增使用，其余为 <see langword="null"/>。</param>
+/// <param name="CooldownSeconds">冷却期（秒）：同一规则在同一目标上触发后，该窗口内不再重复触发。</param>
+/// <param name="ChannelIds">触发后要通知的渠道标识列表。</param>
 public sealed record CreateAlertRuleRequest(
     string? Host,
     string Kind,
@@ -89,7 +99,12 @@ public sealed record NotificationChannelDto(
 /// 新建 / 更新通知渠道的请求。
 /// </summary>
 /// <param name="Id">更新时必填；新建为 <see langword="null"/>。</param>
+/// <param name="Name">渠道名称。</param>
+/// <param name="Kind">渠道类型（Webhook / Email）。</param>
+/// <param name="Enabled">是否启用。</param>
+/// <param name="WebhookUrl">Webhook 地址；邮件渠道为 <see langword="null"/>。</param>
 /// <param name="WebhookBearerToken">更新时可省略，表示保留原令牌。</param>
+/// <param name="EmailRecipients">邮件收件人列表；Webhook 渠道为 <see langword="null"/>。</param>
 public sealed record SaveNotificationChannelRequest(
     Guid? Id,
     string Name,

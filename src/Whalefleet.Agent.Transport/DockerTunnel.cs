@@ -3,15 +3,32 @@ using System.Net.Sockets;
 
 namespace Whalefleet.Agent.Transport;
 
-/// <summary>一条管理会话内的 Docker 字节流。只有平台侧可以发起打开。</summary>
+/// <summary>
+/// 一条管理会话内的 Docker 字节流。只有平台侧可以发起打开。
+/// </summary>
 public sealed class DockerTunnel(
     Guid sessionId,
     Func<TunnelFrame, CancellationToken, Task> send,
     string? localSocketPath = null) : IDisposable
 {
+    /// <summary>
+    /// 隧道协议版本号。
+    /// </summary>
     public const int ProtocolVersion = 1;
+
+    /// <summary>
+    /// 单个数据帧的最大字节数。
+    /// </summary>
     public const int ChunkSize = 16 * 1024;
+
+    /// <summary>
+    /// 流量控制窗口大小：未确认的帧数上限。
+    /// </summary>
     public const int WindowSize = 4;
+
+    /// <summary>
+    /// 单个会话允许并存的最大流数量。
+    /// </summary>
     public const int StreamLimit = 64;
 
     private readonly ConcurrentDictionary<int, TunnelStream> _streams = new();
@@ -20,8 +37,16 @@ public sealed class DockerTunnel(
     private int _streamCount;
     private int _disposed;
 
+    /// <summary>
+    /// 会话标识：帧按它归属到具体会话。
+    /// </summary>
     public Guid SessionId { get; } = sessionId;
 
+    /// <summary>
+    /// 打开一条新的 Docker 字节流。
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>已建立的流；需等待远端确认后才可读写。</returns>
     public async Task<TunnelStream> OpenAsync(CancellationToken cancellationToken)
     {
         if (localSocketPath is not null)
@@ -44,6 +69,10 @@ public sealed class DockerTunnel(
         }
     }
 
+    /// <summary>
+    /// 处理收到的一帧：按流号分发，必要时结束整个会话。
+    /// </summary>
+    /// <param name="frame">收到的帧。</param>
     public void Receive(TunnelFrame frame)
     {
         if (frame.SessionId != this.SessionId || frame.StreamId <= 0 || _closed.IsCancellationRequested)
@@ -150,7 +179,9 @@ public sealed class DockerTunnel(
         {
             try
             {
-                await this.SendAsync(new(this.SessionId, id, TunnelFrameKind.Reset), _closed.Token).ConfigureAwait(false);
+                await this.SendAsync(
+                    new(this.SessionId, id, TunnelFrameKind.Reset),
+                    _closed.Token).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is IOException or OperationCanceledException)
             {

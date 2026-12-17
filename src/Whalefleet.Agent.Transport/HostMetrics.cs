@@ -122,10 +122,29 @@ public sealed record MetricItemStatus(string Item, string State, string? Reason 
 /// </summary>
 public static class MetricItems
 {
+    /// <summary>
+    /// CPU 使用率指标项名。
+    /// </summary>
     public const string Cpu = "cpu";
+
+    /// <summary>
+    /// 内存使用量指标项名。
+    /// </summary>
     public const string Memory = "memory";
+
+    /// <summary>
+    /// 负载指标项名。
+    /// </summary>
     public const string Load = "load";
+
+    /// <summary>
+    /// 磁盘使用量指标项名。
+    /// </summary>
     public const string Disk = "disk";
+
+    /// <summary>
+    /// 网络流量指标项名。
+    /// </summary>
     public const string Network = "network";
 }
 
@@ -134,11 +153,34 @@ public static class MetricItems
 /// </summary>
 public static class MetricItemStates
 {
+    /// <summary>
+    /// 采样成功且数值有效。
+    /// </summary>
     public const string Ok = "ok";
+
+    /// <summary>
+    /// 数据源缺失（例如未挂载只读映射）。
+    /// </summary>
     public const string Missing = "missing";
+
+    /// <summary>
+    /// 当前平台不支持该指标。
+    /// </summary>
     public const string Unsupported = "unsupported";
+
+    /// <summary>
+    /// 尚未收到第一份采样。
+    /// </summary>
     public const string AwaitingSample = "awaiting-sample";
+
+    /// <summary>
+    /// 该指标已被显式关闭。
+    /// </summary>
     public const string Disabled = "disabled";
+
+    /// <summary>
+    /// 采样过程失败。
+    /// </summary>
     public const string Failed = "failed";
 }
 
@@ -151,31 +193,49 @@ public static class MetricItemStates
 /// </remarks>
 public static class MetricItemReasons
 {
-    /// <summary>采集未开启（配置里 <c>Enabled=false</c>）。</summary>
+    /// <summary>
+    /// 采集未开启（配置里 <c>Enabled=false</c>）。
+    /// </summary>
     public const string CollectionDisabled = "collection-disabled";
 
-    /// <summary>缺少只读映射（容器里那个路径根本不存在）。</summary>
+    /// <summary>
+    /// 缺少只读映射（容器里那个路径根本不存在）。
+    /// </summary>
     public const string NotMounted = "not-mounted";
 
-    /// <summary>权限不足（映射存在但读不了）。</summary>
+    /// <summary>
+    /// 权限不足（映射存在但读不了）。
+    /// </summary>
     public const string PermissionDenied = "permission-denied";
 
-    /// <summary>路径配置与实际不符（挂的目录不是 Docker 数据根目录所在的文件系统）。</summary>
+    /// <summary>
+    /// 路径配置与实际不符（挂的目录不是 Docker 数据根目录所在的文件系统）。
+    /// </summary>
     public const string PathMismatch = "path-mismatch";
 
-    /// <summary>配置的网卡不存在。</summary>
+    /// <summary>
+    /// 配置的网卡不存在。
+    /// </summary>
     public const string InterfaceMissing = "interface-missing";
 
-    /// <summary>旧 Agent 不具备该能力。</summary>
+    /// <summary>
+    /// 旧 Agent 不具备该能力。
+    /// </summary>
     public const string AgentTooOld = "agent-too-old";
 
-    /// <summary>当前平台 / 部署方式不支持该采集。</summary>
+    /// <summary>
+    /// 当前平台 / 部署方式不支持该采集。
+    /// </summary>
     public const string UnsupportedPlatform = "unsupported-platform";
 
-    /// <summary>还需要下一份样本才能算出（区间型指标的第一帧）。</summary>
+    /// <summary>
+    /// 还需要下一份样本才能算出（区间型指标的第一帧）。
+    /// </summary>
     public const string AwaitingSample = "awaiting-sample";
 
-    /// <summary>内容解析失败。</summary>
+    /// <summary>
+    /// 内容解析失败。
+    /// </summary>
     public const string ParseFailed = "parse-failed";
 }
 
@@ -190,9 +250,13 @@ public static class MetricItemReasons
 /// </remarks>
 public static class MetricSources
 {
-    /// <summary>Agent 直连（平台主动拉取）。</summary>
+    /// <summary>
+    /// Agent 直连（平台主动拉取）。
+    /// </summary>
     public const string AgentDirect = "agent-direct";
 
-    /// <summary>Agent Edge（Agent 主动上报）。</summary>
+    /// <summary>
+    /// Agent Edge（Agent 主动上报）。
+    /// </summary>
     public const string AgentEdge = "agent-edge";
 }

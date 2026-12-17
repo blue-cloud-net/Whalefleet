@@ -1,4 +1,3 @@
-using Whalefleet.Application.Containers;
 using Docker.DotNet;
 using Docker.DotNet.Models;
 
@@ -6,12 +5,13 @@ using Microsoft.Extensions.Logging;
 
 using Whalefleet.Application.Abstractions;
 using Whalefleet.Application.Common;
-using Whalefleet.Application.Operations;
-using Whalefleet.Application.Webhooks;
+using Whalefleet.Application.Containers;
 using Whalefleet.Application.Docker;
+using Whalefleet.Application.Operations;
 using Whalefleet.Application.Variables;
-using Whalefleet.Core.Permissions;
+using Whalefleet.Application.Webhooks;
 using Whalefleet.Core.Composes;
+using Whalefleet.Core.Permissions;
 
 namespace Whalefleet.Application.Composes;
 
@@ -71,7 +71,9 @@ public sealed class ComposeProjectService
     /// 初始化编排用例。
     /// </summary>
     /// <param name="accessor">主机访问器。</param>
+    /// <param name="authorization">容器授权服务（编排写操作的授权判定）。</param>
     /// <param name="repository">Compose 项目仓储。</param>
+    /// <param name="variables">环境变量用例（解析编排里的变量引用）。</param>
     /// <param name="tasks">任务登记表。</param>
     /// <param name="queue">任务队列。</param>
     /// <param name="permissions">权限判定。</param>
@@ -81,7 +83,8 @@ public sealed class ComposeProjectService
     /// <param name="logger">日志。</param>
     /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
     public ComposeProjectService(
-        IDockerHostAccessor accessor, ContainerAuthorizationService authorization,
+        IDockerHostAccessor accessor,
+        ContainerAuthorizationService authorization,
         IComposeProjectRepository repository,
         EnvVariableService variables,
         ResourceTaskRegistry<ComposeOperationResult> tasks,
@@ -143,12 +146,19 @@ public sealed class ComposeProjectService
             var visible = new List<ContainerListResponse>();
             foreach (var container in project.Containers)
             {
-                var effective = await _authorization.GetPermissionsAsync(hostId, container.ID, cancellationToken).ConfigureAwait(false);
-                if (effective.Contains(Permission.ContainerRead)) visible.Add(container);
+                var effective = await _authorization
+                    .GetPermissionsAsync(hostId, container.ID, cancellationToken)
+                    .ConfigureAwait(false);
+                if (effective.Contains(Permission.ContainerRead))
+                {
+                    visible.Add(container);
+                }
             }
+
             project.Containers.Clear();
             project.Containers.AddRange(visible);
         }
+
         var recorded = await _repository.ListByHostAsync(host.Id, cancellationToken).ConfigureAwait(false);
 
         var summaries = Merge(discovered, recorded);
@@ -209,12 +219,19 @@ public sealed class ComposeProjectService
             var visible = new List<ContainerListResponse>();
             foreach (var container in project.Containers)
             {
-                var effective = await _authorization.GetPermissionsAsync(hostId, container.ID, cancellationToken).ConfigureAwait(false);
-                if (effective.Contains(Permission.ContainerRead)) visible.Add(container);
+                var effective = await _authorization
+                    .GetPermissionsAsync(hostId, container.ID, cancellationToken)
+                    .ConfigureAwait(false);
+                if (effective.Contains(Permission.ContainerRead))
+                {
+                    visible.Add(container);
+                }
             }
+
             project.Containers.Clear();
             project.Containers.AddRange(visible);
         }
+
         var recordedList = new List<ComposeProject>();
 
         if (recorded is not null)
@@ -223,7 +240,8 @@ public sealed class ComposeProjectService
         }
 
         var summaries = Merge(discovered, recordedList);
-        var summary = summaries.FirstOrDefault(item => String.Equals(item.Name, name, StringComparison.Ordinal)) ?? throw new BusinessException(ErrorCodes.ComposeNotFound, $"编排 Compose 项目「{name}」不存在");
+        var summary = summaries.FirstOrDefault(item => String.Equals(item.Name, name, StringComparison.Ordinal))
+            ?? throw new BusinessException(ErrorCodes.ComposeNotFound, $"编排 Compose 项目「{name}」不存在");
 
         var services = await ListServicesAsync(client, name, recorded, cancellationToken)
             .ConfigureAwait(false);
@@ -235,9 +253,16 @@ public sealed class ComposeProjectService
                 visibleServices.Add(service);
                 continue;
             }
-            var effective = await _authorization.GetPermissionsAsync(hostId, service.ContainerId, cancellationToken).ConfigureAwait(false);
-            if (effective.Contains(Permission.ContainerRead)) visibleServices.Add(service);
+
+            var effective = await _authorization
+                .GetPermissionsAsync(hostId, service.ContainerId, cancellationToken)
+                .ConfigureAwait(false);
+            if (effective.Contains(Permission.ContainerRead))
+            {
+                visibleServices.Add(service);
+            }
         }
+
         services = visibleServices;
 
         var warnings = new List<string>();
@@ -338,7 +363,13 @@ public sealed class ComposeProjectService
 
         await this.EnsureNotBusyAsync(host.Name, name).ConfigureAwait(false);
 
-        _tasks.TryRegister(taskId, host.Name, ResourceKinds.Compose, name, ComposeOperations.Deploy, _timeProvider.GetUtcNow().UtcDateTime);
+        _tasks.TryRegister(
+            taskId,
+            host.Name,
+            ResourceKinds.Compose,
+            name,
+            ComposeOperations.Deploy,
+            _timeProvider.GetUtcNow().UtcDateTime);
 
         // 先落库再入队：后台任务可能立刻开始，而它需要读到这份 YAML。
         // 写库失败必须撤销登记——否则这个 Compose 项目会被「占住」到 TTL 结束，
@@ -419,7 +450,13 @@ public sealed class ComposeProjectService
 
         await this.EnsureNotBusyAsync(host.Name, name).ConfigureAwait(false);
 
-        _tasks.TryRegister(taskId, host.Name, ResourceKinds.Compose, name, ComposeOperations.Update, _timeProvider.GetUtcNow().UtcDateTime);
+        _tasks.TryRegister(
+            taskId,
+            host.Name,
+            ResourceKinds.Compose,
+            name,
+            ComposeOperations.Update,
+            _timeProvider.GetUtcNow().UtcDateTime);
 
         existing.ReplaceContent(content);
 
@@ -479,7 +516,13 @@ public sealed class ComposeProjectService
 
         await this.EnsureNotBusyAsync(host.Name, name).ConfigureAwait(false);
 
-        _tasks.TryRegister(taskId, host.Name, ResourceKinds.Compose, name, ComposeOperations.Stop, _timeProvider.GetUtcNow().UtcDateTime);
+        _tasks.TryRegister(
+            taskId,
+            host.Name,
+            ResourceKinds.Compose,
+            name,
+            ComposeOperations.Stop,
+            _timeProvider.GetUtcNow().UtcDateTime);
 
         this.Enqueue(taskId, host.Name, name, ComposeOperations.Stop, null, false, false, false);
 
@@ -511,7 +554,13 @@ public sealed class ComposeProjectService
 
         await this.EnsureNotBusyAsync(host.Name, name).ConfigureAwait(false);
 
-        _tasks.TryRegister(taskId, host.Name, ResourceKinds.Compose, name, ComposeOperations.Remove, _timeProvider.GetUtcNow().UtcDateTime);
+        _tasks.TryRegister(
+            taskId,
+            host.Name,
+            ResourceKinds.Compose,
+            name,
+            ComposeOperations.Remove,
+            _timeProvider.GetUtcNow().UtcDateTime);
 
         this.Enqueue(
             taskId,
@@ -560,7 +609,7 @@ public sealed class ComposeProjectService
         var name = RequireName(request.Name);
         var host = await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false);
 
-        await EnsureWritePermissionAsync(host.Id, cancellationToken).ConfigureAwait(false);
+        await this.EnsureWritePermissionAsync(host.Id, cancellationToken).ConfigureAwait(false);
 
         var recorded = await _repository
             .FindByHostAndNameAsync(host.Id, name, cancellationToken)

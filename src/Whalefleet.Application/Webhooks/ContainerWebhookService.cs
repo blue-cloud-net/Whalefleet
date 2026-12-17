@@ -205,7 +205,12 @@ public sealed class ContainerWebhookService
 
         if (webhook is null)
         {
-            webhook = ContainerWebhook.Register(Guid.NewGuid(), host.Id, containerName, hash, token[.._tokenHintLength]);
+            webhook = ContainerWebhook.Register(
+                Guid.NewGuid(),
+                host.Id,
+                containerName,
+                hash,
+                token[.._tokenHintLength]);
             await _repository.AddAsync(webhook, cancellationToken).ConfigureAwait(false);
         }
         else
@@ -428,7 +433,10 @@ public sealed class ContainerWebhookService
                 return;
             }
 
-            await Task.Delay(TimeSpan.FromMilliseconds(_waitPollIntervalMs), _timeProvider, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(
+                TimeSpan.FromMilliseconds(_waitPollIntervalMs),
+                _timeProvider,
+                cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -9,7 +9,10 @@ internal static class ResourceUploadLimit
 {
     private static readonly object _requestLimit = new();
 
-    public static async Task<long> GetAsync(HttpContext context, long deploymentLimit, CancellationToken cancellationToken)
+    public static async Task<long> GetAsync(
+        HttpContext context,
+        long deploymentLimit,
+        CancellationToken cancellationToken)
     {
         if (context.Items.TryGetValue(_requestLimit, out var stored) && stored is long limit)
         {

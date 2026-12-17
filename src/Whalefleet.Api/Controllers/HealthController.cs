@@ -31,7 +31,8 @@ public sealed class HealthController : ControllerBase
     /// 初始化 Controller。
     /// </summary>
     /// <param name="healthChecks">健康检查服务。</param>
-    /// <exception cref="ArgumentNullException"><paramref name="healthChecks"/> 为 <see langword="null"/>。</exception>
+    /// <param name="clock">时间源（用于生成健康检查报告的时间戳）。</param>
+    /// <exception cref="ArgumentNullException"><paramref name="healthChecks"/> 或 <paramref name="clock"/> 为 <see langword="null"/>。</exception>
     public HealthController(HealthCheckService healthChecks, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(healthChecks);

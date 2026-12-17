@@ -71,7 +71,7 @@ internal sealed class SqliteRefreshTokenRepository : RepositoryBase<RefreshToken
             expires_at = @ExpiresAt,
             rotated_at = @UtcNow
         WHERE id = @Id AND revoked_at IS NULL AND expires_at > @UtcNow
-            AND {SqliteSiteSettingsStore.SessionWithinPolicy}
+            AND {SqliteSiteSettingsStore._sessionWithinPolicy}
         """;
 
     // 指纹变化时覆盖（只记录、不判定）。
@@ -146,7 +146,10 @@ internal sealed class SqliteRefreshTokenRepository : RepositoryBase<RefreshToken
         Guid id,
         CancellationToken cancellationToken) =>
         connection.QuerySingleOrDefaultAsync<RefreshToken>(
-            new CommandDefinition(_selectByIdSql, new { Id = id.ToStorageText() }, cancellationToken: cancellationToken));
+            new CommandDefinition(
+                _selectByIdSql,
+                new { Id = id.ToStorageText() },
+                cancellationToken: cancellationToken));
 
     /// <inheritdoc />
     protected override string QueryAllSql => _queryAllSql;
@@ -165,7 +168,10 @@ internal sealed class SqliteRefreshTokenRepository : RepositoryBase<RefreshToken
             await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
 
             var affected = await connection.ExecuteAsync(
-                new CommandDefinition(_deleteByIdSql, new { Id = id.ToStorageText() }, cancellationToken: cancellationToken))
+                new CommandDefinition(
+                    _deleteByIdSql,
+                    new { Id = id.ToStorageText() },
+                    cancellationToken: cancellationToken))
                 .ConfigureAwait(false);
 
             return affected == 1;
@@ -189,7 +195,10 @@ internal sealed class SqliteRefreshTokenRepository : RepositoryBase<RefreshToken
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         return await connection.QuerySingleOrDefaultAsync<RefreshToken>(
-            new CommandDefinition(_selectByHashSql, new { TokenHash = tokenHash }, cancellationToken: cancellationToken))
+            new CommandDefinition(
+                _selectByHashSql,
+                new { TokenHash = tokenHash },
+                cancellationToken: cancellationToken))
             .ConfigureAwait(false);
     }
 

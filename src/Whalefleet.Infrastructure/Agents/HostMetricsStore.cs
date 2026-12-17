@@ -27,7 +27,9 @@ namespace Whalefleet.Infrastructure.Agents;
 /// </remarks>
 public sealed class HostMetricsStore(IMetricsRegistry registry, TimeProvider time) : IHostMetricsStore
 {
-    /// <summary>环形缓冲保留的采样点数。</summary>
+    /// <summary>
+    /// 环形缓冲保留的采样点数。
+    /// </summary>
     public const int HistoryLimit = 60;
 
     private readonly ConcurrentDictionary<EntryKey, Entry> _entries = new();
@@ -142,7 +144,7 @@ public sealed class HostMetricsStore(IMetricsRegistry registry, TimeProvider tim
     /// </remarks>
     private Entry? ActiveEntry(string hostName)
     {
-        if (string.IsNullOrWhiteSpace(hostName))
+        if (String.IsNullOrWhiteSpace(hostName))
         {
             return null;
         }
@@ -151,7 +153,7 @@ public sealed class HostMetricsStore(IMetricsRegistry registry, TimeProvider tim
 
         foreach (Entry entry in this._entries.Values)
         {
-            if (!string.Equals(entry.HostName, hostName, StringComparison.Ordinal))
+            if (!String.Equals(entry.HostName, hostName, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -178,7 +180,7 @@ public sealed class HostMetricsStore(IMetricsRegistry registry, TimeProvider tim
 
         foreach ((EntryKey key, Entry entry) in this._entries)
         {
-            if (key == excluded || !string.Equals(entry.HostName, hostName, StringComparison.Ordinal))
+            if (key == excluded || !String.Equals(entry.HostName, hostName, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -309,7 +311,7 @@ public sealed class HostMetricsStore(IMetricsRegistry registry, TimeProvider tim
         double elapsed = sample.TimeSeconds - previous.TimeSeconds;
 
         // 无有效时间间隔。
-        if (!double.IsFinite(elapsed) || elapsed <= 0)
+        if (!Double.IsFinite(elapsed) || elapsed <= 0)
         {
             return (null, null);
         }
@@ -341,7 +343,7 @@ public sealed class HostMetricsStore(IMetricsRegistry registry, TimeProvider tim
             double tx = item.TxBytes - previousItem.TxBytes;
 
             // 计数回退：计数器被重置过（换卡、重启、Agent 重连）。
-            if (!double.IsFinite(rx) || !double.IsFinite(tx) || rx < 0 || tx < 0)
+            if (!Double.IsFinite(rx) || !Double.IsFinite(tx) || rx < 0 || tx < 0)
             {
                 return (null, null);
             }
@@ -422,7 +424,7 @@ public sealed class HostMetricsStore(IMetricsRegistry registry, TimeProvider tim
         HostDiskSnapshot? disk = snapshot.Disk;
 
         // 路径为空 ⇒ 没有可用的 device 标签值（标签值不能为空串）⇒ 不写。
-        if (disk is null || string.IsNullOrEmpty(disk.Path))
+        if (disk is null || String.IsNullOrEmpty(disk.Path))
         {
             return;
         }
@@ -451,7 +453,7 @@ public sealed class HostMetricsStore(IMetricsRegistry registry, TimeProvider tim
 
         foreach (HostNetworkSnapshot nic in snapshot.Network)
         {
-            if (string.IsNullOrEmpty(nic.Name))
+            if (String.IsNullOrEmpty(nic.Name))
             {
                 continue;
             }
@@ -483,7 +485,9 @@ public sealed class HostMetricsStore(IMetricsRegistry registry, TimeProvider tim
         series.Add((name, labels));
     }
 
-    /// <summary>条目键：主机名 + 采集来源。</summary>
+    /// <summary>
+    /// 条目键：主机名 + 采集来源。
+    /// </summary>
     /// <param name="HostName">主机名。</param>
     /// <param name="Source">采集来源。</param>
     private readonly record struct EntryKey(string HostName, string Source);
@@ -502,10 +506,14 @@ public sealed class HostMetricsStore(IMetricsRegistry registry, TimeProvider tim
             this.Source = source;
         }
 
-        /// <summary>主机名。</summary>
+        /// <summary>
+        /// 主机名。
+        /// </summary>
         public string HostName { get; }
 
-        /// <summary>采集来源。</summary>
+        /// <summary>
+        /// 采集来源。
+        /// </summary>
         public string Source { get; }
 
         public HostMetricsSnapshot? Latest
@@ -553,7 +561,9 @@ public sealed class HostMetricsStore(IMetricsRegistry registry, TimeProvider tim
             }
         }
 
-        /// <summary>本主机已写入指标仓储的序列（清理时按它们逐条删除）。</summary>
+        /// <summary>
+        /// 本主机已写入指标仓储的序列（清理时按它们逐条删除）。
+        /// </summary>
         public IReadOnlyList<(string Name, MetricLabels Labels)> Series
         {
             get

@@ -71,6 +71,8 @@ public interface IRepository<TEntity, in TId>
     /// <param name="id">实体主键。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>确实删除了 1 行返回 <see langword="true"/>；实体不存在（或已软删除）返回 <see langword="false"/>。</returns>
-    /// <remarks>幂等：对已软删除的实体再次调用不会报错，只是返回 <see langword="false"/>。</remarks>
+    /// <remarks>
+    /// 幂等：对已软删除的实体再次调用不会报错，只是返回 <see langword="false"/>。
+    /// </remarks>
     Task<bool> RemoveByIdAsync(TId id, CancellationToken cancellationToken = default);
 }

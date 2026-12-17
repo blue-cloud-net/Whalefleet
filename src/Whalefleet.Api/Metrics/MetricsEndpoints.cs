@@ -20,7 +20,7 @@ namespace Whalefleet.Api.Metrics;
 /// </remarks>
 public static class MetricsEndpoints
 {
-    private const string BearerPrefix = "Bearer ";
+    private const string _bearerPrefix = "Bearer ";
 
     /// <summary>
     /// 注册 <c>GET /metrics</c> 端点。
@@ -64,17 +64,17 @@ public static class MetricsEndpoints
     {
         string header = request.Headers.Authorization.ToString();
 
-        if (string.IsNullOrEmpty(header))
+        if (String.IsNullOrEmpty(header))
         {
             return null;
         }
 
-        if (!header.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase))
+        if (!header.StartsWith(_bearerPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        return header[BearerPrefix.Length..].Trim();
+        return header[_bearerPrefix.Length..].Trim();
     }
 
     private static bool TokenMatches(string expected, string? presented)

@@ -46,7 +46,9 @@ public sealed partial class ContainerService
     /// <summary>
     /// 列表每页条数上限。
     /// </summary>
-    /// <remarks>上限用于挡住「pageSize=100000」这种把整台宿主机容器一次吐出去的要求，避免响应体失控。</remarks>
+    /// <remarks>
+    /// 上限用于挡住「pageSize=100000」这种把整台宿主机容器一次吐出去的要求，避免响应体失控。
+    /// </remarks>
     private const int _maxPageSize = 100;
 
     /// <summary>
@@ -90,13 +92,18 @@ public sealed partial class ContainerService
     /// <param name="accessor">主机访问器（解析主机并取得 Docker 客户端）。</param>
     /// <param name="audit">审计日志（活动日志的数据源）。</param>
     /// <param name="logger">日志。</param>
+    /// <param name="authorization">容器授权服务（主机级 / 容器级操作的授权判定）。</param>
+    /// <param name="coordinator">容器分配协调器（按主机串行化分配变更）。</param>
+    /// <param name="assignmentStore">容器分配存储。</param>
     /// <param name="snapshots">容器列表快照缓存（复用短窗口内的守护进程列表，避免每次筛选都重拉全量）。</param>
     /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
     public ContainerService(
         IDockerHostAccessor accessor,
         IAuditLogger audit,
         ILogger<ContainerService> logger,
-        ContainerAuthorizationService authorization, ContainerAssignmentCoordinator coordinator, IContainerAssignmentStore assignmentStore,
+        ContainerAuthorizationService authorization,
+        ContainerAssignmentCoordinator coordinator,
+        IContainerAssignmentStore assignmentStore,
         ContainerSnapshotCache snapshots)
     {
         ArgumentNullException.ThrowIfNull(accessor);
@@ -113,8 +120,13 @@ public sealed partial class ContainerService
         _logger = logger;
     }
 
-    /// <summary>在开始下载前验证容器 read 权限。</summary>
-    public Task<string> AuthorizeReadAsync(string hostId, string containerId, CancellationToken cancellationToken = default) =>
+    /// <summary>
+    /// 在开始下载前验证容器 read 权限。
+    /// </summary>
+    public Task<string> AuthorizeReadAsync(
+        string hostId,
+        string containerId,
+        CancellationToken cancellationToken = default) =>
         _authorization.EnsureAsync(hostId, containerId, Permission.ContainerRead, cancellationToken);
 
     /// <summary>
@@ -144,7 +156,9 @@ public sealed partial class ContainerService
         // 分面计数包含项目、标签、搜索及权限过滤，当前状态仅影响分页结果。
         var scoped = await this.FetchContainersAsync(hostId, project, cancellationToken).ConfigureAwait(false);
         var matching = ApplySearch(scoped, request.Search, request.Label);
-        var (visible, effectivePermissions) = await this.FilterVisibleAsync(hostId, matching, cancellationToken).ConfigureAwait(false);
+        var (visible, effectivePermissions) = await this
+            .FilterVisibleAsync(hostId, matching, cancellationToken)
+            .ConfigureAwait(false);
         var counts = CountFacets(visible);
         var filtered = ApplyState(visible, filter);
 
@@ -154,7 +168,9 @@ public sealed partial class ContainerService
         var ordered = Sort(filtered, request.SortBy, request.SortDir);
 
         var pageIndex = request.Unpaged ? 0 : Math.Max(request.PageIndex ?? 0, 0);
-        var pageSize = request.Unpaged ? ordered.Count : Math.Clamp(request.PageSize ?? _defaultPageSize, 1, _maxPageSize);
+        var pageSize = request.Unpaged
+            ? ordered.Count
+            : Math.Clamp(request.PageSize ?? _defaultPageSize, 1, _maxPageSize);
 
         _logger.LogDebug(
             "主机 {HostId} 容器列表：共 {Total} 个（状态={State}，搜索={Search}，项目={Project}，排序={SortBy}/{SortDir}），返回第 {PageIndex} 页（每页 {PageSize}）",
@@ -169,7 +185,10 @@ public sealed partial class ContainerService
             pageSize);
 
         return new ContainerListResult(
-            [.. ordered.Skip(pageIndex * pageSize).Take(pageSize).Select(item => MapSummary(item) with { EffectivePermissions = [.. effectivePermissions[item.ID]] })],
+            [.. ordered
+                .Skip(pageIndex * pageSize)
+                .Take(pageSize)
+                .Select(item => MapSummary(item) with { EffectivePermissions = [.. effectivePermissions[item.ID]] })],
             ordered.Count,
             pageIndex,
             pageSize,
@@ -422,7 +441,8 @@ public sealed partial class ContainerService
     /// ⚠️ **过滤先于计数**：不可见的容器既不出现在结果里，也不计入任何计数，
     /// 否则「这台机器上有几个看不见的容器」本身就是信息泄露。
     /// </remarks>
-    private async Task<(List<ContainerListResponse> Visible, Dictionary<string, IReadOnlySet<string>> Permissions)> FilterVisibleAsync(
+    private async Task<(List<ContainerListResponse> Visible, Dictionary<string, IReadOnlySet<string>> Permissions)>
+        FilterVisibleAsync(
         string hostId,
         IReadOnlyList<ContainerListResponse> containers,
         CancellationToken cancellationToken)
@@ -433,7 +453,9 @@ public sealed partial class ContainerService
 
         foreach (var container in containers)
         {
-            var effective = await _authorization.GetPermissionsAsync(host.Id, container.ID, cancellationToken).ConfigureAwait(false);
+            var effective = await _authorization
+                .GetPermissionsAsync(host.Id, container.ID, cancellationToken)
+                .ConfigureAwait(false);
             if (effective.Contains(Permission.ContainerRead))
             {
                 effectivePermissions[container.ID] = effective;
@@ -577,7 +599,7 @@ public sealed partial class ContainerService
             // ⚠️ **按项目统计与四档计数共用同一遍循环、同一份集合**：
             // 两者口径必须完全一致（都在状态筛选之前），分成两遍统计迟早会漂。
             // 不属于任何 Compose 项目的容器归到空串键（界面显示「未分组」）。
-            var project = MapComposeProject(container) ?? string.Empty;
+            var project = MapComposeProject(container) ?? String.Empty;
             projects.TryGetValue(project, out var projectCounts);
             projects[project] = (projectCounts.Total + 1, projectCounts.Running + (isRunning ? 1 : 0));
         }
@@ -716,7 +738,9 @@ public sealed partial class ContainerService
         ArgumentNullException.ThrowIfNull(request);
 
         var containerId = RequireContainerId(request.ContainerId);
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Permission.ContainerRead, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Permission.ContainerRead, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         var container = await DockerErrorTranslator.ExecuteAsync(
@@ -741,20 +765,34 @@ public sealed partial class ContainerService
             },
             cancellationToken).ConfigureAwait(false);
 
-        return MapDetail(container) with { EffectivePermissions = [.. await _authorization.GetPermissionsAsync(hostId, container.ID ?? containerId, cancellationToken).ConfigureAwait(false)] };
+        var permissions = await _authorization
+            .GetPermissionsAsync(hostId, container.ID ?? containerId, cancellationToken)
+            .ConfigureAwait(false);
+
+        return MapDetail(container) with { EffectivePermissions = [.. permissions] };
     }
 
-    /// <summary>Reads and audits the original Docker inspect response.</summary>
+    /// <summary>
+    /// 读取并审计原始的 Docker inspect 响应。
+    /// </summary>
     public async Task<JsonElement> InspectRawAsync(
         string hostId, InspectContainerRequest request, CancellationToken cancellationToken)
     {
         var id = RequireContainerId(request.ContainerId);
-        if (id.StartsWith('/')) id = id[1..];
+        if (id.StartsWith('/'))
+        {
+            id = id[1..];
+        }
+
         if (id.Length == 0 || !Char.IsAsciiLetterOrDigit(id[0]) ||
             id.Any(character => !Char.IsAsciiLetterOrDigit(character) && character is not ('.' or '_' or '-')))
+        {
             throw BusinessException.Validation("容器标识无效");
+        }
 
-        id = await _authorization.EnsureAsync(hostId, id, Permission.ContainerRead, cancellationToken).ConfigureAwait(false);
+        id = await _authorization
+            .EnsureAsync(hostId, id, Permission.ContainerRead, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
         var json = await DockerErrorTranslator.ExecuteAsync(
             () => RawContainerInspect.ReadAsync(client, id, cancellationToken),
@@ -805,7 +843,9 @@ public sealed partial class ContainerService
 
         var containerId = RequireContainerId(request.ContainerId);
         var tail = RequireTail(request.Tail);
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Permission.ContainerRead, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Permission.ContainerRead, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         var parameters = new ContainerLogsParameters
@@ -928,7 +968,9 @@ public sealed partial class ContainerService
         ArgumentNullException.ThrowIfNull(request);
 
         var containerId = RequireContainerId(request.ContainerId);
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         await this.ExecuteStateChangeAsync(
@@ -968,7 +1010,9 @@ public sealed partial class ContainerService
 
         var containerId = RequireContainerId(request.ContainerId);
         var waitSeconds = RequireWaitSeconds(request.WaitSeconds);
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         // 省略等待秒数时不传值：由守护进程用它自己的默认值（10 秒），
@@ -1015,11 +1059,16 @@ public sealed partial class ContainerService
         ArgumentNullException.ThrowIfNull(request);
 
         var containerId = RequireContainerId(request.ContainerId);
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         await this.ExecuteStateChangeAsync(
-            () => client.Containers.RestartContainerAsync(containerId, new ContainerRestartParameters(), cancellationToken),
+            () => client.Containers.RestartContainerAsync(
+                containerId,
+                new ContainerRestartParameters(),
+                cancellationToken),
             containerId,
             "重启",
             cancellationToken).ConfigureAwait(false);
@@ -1069,7 +1118,9 @@ public sealed partial class ContainerService
 
         var containerId = RequireContainerId(request.ContainerId);
         var signal = RequireSignal(request.Signal);
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         var parameters = new ContainerKillParameters();
@@ -1129,7 +1180,9 @@ public sealed partial class ContainerService
         ArgumentNullException.ThrowIfNull(request);
 
         var containerId = RequireContainerId(request.ContainerId);
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         var state = await InspectStateAsync(client, containerId, cancellationToken).ConfigureAwait(false);
@@ -1191,7 +1244,9 @@ public sealed partial class ContainerService
         ArgumentNullException.ThrowIfNull(request);
 
         var containerId = RequireContainerId(request.ContainerId);
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         var state = await InspectStateAsync(client, containerId, cancellationToken).ConfigureAwait(false);
@@ -1251,7 +1306,9 @@ public sealed partial class ContainerService
 
         var containerId = RequireContainerId(request.ContainerId);
         var force = request.Force ?? false;
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         // 审计要的是「删除时的名字」：删完之后守护进程再也查不到它，
@@ -1401,26 +1458,22 @@ public sealed partial class ContainerService
         }
     }
 
-    /// <summary>
-    /// 把创建请求映射成 SDK 参数，并完成全部本地校验。
-    /// </summary>
-    /// <param name="request">创建请求。</param>
-    /// <returns>可直接提交给守护进程的参数。</returns>
-    /// <exception cref="BusinessException">任一字段非法（<c>1000</c>）。</exception>
-    /// <remarks>
-    /// 在本地尽量把能判的都判掉，而不是把请求原样丢给守护进程再看它报不报错：
-    /// 本地校验能给出<b>指向具体字段</b>的中文消息，而守护进程的 400 只会说「invalid parameter」。
-    /// </remarks>
     // SDK 把 Cmd / Env / Labels / WorkingDir / NetworkMode / PortBinding.HostIP 这类字段声明为**非空**，
     // 但它们实际都是可选的：SDK 序列化时会省略 null（与 Docker 的「未指定」语义一致），
     // 而传空数组 / 空串会被当成「显式清空」——例如把 Cmd 传成 [] 会让容器不带任何启动命令。
     // 因此这里必须传 null，只用 pragma 关掉与 SDK 标注的不一致。
 #pragma warning disable CS8601
+
     /// <summary>
-    /// 把创建请求转换为守护进程的创建参数。
+    /// 把创建请求映射成守护进程的创建参数，并完成全部本地校验。
     /// </summary>
     /// <param name="request">容器创建请求。</param>
-    /// <returns>守护进程的创建参数。</returns>
+    /// <returns>可直接提交给守护进程的创建参数。</returns>
+    /// <exception cref="BusinessException">任一字段非法（<c>1000</c>）。</exception>
+    /// <remarks>
+    /// 在本地尽量把能判的都判掉，而不是把请求原样丢给守护进程再看它报不报错：
+    /// 本地校验能给出<b>指向具体字段</b>的中文消息，而守护进程的 400 只会说「invalid parameter」。
+    /// </remarks>
     private static CreateContainerParameters BuildCreateParameters(CreateContainerRequest request)
     {
         var (exposedPorts, portBindings) = BuildPorts(request.Ports);
@@ -1540,7 +1593,9 @@ public sealed partial class ContainerService
     /// <param name="name">请求里的容器名。</param>
     /// <returns>去空白后的容器名；未指定时为 <see langword="null"/>（由守护进程随机命名）。</returns>
     /// <exception cref="BusinessException">字符集非法时抛 <c>1000</c>。</exception>
-    /// <remarks>规则来自 <c>docker run --name</c>：以字母或数字开头，其后只允许字母、数字与 <c>_ . -</c>。</remarks>
+    /// <remarks>
+    /// 规则来自 <c>docker run --name</c>：以字母或数字开头，其后只允许字母、数字与 <c>_ . -</c>。
+    /// </remarks>
     private static string? RequireContainerName(string? name)
     {
         if (String.IsNullOrWhiteSpace(name))
@@ -1703,7 +1758,9 @@ public sealed partial class ContainerService
     /// <param name="waitSeconds">请求里的等待秒数。</param>
     /// <returns>去空白后的秒数；未指定时为 <see langword="null"/>（用守护进程默认值）。</returns>
     /// <exception cref="BusinessException">越界时抛 <c>1000</c>。</exception>
-    /// <remarks>上限 300 秒：再长的优雅停止已经与「卡死」无法区分，与其让请求挂在那里不如直接报错。</remarks>
+    /// <remarks>
+    /// 上限 300 秒：再长的优雅停止已经与「卡死」无法区分，与其让请求挂在那里不如直接报错。
+    /// </remarks>
     private static uint? RequireWaitSeconds(int? waitSeconds) => waitSeconds switch
     {
         null => null,

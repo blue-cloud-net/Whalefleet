@@ -311,7 +311,8 @@ internal static class ComposePlanner
     /// <b>用拓扑排序而不是「按 YAML 顺序建」</b>：Compose 的
     /// <c>depends_on</c> 表达的是「必须先起来」，而不是「写在前面」。
     /// 按 YAML 顺序建会让声明顺序变成隐含契约——用户调整一下文件顺序，
-    /// 启动顺序就变了，而且不会有任何提示。</remarks>
+    /// 启动顺序就变了，而且不会有任何提示。
+    /// </remarks>
     public static IReadOnlyList<string> ResolveStartOrder(List<ComposeServicePlan> services)
     {
         ArgumentNullException.ThrowIfNull(services);

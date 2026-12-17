@@ -67,7 +67,6 @@ public sealed class AdminRolesController : ControllerBase
     /// <summary>
     /// 返回权限目录（前端权限矩阵的列定义）。
     /// </summary>
-    /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>统一响应，<c>data</c> 为权限目录。</returns>
     /// <response code="200">查询成功。</response>
     /// <response code="401">未认证。</response>
@@ -182,7 +181,9 @@ public sealed class AdminRolesController : ControllerBase
     /// <response code="401">未认证。</response>
     /// <response code="403">缺少 <c>role.write</c>（<c>1500</c>）。</response>
     /// <response code="404">角色不存在（<c>1510</c>）。</response>
-    /// <remarks>全库至多一个默认角色，由仓储在同一事务内保证。</remarks>
+    /// <remarks>
+    /// 全库至多一个默认角色，由仓储在同一事务内保证。
+    /// </remarks>
     [HttpPost("set-default")]
     [Authorize(Policy = PermissionPolicies.RolesWrite)]
     [ProducesResponseType(typeof(ApiResult<RoleSummary>), StatusCodes.Status200OK)]

@@ -18,9 +18,9 @@ namespace Whalefleet.Agent.Transport;
 /// </remarks>
 public sealed class HostMetricsSampler
 {
-    private const string StatPath = "/proc/stat";
-    private const string MeminfoPath = "/proc/meminfo";
-    private const string LoadAveragePath = "/proc/loadavg";
+    private const string _statPath = "/proc/stat";
+    private const string _meminfoPath = "/proc/meminfo";
+    private const string _loadAveragePath = "/proc/loadavg";
 
     private readonly TimeProvider _time;
     private readonly string _diskProbePath;
@@ -44,8 +44,8 @@ public sealed class HostMetricsSampler
         ArgumentNullException.ThrowIfNull(time);
 
         _time = time;
-        _diskProbePath = diskProbePath ?? string.Empty;
-        _networkDevicePath = networkDevicePath ?? string.Empty;
+        _diskProbePath = diskProbePath ?? String.Empty;
+        _networkDevicePath = networkDevicePath ?? String.Empty;
 
         _networkInterfaces = NormalizeNetworkInterfaces(networkInterfaces);
     }
@@ -76,7 +76,7 @@ public sealed class HostMetricsSampler
         }
 
         return networkInterfaces
-            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Where(name => !String.IsNullOrWhiteSpace(name))
             .Select(name => name.Trim())
             .ToArray();
     }
@@ -93,9 +93,9 @@ public sealed class HostMetricsSampler
     /// </remarks>
     public HostMetricsSample Collect(bool diskPathMismatch = false)
     {
-        string stat = File.ReadAllText(StatPath);
-        string meminfo = File.ReadAllText(MeminfoPath);
-        string loadAverage = File.ReadAllText(LoadAveragePath);
+        string stat = File.ReadAllText(_statPath);
+        string meminfo = File.ReadAllText(_meminfoPath);
+        string loadAverage = File.ReadAllText(_loadAveragePath);
 
         IReadOnlyList<CpuTimeSample> cpu = ProcMetricsParser.ParseCpuTimes(stat);
         IReadOnlyList<MemorySample> memory = ProcMetricsParser.ParseMeminfo(meminfo);
@@ -113,8 +113,8 @@ public sealed class HostMetricsSampler
             load15 = 0;
         }
 
-        (DiskSample? disk, string? diskReason) = CollectDisk(diskPathMismatch);
-        (IReadOnlyList<NetworkInterfaceSample>? network, string? networkReason) = CollectNetwork();
+        (DiskSample? disk, string? diskReason) = this.CollectDisk(diskPathMismatch);
+        (IReadOnlyList<NetworkInterfaceSample>? network, string? networkReason) = this.CollectNetwork();
 
         IReadOnlyList<MetricItemStatus> items = BuildItems(
             cpu, memory, loadParsed, disk is not null, diskReason, network is not null, networkReason);

@@ -17,6 +17,8 @@ namespace Whalefleet.Application.Permissions;
 /// 而 <see cref="HostId"/> 是仅供审计与外键的 GUID。
 /// </param>
 /// <param name="LastModificationTime">最后一次变更时间（UTC）；从未变更过为 <see langword="null"/>。</param>
+/// <param name="ContainerId">容器标识；<see langword="null"/> 表示作用于整台主机（或全局）。</param>
+/// <param name="ContainerPermissionMode">容器权限模式：<c>inheritHost</c> 或 <c>requireAssignment</c>。</param>
 /// <remarks>
 /// <para><b>为什么同时给 GUID 与主机名</b>：管理界面在主机视图里要按名字显示，
 /// 而回填与审计要用 GUID。让客户端自己拿 GUID 去查主机，等于把一次额外的往返写进每次渲染。</para>

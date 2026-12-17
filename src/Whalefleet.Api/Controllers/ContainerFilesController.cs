@@ -128,6 +128,7 @@ public sealed class ContainerFilesController : ControllerBase
     /// 上传单个文件到容器内的一个目录（**multipart/form-data**）。
     /// </summary>
     /// <param name="hostId">主机标识（主机名）。</param>
+    /// <param name="containerId">容器标识。</param>
     /// <param name="directoryPath">目标目录（省略为根目录）。</param>
     /// <param name="file">要上传的文件。</param>
     /// <param name="cancellationToken">取消令牌。</param>

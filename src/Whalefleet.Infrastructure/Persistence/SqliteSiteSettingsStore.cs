@@ -6,7 +6,9 @@ using Whalefleet.Application.Platform;
 
 namespace Whalefleet.Infrastructure.Persistence;
 
-internal sealed class SqliteSiteSettingsStore(IDbConnectionFactory connections, TimeProvider timeProvider) : ISiteSettingsStore
+internal sealed class SqliteSiteSettingsStore(
+    IDbConnectionFactory connections,
+    TimeProvider timeProvider) : ISiteSettingsStore
 {
     private const string _projection = """
         site_name AS SiteName, landing_page AS LandingPage, landing_host AS LandingHost,
@@ -22,7 +24,7 @@ internal sealed class SqliteSiteSettingsStore(IDbConnectionFactory connections, 
             .ConfigureAwait(false);
     }
 
-    internal const string SessionWithinPolicy = """
+    internal const string _sessionWithinPolicy = """
         NOT EXISTS (
             SELECT 1 FROM site_settings AS site WHERE site.id = 1 AND (
                 (site.max_session_minutes > 0 AND
@@ -38,17 +40,20 @@ internal sealed class SqliteSiteSettingsStore(IDbConnectionFactory connections, 
     {
         await using var connection = connections.Create();
         return await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-            $"SELECT EXISTS (SELECT 1 FROM refresh_tokens WHERE id = @Id AND revoked_at IS NULL AND expires_at > @UtcNow AND {SessionWithinPolicy})",
+            $"SELECT EXISTS (SELECT 1 FROM refresh_tokens WHERE id = @Id AND revoked_at IS NULL AND expires_at > @UtcNow AND {_sessionWithinPolicy})",
             new { Id = sessionId.ToStorageText(), UtcNow = utcNow }, cancellationToken: cancellationToken))
             .ConfigureAwait(false) == 1;
     }
 
-    public async Task<bool> RecordSessionActivityAsync(Guid sessionId, DateTime utcNow, CancellationToken cancellationToken)
+    public async Task<bool> RecordSessionActivityAsync(
+        Guid sessionId,
+        DateTime utcNow,
+        CancellationToken cancellationToken)
     {
         await using var connection = connections.Create();
         return await connection.ExecuteAsync(new CommandDefinition($"""
             UPDATE refresh_tokens SET last_activity_at = @UtcNow
-            WHERE id = @Id AND revoked_at IS NULL AND expires_at > @UtcNow AND {SessionWithinPolicy}
+            WHERE id = @Id AND revoked_at IS NULL AND expires_at > @UtcNow AND {_sessionWithinPolicy}
             """, new { Id = sessionId.ToStorageText(), UtcNow = utcNow }, cancellationToken: cancellationToken))
             .ConfigureAwait(false) == 1;
     }
@@ -71,7 +76,7 @@ internal sealed class SqliteSiteSettingsStore(IDbConnectionFactory connections, 
         {
             await connection.ExecuteAsync(new CommandDefinition($"""
                 UPDATE refresh_tokens SET revoked_at = @UtcNow, previous_token_hash = NULL
-                WHERE revoked_at IS NULL AND (expires_at <= @UtcNow OR NOT ({SessionWithinPolicy}))
+                WHERE revoked_at IS NULL AND (expires_at <= @UtcNow OR NOT ({_sessionWithinPolicy}))
                 """, new { UtcNow = utcNow }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         }
 
@@ -80,7 +85,11 @@ internal sealed class SqliteSiteSettingsStore(IDbConnectionFactory connections, 
             "SELECT idle_session_minutes FROM site_settings WHERE id = 1", transaction: transaction,
             cancellationToken: cancellationToken)).ConfigureAwait(false);
         var saved = await connection.QuerySingleOrDefaultAsync<SiteSettings>(
-            new CommandDefinition(sql, settings, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            new CommandDefinition(
+                sql,
+                settings,
+                transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
         if (saved is null)
         {
             return null;

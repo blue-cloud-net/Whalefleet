@@ -5,7 +5,9 @@ using Whalefleet.Infrastructure.Persistence;
 
 namespace Whalefleet.Api.Configuration;
 
-/// <summary>恢复期间限制外部管理请求和后台服务。</summary>
+/// <summary>
+/// 恢复期间限制外部管理请求和后台服务。
+/// </summary>
 internal sealed class RestoreActivationGate(PlatformRestoreFiles files, bool switching)
 {
     private readonly TaskCompletionSource _activated = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -51,10 +53,14 @@ internal sealed class RestoreActivationGate(PlatformRestoreFiles files, bool swi
             var gate = context.RequestServices.GetRequiredService<RestoreActivationGate>();
             var path = context.Request.Path;
             if ((gate.IsPending || gate._shuttingDown)
-                && (path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) || path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase) || path.StartsWithSegments("/ws", StringComparison.OrdinalIgnoreCase))
+                && (path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+                    || path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase)
+                    || path.StartsWithSegments("/ws", StringComparison.OrdinalIgnoreCase))
                 && !path.StartsWithSegments("/api/v1/auth", StringComparison.OrdinalIgnoreCase)
                 && !path.StartsWithSegments("/api/v1/me/preferences", StringComparison.OrdinalIgnoreCase)
-                && !path.Equals(new PathString("/api/v1/admin/users/update-password"), StringComparison.OrdinalIgnoreCase)
+                && !path.Equals(
+                    new PathString("/api/v1/admin/users/update-password"),
+                    StringComparison.OrdinalIgnoreCase)
                 && !path.StartsWithSegments("/api/v1/admin/backups", StringComparison.OrdinalIgnoreCase)
                 && !path.StartsWithSegments("/api/v1/backups", StringComparison.OrdinalIgnoreCase))
             {

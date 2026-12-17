@@ -9,10 +9,14 @@ namespace Whalefleet.Application.Teams;
 /// </remarks>
 public sealed record ListTeamsRequest
 {
-    /// <summary>页码（从 0 开始）。</summary>
+    /// <summary>
+    /// 页码（从 0 开始）。
+    /// </summary>
     public int? PageIndex { get; init; }
 
-    /// <summary>每页条数（省略时用默认值，超出上限会被夹紧）。</summary>
+    /// <summary>
+    /// 每页条数（省略时用默认值，超出上限会被夹紧）。
+    /// </summary>
     public int? PageSize { get; init; }
 }
 
@@ -21,13 +25,19 @@ public sealed record ListTeamsRequest
 /// </summary>
 public sealed record CreateTeamRequest
 {
-    /// <summary>团队标识（必填）。</summary>
+    /// <summary>
+    /// 团队标识（必填）。
+    /// </summary>
     public string? Name { get; init; }
 
-    /// <summary>可读名称（可为空）。</summary>
+    /// <summary>
+    /// 可读名称（可为空）。
+    /// </summary>
     public string? DisplayName { get; init; }
 
-    /// <summary>备注（可为空）。</summary>
+    /// <summary>
+    /// 备注（可为空）。
+    /// </summary>
     public string? Description { get; init; }
 }
 
@@ -36,13 +46,19 @@ public sealed record CreateTeamRequest
 /// </summary>
 public sealed record UpdateTeamRequest
 {
-    /// <summary>目标团队主键（必填）。</summary>
+    /// <summary>
+    /// 目标团队主键（必填）。
+    /// </summary>
     public Guid? TeamId { get; init; }
 
-    /// <summary>可读名称（可为空）。</summary>
+    /// <summary>
+    /// 可读名称（可为空）。
+    /// </summary>
     public string? DisplayName { get; init; }
 
-    /// <summary>备注（可为空）。</summary>
+    /// <summary>
+    /// 备注（可为空）。
+    /// </summary>
     public string? Description { get; init; }
 }
 
@@ -51,7 +67,9 @@ public sealed record UpdateTeamRequest
 /// </summary>
 public sealed record RemoveTeamRequest
 {
-    /// <summary>目标团队主键（必填）。</summary>
+    /// <summary>
+    /// 目标团队主键（必填）。
+    /// </summary>
     public Guid? TeamId { get; init; }
 }
 
@@ -60,10 +78,14 @@ public sealed record RemoveTeamRequest
 /// </summary>
 public sealed record UpdateTeamMembersRequest
 {
-    /// <summary>目标团队主键（必填）。</summary>
+    /// <summary>
+    /// 目标团队主键（必填）。
+    /// </summary>
     public Guid? TeamId { get; init; }
 
-    /// <summary>用户主键集合（必填；可为空数组表示不动）。</summary>
+    /// <summary>
+    /// 用户主键集合（必填；可为空数组表示不动）。
+    /// </summary>
     public IReadOnlyList<Guid>? UserIds { get; init; }
 }
 
@@ -78,19 +100,29 @@ public sealed record UpdateTeamMembersRequest
 /// </remarks>
 public sealed record TeamRoleAssignmentRequest
 {
-    /// <summary>目标团队主键（必填）。</summary>
+    /// <summary>
+    /// 目标团队主键（必填）。
+    /// </summary>
     public Guid? TeamId { get; init; }
 
-    /// <summary>角色主键；<c>roleId</c> 与 <c>role</c> 至少提供一个。</summary>
+    /// <summary>
+    /// 角色主键；<c>roleId</c> 与 <c>role</c> 至少提供一个。
+    /// </summary>
     public Guid? RoleId { get; init; }
 
-    /// <summary>角色标识（不区分大小写）；<c>roleId</c> 与 <c>role</c> 至少提供一个。</summary>
+    /// <summary>
+    /// 角色标识（不区分大小写）；<c>roleId</c> 与 <c>role</c> 至少提供一个。
+    /// </summary>
     public string? Role { get; init; }
 
-    /// <summary>作用域主机名；省略或为空表示全局。</summary>
+    /// <summary>
+    /// 作用域主机名；省略或为空表示全局。
+    /// </summary>
     public string? Host { get; init; }
 
-    /// <summary>容器完整 ID；必须同时提供 <c>host</c>。</summary>
+    /// <summary>
+    /// 容器完整 ID；必须同时提供 <c>host</c>。
+    /// </summary>
     public string? ContainerId { get; init; }
 }
 
@@ -99,7 +131,9 @@ public sealed record TeamRoleAssignmentRequest
 /// </summary>
 public sealed record SyncTeamRequest
 {
-    /// <summary>目标团队主键（必填）。</summary>
+    /// <summary>
+    /// 目标团队主键（必填）。
+    /// </summary>
     public Guid? TeamId { get; init; }
 
     /// <summary>

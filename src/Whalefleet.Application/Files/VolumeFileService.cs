@@ -274,7 +274,9 @@ public sealed class VolumeFileService
                     new ImagesCreateParameters
                     {
                         FromImage = _options.HelperImage.Split(':')[0],
-                        Tag = _options.HelperImage.Contains(':', StringComparison.Ordinal) ? _options.HelperImage.Split(':')[1] : "latest",
+                        Tag = _options.HelperImage.Contains(':', StringComparison.Ordinal)
+                            ? _options.HelperImage.Split(':')[1]
+                            : "latest",
                     },
                     null,
                     new Progress<JSONMessage>(),
@@ -334,7 +336,7 @@ public sealed class VolumeFileService
             $"卷 {volumeName}",
             cancellationToken).ConfigureAwait(false);
 
-        await EnsureHelperImageAsync(client, cancellationToken).ConfigureAwait(false);
+        await this.EnsureHelperImageAsync(client, cancellationToken).ConfigureAwait(false);
 
         var created = await DockerErrorTranslator.ExecuteAsync(
             () => client.Containers.CreateContainerAsync(

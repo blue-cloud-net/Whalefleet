@@ -261,7 +261,9 @@ public sealed class ContainersController : ControllerBase
         return this.Ok(ApiResults.Ok(detail));
     }
 
-    /// <summary>Returns the original Docker inspect JSON for one container.</summary>
+    /// <summary>
+    /// Returns the original Docker inspect JSON for one container.
+    /// </summary>
     [HttpPost("inspect-raw")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [ProducesResponseType(typeof(JsonElement), StatusCodes.Status200OK)]
@@ -361,7 +363,9 @@ public sealed class ContainersController : ControllerBase
                 target.ContainerId,
                 target.Shell,
                 target.Command,
-                Guid.TryParse(this.User.FindFirst(JwtClaimNames.SessionId)?.Value, out var sessionId) ? sessionId : null),
+                Guid.TryParse(this.User.FindFirst(JwtClaimNames.SessionId)?.Value, out var sessionId)
+                    ? sessionId
+                    : null),
             _clock.GetUtcNow().UtcDateTime);
 
         return this.Ok(ApiResults.Ok(new ContainerTerminalTokenResult(token.Value, token.ExpiresAt)));
@@ -437,7 +441,9 @@ public sealed class ContainersController : ControllerBase
             throw new ArgumentException("容器标识不能为空。", nameof(request));
         }
 
-        containerId = await _containers.AuthorizeReadAsync(hostId, containerId, cancellationToken).ConfigureAwait(false);
+        containerId = await _containers
+            .AuthorizeReadAsync(hostId, containerId, cancellationToken)
+            .ConfigureAwait(false);
         this.Response.ContentType = "text/plain; charset=utf-8";
         this.Response.Headers.ContentDisposition = BuildContentDisposition(containerId);
 
@@ -961,6 +967,7 @@ public sealed class ContainersController : ControllerBase
     /// </summary>
     /// <param name="hostId">主机标识（主机名）。</param>
     /// <param name="request">导出请求（容器标识）。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>统一响应，<c>data</c> 为任务标识与状态。</returns>
     /// <response code="200">已受理（导出在后台执行）。</response>
     /// <response code="400">容器标识为空（<c>1000</c>）。</response>
@@ -1139,7 +1146,8 @@ public sealed class ContainersController : ControllerBase
     {
         ArgumentNullException.ThrowIfNull(body);
 
-        var limit = await ResourceUploadLimit.GetAsync(this.HttpContext, _filesOptions.MaxUploadBytes, cancellationToken)
+        var limit = await ResourceUploadLimit
+            .GetAsync(this.HttpContext, _filesOptions.MaxUploadBytes, cancellationToken)
             .ConfigureAwait(false);
         ResourceUploadLimit.EnsureLength(this.Request.ContentLength ?? 0, limit);
         await using var limited = new LimitedReadStream(body, limit);

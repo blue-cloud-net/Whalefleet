@@ -14,7 +14,7 @@ namespace Whalefleet.Application.Abstractions;
 /// <para><b>为什么是 Scoped</b>：它依赖 <c>IHostRepository</c>（依赖当前请求的用户上下文）。
 /// 客户端池是 Singleton（客户端必须跨请求存活），二者生命周期不同，故分属两层——
 /// 本接口只负责「解析 + 转发」，<b>不</b>持有任何客户端缓存。</para>
-/// <para><b>主机标识即主机名</b>：<paramref name="hostId"/> 是 <c>DockerHost.Name</c>
+/// <para><b>主机标识即主机名</b>：<c>hostId</c> 是 <c>DockerHost.Name</c>
 /// （不区分大小写，由数据库部分唯一索引保证唯一）。<c>DockerHost.Id</c>（<see cref="Guid"/>）
 /// 只用于权限外键与审计，<b>不</b>出现在 URL / Header 中。</para>
 /// <para><b>后续演进</b>：0.1.0 起增加资源可见性校验，接在 Api 的

@@ -6,10 +6,10 @@ using Microsoft.Extensions.Logging;
 using Whalefleet.Application.Abstractions;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.Operations;
-using Whalefleet.Application.Webhooks;
 using Whalefleet.Application.Variables;
-using Whalefleet.Core.Hosts;
+using Whalefleet.Application.Webhooks;
 using Whalefleet.Core.Composes;
+using Whalefleet.Core.Hosts;
 
 namespace Whalefleet.Application.Composes;
 
@@ -211,7 +211,13 @@ public sealed class ComposeWebhookService
 
         var taskId = GenerateTaskId();
 
-        _tasks.TryRegister(taskId, hostName, ResourceKinds.Compose, compose.Name, ComposeOperations.Update, _timeProvider.GetUtcNow().UtcDateTime);
+        _tasks.TryRegister(
+            taskId,
+            hostName,
+            ResourceKinds.Compose,
+            compose.Name,
+            ComposeOperations.Update,
+            _timeProvider.GetUtcNow().UtcDateTime);
 
         try
         {
@@ -323,7 +329,9 @@ public sealed class ComposeWebhookService
                 return;
             }
 
-            await Task.Delay(TimeSpan.FromMilliseconds(_waitPollIntervalMs), _timeProvider, cancellationToken).ConfigureAwait(false);
+            await Task
+                .Delay(TimeSpan.FromMilliseconds(_waitPollIntervalMs), _timeProvider, cancellationToken)
+                .ConfigureAwait(false);
         }
     }
 

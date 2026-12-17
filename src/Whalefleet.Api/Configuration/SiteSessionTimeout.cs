@@ -12,7 +12,8 @@ internal static class SiteSessionTimeout
     {
         app.Use(async (context, next) =>
         {
-            if (context.Request.Path.Value?.ToLowerInvariant() is "/api/v1/auth/login" or "/api/v1/auth/logout" or "/api/v1/auth/refresh"
+            if (context.Request.Path.Value?.ToLowerInvariant()
+                    is "/api/v1/auth/login" or "/api/v1/auth/logout" or "/api/v1/auth/refresh"
                 || !Guid.TryParse(context.User.FindFirst(JwtClaimNames.SessionId)?.Value, out var sessionId))
             {
                 await next(context).ConfigureAwait(false);
@@ -46,8 +47,13 @@ internal static class SiteSessionTimeout
             }
         });
     }
+
     public static async Task MonitorAsync(
-        ISiteSettingsStore store, TimeProvider clock, Guid sessionId, Action disconnect, CancellationToken cancellationToken)
+        ISiteSettingsStore store,
+        TimeProvider clock,
+        Guid sessionId,
+        Action disconnect,
+        CancellationToken cancellationToken)
     {
         try
         {

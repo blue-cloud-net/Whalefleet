@@ -28,13 +28,19 @@ public sealed record ListVolumesRequest
     /// </summary>
     public int? PageSize { get; init; }
 
-    /// <summary>返回全部匹配结果，忽略分页参数。</summary>
+    /// <summary>
+    /// 返回全部匹配结果，忽略分页参数。
+    /// </summary>
     public bool Unpaged { get; init; }
 
-    /// <summary>可排序字段：name、driver。省略时保留守护进程返回顺序。</summary>
+    /// <summary>
+    /// 可排序字段：name、driver。省略时保留守护进程返回顺序。
+    /// </summary>
     public string? SortBy { get; init; }
 
-    /// <summary>asc 为升序，其余为降序。</summary>
+    /// <summary>
+    /// asc 为升序，其余为降序。
+    /// </summary>
     public string? SortDir { get; init; }
 }
 
@@ -121,7 +127,9 @@ public sealed record BatchRemoveVolumesRequest
     /// <summary>
     /// 是否忽略「卷不存在」；省略为 <see langword="false"/>。
     /// </summary>
-    /// <remarks>语义与 <see cref="RemoveVolumeRequest.Force"/> 完全相同，同样<b>不能</b>删掉仍被引用的卷。</remarks>
+    /// <remarks>
+    /// 语义与 <see cref="RemoveVolumeRequest.Force"/> 完全相同，同样<b>不能</b>删掉仍被引用的卷。
+    /// </remarks>
     public bool? Force { get; init; }
 }
 

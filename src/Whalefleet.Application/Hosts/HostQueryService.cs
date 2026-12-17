@@ -50,6 +50,8 @@ public sealed class HostQueryService
     /// <param name="permissions">权限判定（列表过滤用）。</param>
     /// <param name="currentUser">当前登录用户（权限判定的主体）。</param>
     /// <param name="logger">日志。</param>
+    /// <param name="authorization">容器授权服务（主机级 / 容器级权限过滤）。</param>
+    /// <param name="agents">Agent 会话访问；非 Agent 部署为 <see langword="null"/>。</param>
     /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
     public HostQueryService(
         IHostRepository hosts,
@@ -57,7 +59,9 @@ public sealed class HostQueryService
         IDockerHostAccessor accessor,
         IPermissionChecker permissions,
         ICurrentUser currentUser,
-        ILogger<HostQueryService> logger, ContainerAuthorizationService authorization, IAgentHostAccess? agents = null)
+        ILogger<HostQueryService> logger,
+        ContainerAuthorizationService authorization,
+        IAgentHostAccess? agents = null)
     {
         ArgumentNullException.ThrowIfNull(hosts);
         ArgumentNullException.ThrowIfNull(tags);
@@ -134,7 +138,7 @@ public sealed class HostQueryService
                 continue;
             }
 
-            result.Add(Map(
+            result.Add(this.Map(
                 candidates[index],
                 status,
                 counts: null,
@@ -216,9 +220,15 @@ public sealed class HostQueryService
             var visibleContainers = new List<ContainerListResponse>();
             foreach (var container in containers)
             {
-                var effective = await _authorization.GetPermissionsAsync(host.Name, container.ID, cancellationToken).ConfigureAwait(false);
-                if (effective.Contains(Whalefleet.Core.Permissions.Permission.ContainerRead)) visibleContainers.Add(container);
+                var effective = await _authorization
+                    .GetPermissionsAsync(host.Name, container.ID, cancellationToken)
+                    .ConfigureAwait(false);
+                if (effective.Contains(Whalefleet.Core.Permissions.Permission.ContainerRead))
+                {
+                    visibleContainers.Add(container);
+                }
             }
+
             containers = visibleContainers;
             var (healthy, unhealthy) = CountHealth(containers);
             var imagesSize = await this.TryGetImagesSizeAsync(client, host.Name, cancellationToken)
@@ -243,7 +253,7 @@ public sealed class HostQueryService
                 counts.ContainersRunning,
                 counts.Images);
 
-            return Map(
+            return this.Map(
                 host,
                 HostConnectivityStatus.Online,
                 counts,
@@ -258,7 +268,7 @@ public sealed class HostQueryService
             // 记 Information 而不是 Warning：主机离线本身不该触发告警（0.4.0 的健康轮询会统一处理）。
             _logger.LogInformation("主机 {HostName} 概览不可用：{Message}", host.Name, exception.Message);
 
-            return Map(
+            return this.Map(
                 host,
                 HostConnectivityStatus.Offline,
                 counts: null,
@@ -639,7 +649,9 @@ public sealed class HostQueryService
     /// <param name="filter">过滤条件。</param>
     /// <param name="tags">主机主键 → 标签。</param>
     /// <returns>命中返回 <see langword="true"/>。</returns>
-    /// <remarks>状态过滤不在这里：它必须等探测结果出来后才能判定。</remarks>
+    /// <remarks>
+    /// 状态过滤不在这里：它必须等探测结果出来后才能判定。
+    /// </remarks>
     private static bool Matches(
         DockerHost host,
         HostFilter filter,

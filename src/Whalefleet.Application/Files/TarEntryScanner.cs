@@ -43,7 +43,7 @@ public static class TarEntryScanner
     /// <summary>
     /// tar 的块大小（字节）：条目头固定 512 字节，数据按 512 对齐。
     /// </summary>
-    private const int TarBlockSize = 512;
+    private const int _tarBlockSize = 512;
 
     /// <summary>
     /// 扫描 tar 的条目头，最多读到 <paramref name="maxEntries"/> 个条目、
@@ -80,7 +80,9 @@ public static class TarEntryScanner
 
         TarEntry? entry;
 
-        while ((entry = await reader.GetNextEntryAsync(cancellationToken: cancellationToken).ConfigureAwait(false)) is not null)
+        while ((entry = await reader
+            .GetNextEntryAsync(cancellationToken: cancellationToken)
+            .ConfigureAwait(false)) is not null)
         {
             // ⚠️ 必须在 reader 存活期间把元数据取完：
             // reader 一旦释放，entry 上的部分属性就不再可靠（实测会抛 ObjectDisposedException，
@@ -93,7 +95,7 @@ public static class TarEntryScanner
                 entry.LinkName,
                 entry.Mode));
 
-            consumed += TarBlockSize + entry.Length;
+            consumed += _tarBlockSize + entry.Length;
 
             if (entries.Count >= maxEntries || consumed >= maxBytes)
             {

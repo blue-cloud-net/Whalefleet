@@ -114,7 +114,10 @@ internal sealed class SqliteUserRepository : RepositoryBase<User, Guid>, IUserRe
         Guid id,
         CancellationToken cancellationToken) =>
         connection.QuerySingleOrDefaultAsync<User>(
-            new CommandDefinition(_selectByIdSql, new { Id = id.ToStorageText() }, cancellationToken: cancellationToken));
+            new CommandDefinition(
+                _selectByIdSql,
+                new { Id = id.ToStorageText() },
+                cancellationToken: cancellationToken));
 
     /// <inheritdoc />
     protected override string QueryAllSql => _queryAllSql;
@@ -130,7 +133,10 @@ internal sealed class SqliteUserRepository : RepositoryBase<User, Guid>, IUserRe
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         return await connection.QuerySingleOrDefaultAsync<User>(
-            new CommandDefinition(_selectByUsernameSql, new { Username = username.Trim() }, cancellationToken: cancellationToken))
+            new CommandDefinition(
+                _selectByUsernameSql,
+                new { Username = username.Trim() },
+                cancellationToken: cancellationToken))
             .ConfigureAwait(false);
     }
 
@@ -170,7 +176,10 @@ internal sealed class SqliteUserRepository : RepositoryBase<User, Guid>, IUserRe
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         var count = await connection.ExecuteScalarAsync<long>(
-            new CommandDefinition(_existsByUsernameSql, new { Username = username.Trim() }, cancellationToken: cancellationToken))
+            new CommandDefinition(
+                _existsByUsernameSql,
+                new { Username = username.Trim() },
+                cancellationToken: cancellationToken))
             .ConfigureAwait(false);
 
         return count > 0;

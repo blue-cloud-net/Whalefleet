@@ -48,7 +48,8 @@ public static class ComposeOperations
 /// </remarks>
 /// <param name="TaskId">任务标识（客户端生成的进度令牌）。</param>
 /// <param name="HostName">所属主机名。</param>
-/// <param name="ComposeName">Compose 项目名称。</param>
+/// <param name="ResourceKind">资源类型（<c>compose</c> / <c>container</c>）。</param>
+/// <param name="ResourceName">资源名称（Compose 项目名 / 容器名）。</param>
 /// <param name="Operation">操作类型。</param>
 /// <param name="ComposeContent">Compose 文件原文（部署 / 更新时有效）。</param>
 /// <param name="PullAlways">是否总是拉取最新镜像（<c>false</c> 表示只在本地缺失时拉）。</param>
@@ -58,6 +59,8 @@ public static class ComposeOperations
 /// <param name="ActorName">操作者名（快照）。</param>
 /// <param name="ClientIp">来源 IP。</param>
 /// <param name="WebhookTokenHint">触发来源的 Webhook 令牌提示；<see langword="null"/> 表示用户手动触发。</param>
+/// <param name="VariableOverrides">变量覆盖值；未覆盖时为 <see langword="null"/>。</param>
+/// <param name="Started">重建后是否启动容器。</param>
 public sealed record ResourceOperationRequest(
     string TaskId,
     string HostName,

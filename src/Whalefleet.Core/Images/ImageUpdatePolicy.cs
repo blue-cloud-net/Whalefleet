@@ -291,7 +291,7 @@ public sealed class ImageUpdatePolicy : FullAuditedEntity<Guid, Guid>
             throw new ArgumentException($"镜像引用不得超过 {MaxReferenceLength} 个字符", nameof(reference));
         }
 
-        if (trimmed.Any(char.IsWhiteSpace))
+        if (trimmed.Any(Char.IsWhiteSpace))
         {
             throw new ArgumentException("镜像引用不能含空白字符", nameof(reference));
         }

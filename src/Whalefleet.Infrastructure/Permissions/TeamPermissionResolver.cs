@@ -319,7 +319,8 @@ internal sealed class TeamPermissionResolver : ITeamPermissionResolver
             .ListByUserAsync(userId, cancellationToken)
             .ConfigureAwait(false);
 
-        var isAdministrator = assignments.Any(assignment => assignment.IsGlobal && assignment.RoleId == _adminRoleId.Value);
+        var isAdministrator = assignments.Any(
+            assignment => assignment.IsGlobal && assignment.RoleId == _adminRoleId.Value);
         _administrators[userId] = isAdministrator;
 
         return isAdministrator;
@@ -331,7 +332,9 @@ internal sealed class TeamPermissionResolver : ITeamPermissionResolver
     /// <param name="userId">用户主键。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>全部团队授权（跨作用域）；用户不属于任何团队时是空列表。</returns>
-    private async Task<IReadOnlyList<TeamRoleAssignment>> GetTeamGrantsAsync(Guid userId, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<TeamRoleAssignment>> GetTeamGrantsAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
     {
         if (_teamGrants.TryGetValue(userId, out var cached))
         {

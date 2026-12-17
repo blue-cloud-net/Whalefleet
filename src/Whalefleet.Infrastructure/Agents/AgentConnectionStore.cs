@@ -11,7 +11,9 @@ using Whalefleet.Core.Hosts;
 
 namespace Whalefleet.Infrastructure.Agents;
 
-/// <summary>Agent 凭据的持久化及原子配对。</summary>
+/// <summary>
+/// Agent 凭据的持久化及原子配对。
+/// </summary>
 public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecretProtector secrets)
 {
     private const string _projection = """
@@ -22,12 +24,32 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
         FROM host_agents a JOIN hosts h ON h.id = a.host_id
         """;
 
+    /// <summary>
+    /// 按主机 <see cref="Guid"/> 读取 Agent 绑定。
+    /// </summary>
+    /// <param name="hostId">主机标识。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>找到时返回绑定，未找到返回 <see langword="null"/>。</returns>
     public Task<AgentBinding?> FindAsync(Guid hostId, CancellationToken cancellationToken) =>
         this.FindAsync("a.host_id = @Id", hostId.ToString("D", CultureInfo.InvariantCulture), cancellationToken);
 
+    /// <summary>
+    /// 按安装标识读取 Agent 绑定。
+    /// </summary>
+    /// <param name="installationId">安装标识。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>找到时返回绑定，未找到返回 <see langword="null"/>。</returns>
     public Task<AgentBinding?> FindInstallationAsync(Guid installationId, CancellationToken cancellationToken) =>
-        this.FindAsync("a.installation_id = @Id", installationId.ToString("N", CultureInfo.InvariantCulture), cancellationToken);
+        this.FindAsync(
+            "a.installation_id = @Id",
+            installationId.ToString("N", CultureInfo.InvariantCulture),
+            cancellationToken);
 
+    /// <summary>
+    /// 列出全部 Agent 绑定。
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>绑定列表；已删除但待吊销的主机也会保留。</returns>
     public async Task<IReadOnlyList<AgentBinding>> ListAsync(CancellationToken cancellationToken)
     {
         await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -37,6 +59,15 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
         return rows.AsList();
     }
 
+    /// <summary>
+    /// 为既有主机创建 Agent 绑定。
+    /// </summary>
+    /// <param name="hostId">主机标识。</param>
+    /// <param name="mode">接入模式。</param>
+    /// <param name="endpoint">Agent 端点。</param>
+    /// <param name="authorityPem">CA 证书内容。</param>
+    /// <param name="credential">待保护的凭据；为空则不写凭据。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task CreateAsync(
         Guid hostId, string mode, string? endpoint, string? authorityPem, string? credential,
         CancellationToken cancellationToken)
@@ -55,6 +86,17 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 在同一事务里创建主机与其 Agent 绑定：两张表要么都写成功，要么都不写。
+    /// </summary>
+    /// <param name="host">待创建的主机。</param>
+    /// <param name="mode">接入模式。</param>
+    /// <param name="endpoint">Agent 端点。</param>
+    /// <param name="authorityPem">CA 证书内容。</param>
+    /// <param name="credential">待保护的凭据；为空则不写凭据。</param>
+    /// <param name="creator">创建者标识。</param>
+    /// <param name="now">当前时刻。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public async Task CreateHostAsync(
         DockerHost host, string mode, string? endpoint, string? authorityPem, string? credential,
         Guid creator, DateTimeOffset now, CancellationToken cancellationToken)
@@ -81,6 +123,13 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 签发一次性注册码。
+    /// </summary>
+    /// <param name="hostId">主机标识。</param>
+    /// <param name="now">当前时刻；注册码自此十分钟内有效。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>注册码明文；该主机已注册或不是边缘模式时返回 <see langword="null"/>。</returns>
     public async Task<string?> IssueCodeAsync(Guid hostId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var code = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -98,6 +147,15 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
         return changed == 1 ? code : null;
     }
 
+    /// <summary>
+    /// 用注册码完成一次注册。
+    /// </summary>
+    /// <param name="code">注册码明文。</param>
+    /// <param name="installationId">安装标识。</param>
+    /// <param name="credential">新生成的凭据明文。</param>
+    /// <param name="now">当前时刻。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>注册成功返回 <see langword="true"/>。</returns>
     public async Task<bool> EnrollAsync(
         string code, Guid installationId, string credential, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -119,6 +177,15 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
         }, cancellationToken).ConfigureAwait(false) == 1;
     }
 
+    /// <summary>
+    /// 配置直连模式的主机端点与凭据。
+    /// </summary>
+    /// <param name="hostId">主机标识。</param>
+    /// <param name="endpoint">Agent 端点。</param>
+    /// <param name="authorityPem">CA 证书内容。</param>
+    /// <param name="credential">待保护的凭据。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>配置成功返回 <see langword="true"/>。</returns>
     public async Task<bool> ConfigureDirectAsync(
         Guid hostId, string endpoint, string? authorityPem, string credential, CancellationToken cancellationToken)
     {
@@ -130,7 +197,8 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
                 installation_id = NULL, revision = revision + 1
             WHERE host_id = @HostId AND mode = 'direct' AND revoke_pending = 0 AND protected_credential IS NULL
             """, new { HostId = HostKey(hostId), Endpoint = endpoint, AuthorityPem = authorityPem,
-                Credential = secrets.Protect(credential) }, tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                Credential = secrets.Protect(credential) },
+            tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
         if (changed != 1)
         {
             return false;
@@ -138,11 +206,17 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
 
         await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE hosts SET endpoint = @Endpoint WHERE id = @HostId AND type = 'agent' AND is_deleted = 0
-            """, new { HostId = HostKey(hostId), Endpoint = endpoint }, tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            """, new { HostId = HostKey(hostId), Endpoint = endpoint },
+            tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;
     }
 
+    /// <summary>
+    /// 吊销主机的 Agent 凭据。
+    /// </summary>
+    /// <param name="hostId">主机标识。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public Task RevokeAsync(Guid hostId, CancellationToken cancellationToken) =>
         this.ExecuteAsync("""
             UPDATE host_agents
@@ -153,13 +227,28 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
             WHERE host_id = @HostId
             """, new { HostId = HostKey(hostId) }, cancellationToken);
 
+    /// <summary>
+    /// 吊销流程收尾：清除待吊销标记与已保护凭据。
+    /// </summary>
+    /// <param name="binding">当前绑定快照；带版本号做乐观并发校验。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public Task FinishRevocationAsync(AgentBinding binding, CancellationToken cancellationToken) =>
         this.ExecuteAsync("""
             UPDATE host_agents SET revoke_pending = 0, protected_credential = NULL
             WHERE host_id = @HostId AND revision = @Revision AND revoke_pending = 1
             """, new { binding.HostId, binding.Revision }, cancellationToken);
 
-    public async Task<bool> ClaimDirectAsync(AgentBinding binding, Guid installationId, CancellationToken cancellationToken)
+    /// <summary>
+    /// 直连模式下认领安装标识。
+    /// </summary>
+    /// <param name="binding">当前绑定快照。</param>
+    /// <param name="installationId">待认领的安装标识。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>认领成功返回 <see langword="true"/>。</returns>
+    public async Task<bool> ClaimDirectAsync(
+        AgentBinding binding,
+        Guid installationId,
+        CancellationToken cancellationToken)
     {
         var id = installationId.ToString("N", CultureInfo.InvariantCulture);
         return await this.ExecuteAsync("""
@@ -172,12 +261,26 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
             .ConfigureAwait(false) == 1;
     }
 
+    /// <summary>
+    /// 删除尚未转正为主机的候选绑定。
+    /// </summary>
+    /// <param name="hostId">主机标识。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
     public Task RemoveCandidateAsync(Guid hostId, CancellationToken cancellationToken) =>
         this.ExecuteAsync("""
             DELETE FROM host_agents WHERE host_id = @HostId
               AND EXISTS (SELECT 1 FROM hosts h WHERE h.id = host_id AND h.type != 'agent')
             """, new { HostId = HostKey(hostId) }, cancellationToken);
 
+    /// <summary>
+    /// 把候选主机转正为 Agent 主机。
+    /// </summary>
+    /// <param name="host">候选主机快照；用于比对类型与端点是否被改动过。</param>
+    /// <param name="revision">绑定版本号；不匹配说明配置已被他人改动。</param>
+    /// <param name="actor">操作者标识。</param>
+    /// <param name="now">当前时刻。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>转正成功返回 <see langword="true"/>。</returns>
     public async Task<bool> PromoteAsync(
         DockerHost host, long revision, Guid actor, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -200,7 +303,18 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
         }, cancellationToken).ConfigureAwait(false) == 1;
     }
 
-    public Task RememberEngineAsync(Guid hostId, string fingerprint, string engineId, CancellationToken cancellationToken) =>
+    /// <summary>
+    /// 记住某次连接观察到的 Docker Engine 标识。
+    /// </summary>
+    /// <param name="hostId">主机标识。</param>
+    /// <param name="fingerprint">连接指纹。</param>
+    /// <param name="engineId">Engine 标识。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    public Task RememberEngineAsync(
+        Guid hostId,
+        string fingerprint,
+        string engineId,
+        CancellationToken cancellationToken) =>
         this.ExecuteAsync("""
             INSERT INTO host_engine_observations (host_id, connection_fingerprint, engine_id)
             VALUES (@HostId, @Fingerprint, @EngineId)
@@ -208,17 +322,36 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
               connection_fingerprint = excluded.connection_fingerprint, engine_id = excluded.engine_id
             """, new { HostId = HostKey(hostId), Fingerprint = fingerprint, EngineId = engineId }, cancellationToken);
 
+    /// <summary>
+    /// 读取上次观察到的 Docker Engine 标识。
+    /// </summary>
+    /// <param name="hostId">主机标识。</param>
+    /// <param name="fingerprint">连接指纹；指纹变了说明换了目标。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>Engine 标识；没有记录时返回 <see langword="null"/>。</returns>
     public async Task<string?> ReadEngineAsync(Guid hostId, string fingerprint, CancellationToken cancellationToken)
     {
         await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
         return await connection.QuerySingleOrDefaultAsync<string>(new CommandDefinition("""
-            SELECT engine_id FROM host_engine_observations WHERE host_id = @HostId AND connection_fingerprint = @Fingerprint
+            SELECT engine_id FROM host_engine_observations
+            WHERE host_id = @HostId AND connection_fingerprint = @Fingerprint
             """, new { HostId = HostKey(hostId), Fingerprint = fingerprint }, cancellationToken: cancellationToken))
             .ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 解密受保护的凭据。
+    /// </summary>
+    /// <param name="credential">受保护的凭据文本。</param>
+    /// <returns>凭据明文。</returns>
     public string Unprotect(string credential) => secrets.Unprotect(credential);
 
+    /// <summary>
+    /// 校验凭据明文与存储的哈希是否一致。
+    /// </summary>
+    /// <param name="credential">凭据明文。</param>
+    /// <param name="hash">十六进制小写的 SHA-256 哈希。</param>
+    /// <returns>一致返回 <see langword="true"/>。</returns>
     public static bool Matches(string credential, string hash) =>
         CryptographicOperations.FixedTimeEquals(
             SHA256.HashData(Encoding.UTF8.GetBytes(credential)), Convert.FromHexString(hash));
@@ -238,7 +371,8 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
     private async Task<int> ExecuteAsync(string sql, object parameters, CancellationToken cancellationToken)
     {
         await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
-        return await connection.ExecuteAsync(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))
+        return await connection.ExecuteAsync(
+            new CommandDefinition(sql, parameters, cancellationToken: cancellationToken))
             .ConfigureAwait(false);
     }
 
@@ -258,9 +392,27 @@ public sealed class AgentConnectionStore(IDbConnectionFactory connections, ISecr
     }
 }
 
+/// <summary>
+/// Agent 绑定的数据库投影。
+/// </summary>
+/// <param name="HostId">主机标识（文本）。</param>
+/// <param name="Mode">接入模式。</param>
+/// <param name="Endpoint">Agent 端点。</param>
+/// <param name="AuthorityPem">CA 证书内容。</param>
+/// <param name="InstallationId">安装标识。</param>
+/// <param name="CredentialHash">凭据哈希。</param>
+/// <param name="ProtectedCredential">受保护的凭据。</param>
+/// <param name="RevokePending">待吊销标记。</param>
+/// <param name="Revision">绑定版本号，用于乐观并发校验。</param>
+/// <param name="HostName">主机名。</param>
+/// <param name="Enabled">启用标记。</param>
+/// <param name="HostType">主机类型。</param>
 public sealed record AgentBinding(
     string HostId, string Mode, string? Endpoint, string? AuthorityPem, string? InstallationId, string? CredentialHash,
     string? ProtectedCredential, long RevokePending, long Revision, string HostName, long Enabled, string HostType)
 {
+    /// <summary>
+    /// 主机标识。
+    /// </summary>
     public Guid Id => Guid.Parse(this.HostId);
 }

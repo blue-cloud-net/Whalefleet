@@ -35,7 +35,8 @@ public static class ShellQuoting
 
         // 不含特殊字符时直接给裸值，让命令更可读（绝大多数值都属于这一类）。
         if (value.All(character =>
-                Char.IsAsciiLetterOrDigit(character) || character is '_' or '-' or '.' or '/' or ':' or '=' or '@' or ','))
+                Char.IsAsciiLetterOrDigit(character)
+                || character is '_' or '-' or '.' or '/' or ':' or '=' or '@' or ','))
         {
             return value;
         }

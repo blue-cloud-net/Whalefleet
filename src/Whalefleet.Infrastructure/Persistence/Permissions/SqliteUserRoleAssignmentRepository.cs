@@ -16,7 +16,7 @@ namespace Whalefleet.Infrastructure.Persistence.Permissions;
 /// 因此参数不是传 Guid 而是传 <see cref="Nullable{T}"/>，由两个不同 SQL 分支承接。</para>
 /// <para><b>排序刻意不按时间</b>：两个列表都是「管理界面给人看的清单」，
 /// 按 <c>user_id</c> / <c>host_id</c> 排能走索引；按 <c>creation_time</c> 排则每次都要扫后排序。</para>
-/// <para><b>不做 N+1 的补救</b>：<see cref="GetEffectivePermissionsAsync"/> 之外的调用点
+/// <para><b>不做 N+1 的补救</b>：<c>IPermissionChecker.GetEffectivePermissionsAsync</c> 之外的调用点
 /// 若需要角色信息，应走批量接口——那正是 <c>IRoleRepository.QueryListByIdsAsync</c> 存在的理由。</para>
 /// </remarks>
 internal sealed class SqliteUserRoleAssignmentRepository
@@ -41,7 +41,8 @@ internal sealed class SqliteUserRoleAssignmentRepository
     private static readonly string _selectByUserRoleHostSql = $"""
         SELECT {_columns}
         FROM user_role_assignments
-        WHERE user_id = @UserId AND role_id = @RoleId AND host_id = @HostId AND container_id IS NULL AND {SoftDeleteFilter}
+        WHERE user_id = @UserId AND role_id = @RoleId AND host_id = @HostId
+            AND container_id IS NULL AND {SoftDeleteFilter}
         """;
 
     private static readonly string _selectByUserSql = $"""

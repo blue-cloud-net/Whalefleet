@@ -15,7 +15,9 @@ namespace Whalefleet.Agent.Transport;
 /// </remarks>
 public static class ProcMetricsParser
 {
-    /// <summary>内核时钟节拍数（USER_HZ）。Linux 上几乎恒为 100。</summary>
+    /// <summary>
+    /// 内核时钟节拍数（USER_HZ）。Linux 上几乎恒为 100。
+    /// </summary>
     public const double DefaultClockTicks = 100.0;
 
     /// <summary>
@@ -76,7 +78,7 @@ public static class ProcMetricsParser
 
             string cpu = fields[0]["cpu".Length..];
 
-            if (cpu.Length == 0 || !cpu.All(char.IsAsciiDigit))
+            if (cpu.Length == 0 || !cpu.All(Char.IsAsciiDigit))
             {
                 // 聚合行（"cpu" 后面没有编号）在这里被排除。
                 continue;
@@ -87,7 +89,7 @@ public static class ProcMetricsParser
 
             for (int i = 0; i < values.Length; i++)
             {
-                if (!double.TryParse(fields[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out values[i]))
+                if (!Double.TryParse(fields[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out values[i]))
                 {
                     parsed = false;
                     break;
@@ -106,7 +108,8 @@ public static class ProcMetricsParser
             // 60 秒内回退 146 次），扣减出来的 user−guest **不是单调累计量**，
             // 下游会把它当成「计数器重置」⇒ CPU 曲线断成几段。
             // node_exporter 也不扣——它直接用原始 user / nice，并把 guest 另出一族。
-            double[] modeValues = [values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]];
+            double[] modeValues =
+                [values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]];
 
             for (int i = 0; i < _cpuModes.Length; i++)
             {
@@ -142,7 +145,7 @@ public static class ProcMetricsParser
             string[] fields = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
             if (fields.Length >= 2
-                && long.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out long bootTime))
+                && Int64.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out long bootTime))
             {
                 return bootTime;
             }
@@ -199,14 +202,14 @@ public static class ProcMetricsParser
                 continue;
             }
 
-            if (!double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+            if (!Double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
             {
                 continue;
             }
 
             if (parts.Length > 1)
             {
-                if (!string.Equals(parts[1], "kB", StringComparison.Ordinal))
+                if (!String.Equals(parts[1], "kB", StringComparison.Ordinal))
                 {
                     // 未知单位：宁可不报，也不要报一个错的字节数。
                     continue;
@@ -247,9 +250,9 @@ public static class ProcMetricsParser
             return false;
         }
 
-        return double.TryParse(fields[0], NumberStyles.Float, CultureInfo.InvariantCulture, out load1)
-            && double.TryParse(fields[1], NumberStyles.Float, CultureInfo.InvariantCulture, out load5)
-            && double.TryParse(fields[2], NumberStyles.Float, CultureInfo.InvariantCulture, out load15);
+        return Double.TryParse(fields[0], NumberStyles.Float, CultureInfo.InvariantCulture, out load1)
+            && Double.TryParse(fields[1], NumberStyles.Float, CultureInfo.InvariantCulture, out load5)
+            && Double.TryParse(fields[2], NumberStyles.Float, CultureInfo.InvariantCulture, out load15);
     }
 
     /// <summary>
@@ -328,8 +331,8 @@ public static class ProcMetricsParser
                 continue;
             }
 
-            if (!double.TryParse(fields[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double rx)
-                || !double.TryParse(fields[8], NumberStyles.Float, CultureInfo.InvariantCulture, out double tx))
+            if (!Double.TryParse(fields[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double rx)
+                || !Double.TryParse(fields[8], NumberStyles.Float, CultureInfo.InvariantCulture, out double tx))
             {
                 continue;
             }

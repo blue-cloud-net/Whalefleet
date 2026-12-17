@@ -25,10 +25,14 @@ namespace Whalefleet.Application.Teams;
 /// </remarks>
 public sealed class TeamService
 {
-    /// <summary>列表默认每页条数。</summary>
+    /// <summary>
+    /// 列表默认每页条数。
+    /// </summary>
     public const int DefaultPageSize = 20;
 
-    /// <summary>列表每页条数上限。</summary>
+    /// <summary>
+    /// 列表每页条数上限。
+    /// </summary>
     public const int MaxPageSize = 100;
 
     private readonly ITeamRepository _teams;
@@ -449,7 +453,7 @@ public sealed class TeamService
                 team.Id,
                 role.Id,
                 host?.Id,
-                string.IsNullOrWhiteSpace(containerId) ? null : containerId);
+                String.IsNullOrWhiteSpace(containerId) ? null : containerId);
 
             await _assignments.AddAsync(assignment, cancellationToken).ConfigureAwait(false);
         }
@@ -512,7 +516,12 @@ public sealed class TeamService
         var containerId = request.ContainerId?.Trim();
 
         var existing = await _assignments
-            .GetAsync(team.Id, role.Id, host?.Id, string.IsNullOrWhiteSpace(containerId) ? null : containerId, cancellationToken)
+            .GetAsync(
+                team.Id,
+                role.Id,
+                host?.Id,
+                String.IsNullOrWhiteSpace(containerId) ? null : containerId,
+                cancellationToken)
             .ConfigureAwait(false)
             ?? throw new BusinessException(
                 ErrorCodes.TeamRoleAssignmentNotFound,
@@ -592,7 +601,12 @@ public sealed class TeamService
             foreach (var assignment in teamAssignments)
             {
                 var existing = await _userAssignments
-                    .GetContainerAsync(userId, assignment.RoleId, assignment.HostId, assignment.ContainerId, cancellationToken)
+                    .GetContainerAsync(
+                        userId,
+                        assignment.RoleId,
+                        assignment.HostId,
+                        assignment.ContainerId,
+                        cancellationToken)
                     .ConfigureAwait(false);
 
                 if (existing is not null)

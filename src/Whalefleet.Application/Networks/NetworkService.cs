@@ -44,8 +44,12 @@ public sealed class NetworkService
     /// </summary>
     /// <param name="accessor">主机访问器（解析主机并取得 Docker 客户端）。</param>
     /// <param name="logger">日志。</param>
+    /// <param name="authorization">容器授权服务（网络写操作的授权判定）。</param>
     /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
-    public NetworkService(IDockerHostAccessor accessor, ContainerAuthorizationService authorization, ILogger<NetworkService> logger)
+    public NetworkService(
+        IDockerHostAccessor accessor,
+        ContainerAuthorizationService authorization,
+        ILogger<NetworkService> logger)
     {
         ArgumentNullException.ThrowIfNull(accessor);
         ArgumentNullException.ThrowIfNull(logger);
@@ -93,14 +97,18 @@ public sealed class NetworkService
             var descending = !String.Equals(request.SortDir?.Trim(), "asc", StringComparison.OrdinalIgnoreCase);
             var direction = descending ? -1 : 1;
             filtered = [.. filtered
-                .OrderBy(resource => sortBy == "driver" ? resource.Driver : resource.Name,
-                    Comparer<string?>.Create((left, right) => direction * StringComparer.OrdinalIgnoreCase.Compare(left, right)))
+                .OrderBy(
+                    resource => sortBy == "driver" ? resource.Driver : resource.Name,
+                    Comparer<string?>.Create(
+                        (left, right) => direction * StringComparer.OrdinalIgnoreCase.Compare(left, right)))
                 .ThenBy(resource => resource.Name, StringComparer.Ordinal)
                 .ThenBy(resource => resource.ID, StringComparer.Ordinal)];
         }
 
         var pageIndex = request.Unpaged ? 0 : Math.Max(request.PageIndex ?? 0, 0);
-        var pageSize = request.Unpaged ? filtered.Count : Math.Clamp(request.PageSize ?? _defaultPageSize, 1, _maxPageSize);
+        var pageSize = request.Unpaged
+            ? filtered.Count
+            : Math.Clamp(request.PageSize ?? _defaultPageSize, 1, _maxPageSize);
 
         _logger.LogDebug(
             "主机 {HostId} 网络列表：共 {Total} 个（搜索={Search}），返回第 {PageIndex} 页（每页 {PageSize}）",
@@ -189,9 +197,15 @@ public sealed class NetworkService
         var visible = new List<NetworkContainerEndpoint>();
         foreach (var container in result.Containers)
         {
-            var effective = await _authorization.GetPermissionsAsync(hostId, container.Id, cancellationToken).ConfigureAwait(false);
-            if (effective.Contains(Whalefleet.Core.Permissions.Permission.ContainerRead)) visible.Add(container);
+            var effective = await _authorization
+                .GetPermissionsAsync(hostId, container.Id, cancellationToken)
+                .ConfigureAwait(false);
+            if (effective.Contains(Whalefleet.Core.Permissions.Permission.ContainerRead))
+            {
+                visible.Add(container);
+            }
         }
+
         return result with { Containers = visible };
     }
 
@@ -326,7 +340,9 @@ public sealed class NetworkService
         var attached = network.Containers?.Keys.ToArray() ?? [];
 
         foreach (var id in attached)
-            await _authorization.EnsureAsync(hostId, id, Whalefleet.Core.Permissions.Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+            await _authorization
+                .EnsureAsync(hostId, id, Whalefleet.Core.Permissions.Permission.ContainerWrite, cancellationToken)
+                .ConfigureAwait(false);
         if (attached.Length > 0)
         {
             throw new BusinessException(
@@ -371,7 +387,9 @@ public sealed class NetworkService
         ArgumentNullException.ThrowIfNull(request);
 
         var containerId = RequireContainerId(request.ContainerId);
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Whalefleet.Core.Permissions.Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Whalefleet.Core.Permissions.Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
         var networkId = DockerResourceName.Require(request.NetworkId, nameof(request.NetworkId), "网络");
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
@@ -437,7 +455,9 @@ public sealed class NetworkService
         ArgumentNullException.ThrowIfNull(request);
 
         var containerId = RequireContainerId(request.ContainerId);
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Whalefleet.Core.Permissions.Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Whalefleet.Core.Permissions.Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
         var networkId = DockerResourceName.Require(request.NetworkId, nameof(request.NetworkId), "网络");
         var force = request.Force ?? false;
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);

@@ -4,9 +4,9 @@ namespace Whalefleet.Application.Abstractions.Persistence;
 /// 初始管理员引导：在系统中还没有任何账号时，用运维提供的环境变量创建一个管理员。
 /// </summary>
 /// <remarks>
-/// <para><b>为什么单独一个接口</b>：它需要密码哈希器，而"数据库初始化"（<see cref="IDatabaseInitializer"/>）
+/// <para><b>为什么单独一个接口</b>：它需要密码哈希器，而"数据库初始化"（<c>IDatabaseInitializer</c>，定义在基础设施层）
 /// 不该因此依赖安全组件——否则任何只想建库的调用方（如持久化层的测试宿主）都必须先准备一个哈希器。</para>
-/// <para><b>执行时机</b>：必须在 <see cref="IDatabaseInitializer.InitializeAsync"/> 之后——
+/// <para><b>执行时机</b>：必须在 <c>IDatabaseInitializer.InitializeAsync</c> 之后——
 /// 它要读 <c>users</c> / <c>roles</c> 表，而这两张表由架构迁移创建。</para>
 /// <para><b>幂等</b>：只要 <c>users</c> 表存在任意一行（含已软删除行），本步骤立即返回。</para>
 /// </remarks>

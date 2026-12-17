@@ -171,7 +171,7 @@ var metricsOptions = app.Services.GetRequiredService<MetricsOptions>();
 
 // 令牌校验必须在任何服务启动之前：「开了采集端点却没配令牌」要在启动阶段就炸，
 // 而不是让人对着一个永远 401 的端点排查半天。
-if (metricsOptions.Enabled && string.IsNullOrWhiteSpace(metricsOptions.Token))
+if (metricsOptions.Enabled && String.IsNullOrWhiteSpace(metricsOptions.Token))
 {
     throw new InvalidOperationException(
         "Metrics:Enabled 为 true，但 Metrics:Token 未配置。"
@@ -321,8 +321,9 @@ app.MapHealthChecks("/healthz");
 //    Prometheus 文本格式，套上 JSON 信封会让采集端直接解析失败。
 if (metricsOptions.Enabled)
 {
-    app.MapMetrics(metricsOptions, app.Services.GetRequiredService<IMetricsRegistry>());
-}
+        app.MapMetrics(metricsOptions, app.Services.GetRequiredService<IMetricsRegistry>());
+    }
+
 #endregion
 
 #region 实时通道（0.5.0）
@@ -337,6 +338,7 @@ app.MapHub<ContainerLogHub>(RealtimeHubRoutes.ContainerLog);
 app.MapHub<ContainerStatsHub>(RealtimeHubRoutes.ContainerStats);
 app.MapHub<NotificationHub>(RealtimeHubRoutes.Notification);
 app.MapHub<EdgeAgentHub>(AgentProtocol.HubPath);
+
 #endregion
 
 #region 交互式终端（0.8.0）
@@ -383,4 +385,5 @@ await app.RunAsync();
 /// 标记 Program 为 partial 类，便于集成测试通过 WebApplicationFactory 启动宿主。
 /// </summary>
 #endregion
+
 public partial class Program;

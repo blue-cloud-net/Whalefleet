@@ -5,36 +5,53 @@ namespace Whalefleet.Infrastructure.Persistence;
 /// </summary>
 public sealed class PlatformRestoreFiles
 {
-    private static readonly string[] _instanceFiles = ["jwt.key", "repository.key", "registry.key", "initial-admin.txt"];
+    private static readonly string[] _instanceFiles =
+        ["jwt.key", "repository.key", "registry.key", "initial-admin.txt"];
     private readonly string _database;
     private readonly string _root;
 
-    /// <summary>使用目标实例的数据库路径初始化文件切换器。</summary>
+    /// <summary>
+    /// 使用目标实例的数据库路径初始化文件切换器。
+    /// </summary>
     public PlatformRestoreFiles(string databasePath)
     {
         _database = Path.GetFullPath(databasePath);
         _root = Path.Combine(Path.GetDirectoryName(_database)!, ".platform-restore");
     }
 
-    /// <summary>同卷恢复工作目录。</summary>
+    /// <summary>
+    /// 同卷恢复工作目录。
+    /// </summary>
     public string Root => _root;
 
-    /// <summary>调用方已验证的候选文件目录。</summary>
+    /// <summary>
+    /// 调用方已验证的候选文件目录。
+    /// </summary>
     public string CandidateDirectory => Path.Combine(_root, "candidate");
 
-    /// <summary>切换成功后等待管理员确认接管。</summary>
+    /// <summary>
+    /// 切换成功后等待管理员确认接管。
+    /// </summary>
     public bool IsAwaitingActivation => File.Exists(this.PathFor("awaiting-activation"));
 
-    /// <summary>最近一次切换因中断或失败已回滚。</summary>
+    /// <summary>
+    /// 最近一次切换因中断或失败已回滚。
+    /// </summary>
     public bool WasRolledBack => File.Exists(this.PathFor("rolled-back"));
 
-    /// <summary>最近一次恢复已确认接管。</summary>
+    /// <summary>
+    /// 最近一次恢复已确认接管。
+    /// </summary>
     public bool WasActivated => File.Exists(this.PathFor("activated"));
 
-    /// <summary>已有确认的恢复或正在切换文件。</summary>
+    /// <summary>
+    /// 已有确认的恢复或正在切换文件。
+    /// </summary>
     public bool IsQueued => File.Exists(this.PathFor("queued")) || File.Exists(this.PathFor("switching"));
 
-    /// <summary>登记一次已经验证并确认的恢复。</summary>
+    /// <summary>
+    /// 登记一次已经验证并确认的恢复。
+    /// </summary>
     public void Queue()
     {
         if (this.IsAwaitingActivation || File.Exists(this.PathFor("switching")))
@@ -42,7 +59,7 @@ public sealed class PlatformRestoreFiles
             throw new InvalidOperationException("A platform restore is already in progress.");
         }
 
-        if (!File.Exists(Path.Combine(this.CandidateDirectory, PlatformBackupArchive.DatabaseEntry)))
+        if (!File.Exists(Path.Combine(this.CandidateDirectory, PlatformBackupArchive._databaseEntry)))
         {
             throw new InvalidOperationException("The validated restore database is missing.");
         }
@@ -63,7 +80,9 @@ public sealed class PlatformRestoreFiles
         WriteMarker(this.PathFor("queued"));
     }
 
-    /// <summary>启动前处理上次中断的切换，或应用已确认的候选文件。</summary>
+    /// <summary>
+    /// 启动前处理上次中断的切换，或应用已确认的候选文件。
+    /// </summary>
     public bool ApplyBeforeStartup()
     {
         if (File.Exists(this.PathFor("switching")))
@@ -121,13 +140,17 @@ public sealed class PlatformRestoreFiles
         }
     }
 
-    /// <summary>候选数据库完成初始化后进入接管确认状态。</summary>
+    /// <summary>
+    /// 候选数据库完成初始化后进入接管确认状态。
+    /// </summary>
     public void CompleteStartup()
     {
         File.Move(this.PathFor("switching"), this.PathFor("awaiting-activation"));
     }
 
-    /// <summary>恢复切换前的文件。调用时数据库连接必须全部关闭。</summary>
+    /// <summary>
+    /// 恢复切换前的文件。调用时数据库连接必须全部关闭。
+    /// </summary>
     public void RollBack()
     {
         if (!File.Exists(this.PathFor("switching")) && !this.IsAwaitingActivation && !this.WasActivated)
@@ -160,7 +183,9 @@ public sealed class PlatformRestoreFiles
         Directory.Delete(rollback, recursive: true);
     }
 
-    /// <summary>管理员确认让恢复实例接管。</summary>
+    /// <summary>
+    /// 管理员确认让恢复实例接管。
+    /// </summary>
     public void Activate()
     {
         if (this.IsAwaitingActivation)
@@ -169,7 +194,9 @@ public sealed class PlatformRestoreFiles
         }
     }
 
-    /// <summary>创建仅由当前进程身份访问的暂存目录。</summary>
+    /// <summary>
+    /// 创建仅由当前进程身份访问的暂存目录。
+    /// </summary>
     public static void CreatePrivateDirectory(string path)
     {
         if (OperatingSystem.IsWindows())
@@ -186,9 +213,9 @@ public sealed class PlatformRestoreFiles
 
     private IEnumerable<(string Name, string Target)> Targets()
     {
-        yield return (PlatformBackupArchive.DatabaseEntry, _database);
-        yield return (PlatformBackupArchive.DatabaseEntry + "-wal", _database + "-wal");
-        yield return (PlatformBackupArchive.DatabaseEntry + "-shm", _database + "-shm");
+        yield return (PlatformBackupArchive._databaseEntry, _database);
+        yield return (PlatformBackupArchive._databaseEntry + "-wal", _database + "-wal");
+        yield return (PlatformBackupArchive._databaseEntry + "-shm", _database + "-shm");
 
         foreach (var name in _instanceFiles)
         {

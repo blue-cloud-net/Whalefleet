@@ -30,7 +30,9 @@ public static class ArchivePathGuard
     /// <summary>
     /// 单个路径段的最大长度（字符数）。
     /// </summary>
-    /// <remarks>Linux 的 <c>NAME_MAX</c> 是 255。</remarks>
+    /// <remarks>
+    /// Linux 的 <c>NAME_MAX</c> 是 255。
+    /// </remarks>
     public const int MaxSegmentLength = 255;
 
     /// <summary>

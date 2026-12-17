@@ -96,7 +96,10 @@ internal sealed class SqliteTeamRepository : RepositoryBase<Team, Guid>, ITeamRe
         Guid id,
         CancellationToken cancellationToken) =>
         connection.QuerySingleOrDefaultAsync<Team>(
-            new CommandDefinition(_selectByIdSql, new { Id = id.ToStorageText() }, cancellationToken: cancellationToken));
+            new CommandDefinition(
+                _selectByIdSql,
+                new { Id = id.ToStorageText() },
+                cancellationToken: cancellationToken));
 
     /// <inheritdoc />
     protected override string QueryAllSql => _queryAllSql;

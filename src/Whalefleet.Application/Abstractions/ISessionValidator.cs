@@ -11,22 +11,34 @@ namespace Whalefleet.Application.Abstractions;
 /// 后者只会让用户以为自己掉线了。</remarks>
 public enum SessionOutcome
 {
-    /// <summary>会话有效。</summary>
+    /// <summary>
+    /// 会话有效。
+    /// </summary>
     Valid = 0,
 
-    /// <summary>会话不存在（未知 id，或已被过期清理删除）。</summary>
+    /// <summary>
+    /// 会话不存在（未知 id，或已被过期清理删除）。
+    /// </summary>
     NotFound = 1,
 
-    /// <summary>会话已被吊销（登出 / 强制登出 / 改密 / 停用）。</summary>
+    /// <summary>
+    /// 会话已被吊销（登出 / 强制登出 / 改密 / 停用）。
+    /// </summary>
     Revoked = 2,
 
-    /// <summary>会话已过期。</summary>
+    /// <summary>
+    /// 会话已过期。
+    /// </summary>
     Expired = 3,
 
-    /// <summary>账号已停用。</summary>
+    /// <summary>
+    /// 账号已停用。
+    /// </summary>
     AccountDisabled = 4,
 
-    /// <summary>账号必须先修改密码。</summary>
+    /// <summary>
+    /// 账号必须先修改密码。
+    /// </summary>
     PasswordChangeRequired = 5,
 }
 

@@ -22,7 +22,9 @@ public sealed class HostService
     /// <summary>
     /// 测试未保存配置时使用的占位主机标识。
     /// </summary>
-    /// <remarks>只出现在日志与错误消息里；此时主机还没有名字，用占位符比编造一个名字更诚实。</remarks>
+    /// <remarks>
+    /// 只出现在日志与错误消息里；此时主机还没有名字，用占位符比编造一个名字更诚实。
+    /// </remarks>
     internal const string _unsavedHostId = "（未保存）";
 
     private readonly IHostRepository _hosts;
@@ -37,11 +39,15 @@ public sealed class HostService
     /// <param name="hosts">主机仓储。</param>
     /// <param name="accessor">主机访问器（探活与客户端失效）。</param>
     /// <param name="logger">日志。</param>
+    /// <param name="agents">Agent 会话访问；非 Agent 部署为 <see langword="null"/>。</param>
+    /// <param name="operations">主机级运维操作（后端协议探测等）。</param>
     /// <exception cref="ArgumentNullException">任一依赖为 <see langword="null"/>。</exception>
     public HostService(
         IHostRepository hosts,
         IDockerHostAccessor accessor,
-        ILogger<HostService> logger, IAgentHostAccess? agents = null, HostOperations? operations = null)
+        ILogger<HostService> logger,
+        IAgentHostAccess? agents = null,
+        HostOperations? operations = null)
     {
         ArgumentNullException.ThrowIfNull(hosts);
         ArgumentNullException.ThrowIfNull(accessor);
@@ -71,7 +77,7 @@ public sealed class HostService
             .WhenAll(hosts.Select(host => this.ProbeAsync(host, cancellationToken)))
             .ConfigureAwait(false);
 
-        return [.. hosts.Select((host, index) => Map(host, reachable[index]))];
+        return [.. hosts.Select((host, index) => this.Map(host, reachable[index]))];
     }
 
     /// <summary>
@@ -118,7 +124,7 @@ public sealed class HostService
             host.Credentials.Kind);
 
         // 不在创建时探活：写操作不该被网络超时拖住，连通性交给 test 接口或列表状态。
-        return Map(host, reachable: null);
+        return this.Map(host, reachable: null);
     }
 
     /// <summary>
@@ -147,9 +153,11 @@ public sealed class HostService
             host = await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false);
         }
 
-
         if (host.Type == DockerHostType.Agent
-            && (connectionType is not null || request.Endpoint is not null || request.BasicAuth is not null || request.TlsConfig is not null
+            && (connectionType is not null
+                || request.Endpoint is not null
+                || request.BasicAuth is not null
+                || request.TlsConfig is not null
                 || request.ClearCredentials == true))
         {
             throw BusinessException.Validation("Agent 端点及凭据由 Agent 配置管理");
@@ -190,7 +198,7 @@ public sealed class HostService
         if (!changed)
         {
             // 幂等：什么都没变就不写库，免得白刷一次 last_modification_time 与审计字段。
-            return Map(host, reachable: null);
+            return this.Map(host, reachable: null);
         }
 
         await _hosts.UpdateAsync(host, cancellationToken).ConfigureAwait(false);
@@ -211,7 +219,7 @@ public sealed class HostService
             host.Credentials.Kind,
             host.Enabled);
 
-        return Map(host, reachable: null);
+        return this.Map(host, reachable: null);
     }
 
     /// <summary>
@@ -229,7 +237,6 @@ public sealed class HostService
         {
             host = await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false);
         }
-
 
         // 先失效再删：删除后按名字就解析不到了，池里的客户端会一直挂着。
         var connection = this.TryBuildConnection(host);

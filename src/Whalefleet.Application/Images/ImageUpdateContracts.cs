@@ -118,7 +118,6 @@ public sealed record ImageUpdateScanSummary(
     int Applied,
     int Failed);
 
-
 /// <summary>
 /// 要检查的容器。
 /// </summary>
@@ -150,6 +149,7 @@ public sealed record ProbeContainerImageUpdatesRequest(IReadOnlyList<string>? Co
 /// 无法判定 / 失败的具体原因，取值见 <see cref="ContainerImageUpdateReason"/> 的文本形态。
 /// </param>
 /// <param name="CheckedAt">本次检查的完成时刻（UTC）。</param>
+/// <param name="ContainerName">容器名（无前导斜杠）；查不到时为 <see langword="null"/>。</param>
 /// <param name="PublishedAt">
 /// 仓库里这个标签当前指向的版本的发布时间（UTC）；查不到时为空。
 /// </param>
@@ -197,7 +197,8 @@ public sealed record UpdateContainerImagesRequest(IReadOnlyList<string>? Contain
 /// <remarks>
 /// <b>为什么逐个给结果而不是整批一个状态</b>：一批容器里往往只有一个拉取失败
 /// （比如那个仓库要认证）。整批报失败，用户得自己一个个试；整批报成功，
-/// 剩下那个其实没更新的容器会被蒙在鼓里。</remarks>
+/// 剩下那个其实没更新的容器会被蒙在鼓里。
+/// </remarks>
 public sealed record ContainerImageUpdateApplyResult(
     string ContainerId,
     string Name,

@@ -59,7 +59,9 @@ public interface IHostTagRepository : Common.IRepository<HostTag, Guid>
     /// <param name="tagIds">标签主键集合。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>表示异步操作的任务。</returns>
-    /// <remarks>已存在的关联被忽略，不报错也不刷新创建时间。</remarks>
+    /// <remarks>
+    /// 已存在的关联被忽略，不报错也不刷新创建时间。
+    /// </remarks>
     Task AssignAsync(
         IReadOnlyCollection<Guid> hostIds,
         IReadOnlyCollection<Guid> tagIds,
@@ -72,7 +74,9 @@ public interface IHostTagRepository : Common.IRepository<HostTag, Guid>
     /// <param name="tagIds">标签主键集合。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>表示异步操作的任务。</returns>
-    /// <remarks>不存在的关联被忽略。</remarks>
+    /// <remarks>
+    /// 不存在的关联被忽略。
+    /// </remarks>
     Task RevokeAsync(
         IReadOnlyCollection<Guid> hostIds,
         IReadOnlyCollection<Guid> tagIds,

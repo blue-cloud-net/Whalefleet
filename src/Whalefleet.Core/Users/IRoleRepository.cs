@@ -52,7 +52,9 @@ public interface IRoleRepository : Common.IRepository<Role, Guid>
     /// </summary>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>默认角色；正常情况下恒有值（迁移已种入），无则返回 <see langword="null"/>。</returns>
-    /// <remarks>创建用户时未指定角色即采用它；查不到属于数据异常，应用服务应显式报错而非静默兜底。</remarks>
+    /// <remarks>
+    /// 创建用户时未指定角色即采用它；查不到属于数据异常，应用服务应显式报错而非静默兜底。
+    /// </remarks>
     Task<Role?> GetDefaultAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -93,8 +95,6 @@ public interface IRoleRepository : Common.IRepository<Role, Guid>
     /// <returns>角色数量。</returns>
     Task<int> CountAsync(CancellationToken cancellationToken = default);
 
-
-
     /// <summary>
     /// 把指定角色设为默认角色：<b>同一事务内</b>先清掉其他角色的默认标记，再标记本角色。
     /// </summary>
@@ -106,5 +106,4 @@ public interface IRoleRepository : Common.IRepository<Role, Guid>
     /// 单独调实体方法只改一行，并列的默认角色会让"创建用户取默认角色"变得不确定。
     /// </remarks>
     Task<bool> SetDefaultAsync(Guid id, CancellationToken cancellationToken = default);
-
 }

@@ -195,6 +195,7 @@ internal static class ComposeVariableResolver
                     InterpolateTree(pair.Key, variables, unresolved);
                     InterpolateTree(pair.Value, variables, unresolved);
                 }
+
                 break;
 
             case YamlSequenceNode sequence:
@@ -202,6 +203,7 @@ internal static class ComposeVariableResolver
                 {
                     InterpolateTree(child, variables, unresolved);
                 }
+
                 break;
         }
     }
@@ -351,7 +353,7 @@ internal static class ComposeVariableResolver
     private static string PlaceholderFor(string name)
     {
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(name));
-        var value = BinaryPrimitives.ReadUInt32BigEndian(bytes) % 999_990_000u + 10_000u;
+        var value = (BinaryPrimitives.ReadUInt32BigEndian(bytes) % 999_990_000u) + 10_000u;
 
         return value.ToString(CultureInfo.InvariantCulture);
     }

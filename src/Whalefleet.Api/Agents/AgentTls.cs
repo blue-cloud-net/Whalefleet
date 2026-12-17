@@ -12,7 +12,9 @@ internal sealed class AgentTls : IDisposable
         if (authorityPem is not null)
         {
             _authority = X509Certificate2.CreateFromPem(authorityPem);
-            if (!_authority.Extensions.OfType<X509BasicConstraintsExtension>().Any(extension => extension.CertificateAuthority))
+            if (!_authority.Extensions
+                    .OfType<X509BasicConstraintsExtension>()
+                    .Any(extension => extension.CertificateAuthority))
             {
                 _authority.Dispose();
                 throw new ArgumentException("Agent 证书必须是 CA 证书", nameof(authorityPem));
@@ -27,7 +29,8 @@ internal sealed class AgentTls : IDisposable
             client.AllowAutoRedirect = false;
             if (_authority is not null)
             {
-                client.ServerCertificateCustomValidationCallback = (_, cert, chain, errors) => this.Validate(cert, chain, errors);
+                client.ServerCertificateCustomValidationCallback = (_, cert, chain, errors) =>
+                    this.Validate(cert, chain, errors);
             }
         }
 

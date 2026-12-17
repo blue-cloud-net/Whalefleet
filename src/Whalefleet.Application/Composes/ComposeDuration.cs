@@ -25,7 +25,9 @@ internal static class ComposeDuration
     /// <summary>
     /// Compose 时长解析失败时抛出的错误码。
     /// </summary>
-    /// <remarks>与「Compose 文件非法」共用 1904：时长的非法本质上就是 YAML 里的值非法。</remarks>
+    /// <remarks>
+    /// 与「Compose 文件非法」共用 1904：时长的非法本质上就是 YAML 里的值非法。
+    /// </remarks>
     private const int _errorCode = ErrorCodes.ComposeInvalid;
 
     /// <summary>

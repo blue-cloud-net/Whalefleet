@@ -49,7 +49,8 @@ internal sealed class AgentInstallation
         using var input = File.OpenRead(identityPath);
         var saved = JsonSerializer.Deserialize<StoredIdentity>(input)
             ?? throw new InvalidOperationException("Agent 安装身份文件无效");
-        if (mode == "direct" && (directCredential is null || directCredential.Length != 64 || !directCredential.All(Uri.IsHexDigit)))
+        if (mode == "direct"
+            && (directCredential is null || directCredential.Length != 64 || !directCredential.All(Uri.IsHexDigit)))
         {
             throw new InvalidOperationException("直连 Agent 需要安装实例专用的随机凭据");
         }
@@ -62,7 +63,9 @@ internal sealed class AgentInstallation
         const string prefix = "Bearer ";
         return header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
             && header.Length <= prefix.Length + 256
-            && CryptographicOperations.FixedTimeEquals(_credentialHash, SHA256.HashData(Encoding.UTF8.GetBytes(header[prefix.Length..])))
+            && CryptographicOperations.FixedTimeEquals(
+                _credentialHash,
+                SHA256.HashData(Encoding.UTF8.GetBytes(header[prefix.Length..])))
             && !File.Exists(_revokedPath);
     }
 

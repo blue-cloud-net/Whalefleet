@@ -47,11 +47,25 @@ public abstract class Entity<TId>
     /// <summary>
     /// 由派生类实现：判定业务层面的等价性（用于跨类型业务比较，例如不同命名空间但同语义的实体）。
     /// </summary>
-    /// <remarks>默认实现即 <see cref="Equals(global::System.Object?)"/>，大多数场景无需重写。</remarks>
+    /// <remarks>
+    /// 默认实现即 <see cref="Equals(global::System.Object?)"/>，大多数场景无需重写。
+    /// </remarks>
     protected virtual bool EntityEquals(Entity<TId> other) => this.Equals(other);
 
+    /// <summary>
+    /// 相等判定：两侧都为空算相等，否则按实体的相等性语义比较。
+    /// </summary>
+    /// <param name="left">左侧实体。</param>
+    /// <param name="right">右侧实体。</param>
+    /// <returns>相等返回 <see langword="true"/>。</returns>
     public static bool operator ==(Entity<TId>? left, Entity<TId>? right) =>
         left is null ? right is null : left.Equals(right);
 
+    /// <summary>
+    /// 不等判定：与 <see cref="op_Equality"/> 互为取反。
+    /// </summary>
+    /// <param name="left">左侧实体。</param>
+    /// <param name="right">右侧实体。</param>
+    /// <returns>不等返回 <see langword="true"/>。</returns>
     public static bool operator !=(Entity<TId>? left, Entity<TId>? right) => !(left == right);
 }

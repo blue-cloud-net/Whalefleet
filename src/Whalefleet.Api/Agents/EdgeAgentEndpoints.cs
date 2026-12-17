@@ -8,10 +8,22 @@ using Whalefleet.Infrastructure.Agents;
 
 namespace Whalefleet.Api.Agents;
 
+/// <summary>
+/// 边缘 Agent 的注册与签到端点。
+/// </summary>
 [ApiController]
 [Route("api/v1/agent")]
-public sealed class EdgeAgentEndpoints(AgentConnectionStore store, AgentSessions sessions, TimeProvider time) : ControllerBase
+public sealed class EdgeAgentEndpoints(
+    AgentConnectionStore store,
+    AgentSessions sessions,
+    TimeProvider time) : ControllerBase
 {
+    /// <summary>
+    /// 校验注册码并完成一次注册。
+    /// </summary>
+    /// <param name="enrollment">注册载荷。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>注册成功返回 204，失败返回 400 或 401。</returns>
     [AllowAnonymous]
     [HttpPost("enroll")]
     [RequestSizeLimit(4096)]
@@ -29,6 +41,12 @@ public sealed class EdgeAgentEndpoints(AgentConnectionStore store, AgentSessions
             : this.Unauthorized();
     }
 
+    /// <summary>
+    /// Agent 签到：刷新存活状态并回应唤醒请求。
+    /// </summary>
+    /// <param name="identity">Agent 上报的身份信息。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>签到应答；凭据无效返回 401。</returns>
     [Authorize(AuthenticationSchemes = AgentAuthentication.SchemeName)]
     [HttpPost("check-in")]
     [RequestSizeLimit(4096)]
@@ -40,7 +58,9 @@ public sealed class EdgeAgentEndpoints(AgentConnectionStore store, AgentSessions
             return this.BadRequest();
         }
 
-        var binding = await store.FindInstallationAsync(identity.InstallationId, cancellationToken).ConfigureAwait(false);
+        var binding = await store
+            .FindInstallationAsync(identity.InstallationId, cancellationToken)
+            .ConfigureAwait(false);
         return binding is { Enabled: 1, CredentialHash: not null }
             ? this.Ok(sessions.CheckIn(binding, identity))
             : this.Unauthorized();
@@ -68,7 +88,9 @@ internal sealed class EdgeAgentHub(
             throw new HubException("Agent 会话注册无效");
         }
 
-        var binding = await store.FindInstallationAsync(installationId, this.Context.ConnectionAborted).ConfigureAwait(false);
+        var binding = await store
+            .FindInstallationAsync(installationId, this.Context.ConnectionAborted)
+            .ConfigureAwait(false);
         var caller = this.Clients.Caller;
         if (binding is not { Enabled: 1, CredentialHash: not null }
             || !sessions.Register(binding, ticket, sessionId, this.Context.ConnectionId, null,

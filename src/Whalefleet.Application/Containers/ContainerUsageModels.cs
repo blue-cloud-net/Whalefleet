@@ -99,7 +99,7 @@ public sealed record ContainerUsageResult(
 /// <remarks>
 /// <b>为什么只给已有缓冲、不新建订阅</b>：读历史本身不该产生 Docker 流。
 /// 读取的是共享采样器**已经在跑**的那个环形缓冲，因此这个容器一定已经在被采样，
-/// 界面上的「趋势」与「当前」看到的是同一份数据。</para>
+/// 界面上的「趋势」与「当前」看到的是同一份数据。
 /// </remarks>
 public sealed record ContainerUsageHistory(
     string ContainerId,
@@ -152,7 +152,9 @@ public sealed record ContainerUsageRequest
     /// <summary>
     /// Docker 标签筛选：键名或 <c>键=值</c>，区分大小写。
     /// </summary>
-    /// <remarks>与关键字筛选**可叠加**（同时给两个就是「两个条件都满足」）。</remarks>
+    /// <remarks>
+    /// 与关键字筛选**可叠加**（同时给两个就是「两个条件都满足」）。
+    /// </remarks>
     public string? Label { get; init; }
 
     /// <summary>
@@ -195,9 +197,13 @@ public sealed record ContainerUsageScope(
     IReadOnlyList<ContainerSummary> Running,
     IReadOnlyList<ContainerSummary> Matched)
 {
-    /// <summary>可见运行中容器总数（采样范围）。</summary>
+    /// <summary>
+    /// 可见运行中容器总数（采样范围）。
+    /// </summary>
     public int RunningCount => this.Running.Count;
 
-    /// <summary>命中筛选条件的可见运行中容器数（展示范围）。</summary>
+    /// <summary>
+    /// 命中筛选条件的可见运行中容器数（展示范围）。
+    /// </summary>
     public int MatchedCount => this.Matched.Count;
 }

@@ -178,7 +178,7 @@ public sealed record ImageBuildResult(
 /// <remarks>
 /// <b>为什么要回带 <c>Authenticated</c></b>：匿名推送也能成功（公开仓库），
 /// 而用户看到「推送成功」时无法区分「用的是我配的凭据」还是「这个仓库压根不需要凭据」。
-/// 前者说明凭据配置生效了，后者说明可能配错地址了。</para>
+/// 前者说明凭据配置生效了，后者说明可能配错地址了。
 /// </remarks>
 public sealed record ImagePushResult(
     string ImageId,

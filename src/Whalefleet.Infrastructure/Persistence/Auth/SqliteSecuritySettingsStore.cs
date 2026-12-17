@@ -80,19 +80,29 @@ internal sealed class SqliteSecuritySettingsStore(IDbConnectionFactory connectio
     /// </summary>
     private sealed class SecuritySettingsRow
     {
-        /// <summary>最小长度。</summary>
+        /// <summary>
+        /// 最小长度。
+        /// </summary>
         public int MinLength { get; set; }
 
-        /// <summary>是否要求包含字母。</summary>
+        /// <summary>
+        /// 是否要求包含字母。
+        /// </summary>
         public bool RequireLetter { get; set; }
 
-        /// <summary>是否要求包含数字或符号。</summary>
+        /// <summary>
+        /// 是否要求包含数字或符号。
+        /// </summary>
         public bool RequireDigitOrSymbol { get; set; }
 
-        /// <summary>密码有效期（天）。</summary>
+        /// <summary>
+        /// 密码有效期（天）。
+        /// </summary>
         public int PasswordExpiryDays { get; set; }
 
-        /// <summary>首次登录是否强制改密。</summary>
+        /// <summary>
+        /// 首次登录是否强制改密。
+        /// </summary>
         public bool MustChangeOnFirstLogin { get; set; }
     }
 }

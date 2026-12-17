@@ -52,7 +52,9 @@ public interface IRefreshTokenRepository : Common.IRepository<RefreshToken, Guid
     /// <param name="utcNow">撤销时间（UTC）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>确实撤销了一行返回 <see langword="true"/>；已撤销 / 不存在返回 <see langword="false"/>。</returns>
-    /// <remarks><b>幂等</b>：对已撤销的会话再次调用不会报错，只是返回 <see langword="false"/>。</remarks>
+    /// <remarks>
+    /// <b>幂等</b>：对已撤销的会话再次调用不会报错，只是返回 <see langword="false"/>。
+    /// </remarks>
     Task<bool> RevokeByIdAsync(Guid id, DateTime utcNow, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -94,7 +96,9 @@ public interface IRefreshTokenRepository : Common.IRepository<RefreshToken, Guid
     /// <param name="fingerprint">新的指纹。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>确实更新了一行返回 <see langword="true"/>。</returns>
-    /// <remarks><b>只记录、不判定</b>：指纹变化不构成拒绝理由。</remarks>
+    /// <remarks>
+    /// <b>只记录、不判定</b>：指纹变化不构成拒绝理由。
+    /// </remarks>
     Task<bool> UpdateFingerprintAsync(
         Guid id,
         string fingerprint,

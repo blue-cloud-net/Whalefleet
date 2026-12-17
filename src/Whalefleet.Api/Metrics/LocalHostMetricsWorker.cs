@@ -33,11 +33,13 @@ internal sealed class LocalHostMetricsWorker(
     IDockerClientFactory clientFactory,
     ILogger<LocalHostMetricsWorker> logger) : BackgroundService
 {
-    /// <summary>引擎信息（DockerRootDir）的缓存时长。</summary>
+    /// <summary>
+    /// 引擎信息（DockerRootDir）的缓存时长。
+    /// </summary>
     /// <remarks>
     /// 根目录不会频繁变，但每次采样都去问一次引擎是多余的往返。
     /// </remarks>
-    private static readonly TimeSpan EngineRootCache = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _engineRootCache = TimeSpan.FromMinutes(5);
 
     private string? _engineDockerRootDir;
     private DateTimeOffset _engineRootCheckedAt = DateTimeOffset.MinValue;
@@ -141,7 +143,7 @@ internal sealed class LocalHostMetricsWorker(
             return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(options.ExpectedEndpoint)
+        if (!String.IsNullOrWhiteSpace(options.ExpectedEndpoint)
             && !EndpointMatches(host.Endpoint.Value, options.ExpectedEndpoint))
         {
             logger.LogWarning(
@@ -165,7 +167,7 @@ internal sealed class LocalHostMetricsWorker(
     {
         static string Normalize(string value) => value.Trim().TrimEnd('/').ToLowerInvariant();
 
-        return string.Equals(Normalize(actual), Normalize(expected), StringComparison.Ordinal);
+        return String.Equals(Normalize(actual), Normalize(expected), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -181,7 +183,7 @@ internal sealed class LocalHostMetricsWorker(
     /// </remarks>
     private async Task<bool> IsDiskPathMismatchedAsync(DockerHost host, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(options.DockerRootDir))
+        if (String.IsNullOrWhiteSpace(options.DockerRootDir))
         {
             // 没有声明探针对应的宿主路径 ⇒ 无从核对。
             return false;
@@ -189,7 +191,7 @@ internal sealed class LocalHostMetricsWorker(
 
         string? engineRoot = await this.GetEngineDockerRootDirAsync(host, cancellationToken).ConfigureAwait(false);
 
-        if (string.IsNullOrWhiteSpace(engineRoot))
+        if (String.IsNullOrWhiteSpace(engineRoot))
         {
             return false;
         }
@@ -207,7 +209,7 @@ internal sealed class LocalHostMetricsWorker(
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
 
-        if (this._engineRootCheckedAt + EngineRootCache > now && this._engineDockerRootDir is not null)
+        if (this._engineRootCheckedAt + _engineRootCache > now && this._engineDockerRootDir is not null)
         {
             return this._engineDockerRootDir;
         }
@@ -249,6 +251,6 @@ internal sealed class LocalHostMetricsWorker(
     {
         static string Normalize(string value) => value.Trim().TrimEnd('/');
 
-        return string.Equals(Normalize(left), Normalize(right), StringComparison.Ordinal);
+        return String.Equals(Normalize(left), Normalize(right), StringComparison.Ordinal);
     }
 }

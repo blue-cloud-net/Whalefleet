@@ -38,8 +38,10 @@ public sealed partial class ContainerService
     /// <summary>
     /// 追加挂载时给旧容器用的让位名前缀。
     /// </summary>
-    /// <remarks>前缀本身带语义：列表上看到一个 <c>whalefleet-replaced-…</c> 的容器，
-    /// 用户能猜到它是某次重建的产物，而不是自己起的名字。</remarks>
+    /// <remarks>
+    /// 前缀本身带语义：列表上看到一个 <c>whalefleet-replaced-…</c> 的容器，
+    /// 用户能猜到它是某次重建的产物，而不是自己起的名字。
+    /// </remarks>
     private const string _replacedPrefix = "whalefleet-replaced-";
 
     /// <summary>
@@ -87,7 +89,9 @@ public sealed partial class ContainerService
         var newName = RequireContainerName(request.Name)
             ?? throw BusinessException.Validation("name 不能为空");
 
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         await DockerErrorTranslator.ExecuteAsync(
@@ -102,6 +106,7 @@ public sealed partial class ContainerService
 
         return new ContainerRenamedResult(containerId, newName);
     }
+
     #endregion
 
     #region 热更新
@@ -148,7 +153,9 @@ public sealed partial class ContainerService
                 "restartPolicy / memoryLimitBytes / nanoCpus 至少要给一个（全省略等同于什么都不改）");
         }
 
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         var current = await DockerErrorTranslator.ExecuteAsync(
@@ -210,6 +217,7 @@ public sealed partial class ContainerService
             updated.HostConfig is null || updated.HostConfig.Memory == 0 ? null : updated.HostConfig.Memory,
             updated.HostConfig is null || updated.HostConfig.NanoCPUs == 0 ? null : updated.HostConfig.NanoCPUs);
     }
+
     #endregion
 
     #region 复制
@@ -276,7 +284,10 @@ public sealed partial class ContainerService
         if (start)
         {
             await DockerErrorTranslator.ExecuteAsync(
-                () => client.Containers.StartContainerAsync(created.ID, new ContainerStartParameters(), cancellationToken),
+                () => client.Containers.StartContainerAsync(
+                    created.ID,
+                    new ContainerStartParameters(),
+                    cancellationToken),
                 $"容器 {created.ID}",
                 cancellationToken).ConfigureAwait(false);
         }
@@ -293,6 +304,7 @@ public sealed partial class ContainerService
         // 调用方据此区分「我原来的容器还在」与「我原来的容器被换掉了」。
         return new ContainerRecreatedResult(created.ID, name, null, start, warnings, Recreated: false);
     }
+
     #endregion
 
     #region 重建（编辑并重建）
@@ -327,9 +339,13 @@ public sealed partial class ContainerService
         ArgumentNullException.ThrowIfNull(request);
 
         var containerId = RequireContainerId(request.ContainerId);
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
 
-        return await this.RecreateAuthorizedAsync(hostId, containerId, request, cancellationToken).ConfigureAwait(false);
+        return await this
+            .RecreateAuthorizedAsync(hostId, containerId, request, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -418,11 +434,17 @@ public sealed partial class ContainerService
             cancellationToken).ConfigureAwait(false);
     }
 
+    // SDK 把 Cmd / Env / Labels / Hostname / User 等字段声明为**非空**，
+    // 但它们实际都是可选的：传 null 表示「未指定」，传空串 / 空数组才是「显式清空」。
+    // 这里确实要写 null（表示「清空」或「保持原值」），因此与 BuildRecreateParameters 一样
+    // 只用 pragma 关掉与 SDK 标注的不一致。
+#pragma warning disable CS8601
+
     /// <summary>
-    /// 把请求里的新配置**覆盖**到从 inspect 还原的参数上。
+    /// 把重建请求里的配置补丁**覆盖**到从 inspect 还原的参数上，并完成本地校验。
     /// </summary>
     /// <param name="parameters">基底参数（由 <see cref="BuildRecreateParameters"/> 生成）。</param>
-    /// <param name="patch">请求里的新配置；<see langword="null"/> 字段表示「不改」。</param>
+    /// <param name="patch">重建请求携带的配置补丁；<see langword="null"/> 字段表示「不改」。</param>
     /// <exception cref="BusinessException">字段非法时抛 <c>1000</c>。</exception>
     /// <remarks>
     /// <para><b>为什么是「覆盖」而不是「整份替换」</b>：inspect 能拿到的字段比界面展示的多得多
@@ -437,16 +459,6 @@ public sealed partial class ContainerService
     /// 都是<b>空值</b>（空串 / 空数组 / false / 0）而不是 <c>null</c>，
     /// 而 <c>null</c> 在序列化后就是「缺字段」——两者在本层被有意合并。</para>
     /// </remarks>
-    // SDK 把 Cmd / Env / Labels / Hostname / User 等字段声明为**非空**，
-    // 但它们实际都是可选的：传 null 表示「未指定」，传空串 / 空数组才是「显式清空」。
-    // 这里确实要写 null（表示「清空」或「保持原值」），因此与 BuildRecreateParameters 一样
-    // 只用 pragma 关掉与 SDK 标注的不一致。
-#pragma warning disable CS8601
-    /// <summary>
-    /// 把重建请求里的配置补丁写进创建参数。
-    /// </summary>
-    /// <param name="parameters">待填充的创建参数。</param>
-    /// <param name="patch">重建请求携带的配置补丁。</param>
     private static void ApplyConfigPatch(CreateContainerParameters parameters, CreateContainerRequest patch)
     {
         if (patch.Image is not null)
@@ -587,6 +599,7 @@ public sealed partial class ContainerService
         }
     }
 #pragma warning restore CS8601
+
     #endregion
 
     #region 追加挂载（重建）
@@ -625,7 +638,9 @@ public sealed partial class ContainerService
         var addedBinds = RequireVolumes(request.Volumes)
             ?? throw BusinessException.Validation("volumes 不能为空（要追加的挂载不能为空列表）");
 
-        containerId = await _authorization.EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken).ConfigureAwait(false);
+        containerId = await _authorization
+            .EnsureAsync(hostId, containerId, Permission.ContainerWrite, cancellationToken)
+            .ConfigureAwait(false);
         var client = await _accessor.GetClientAsync(hostId, cancellationToken).ConfigureAwait(false);
 
         var source = await DockerErrorTranslator.ExecuteAsync(
@@ -671,6 +686,7 @@ public sealed partial class ContainerService
             $"为容器 {name} 追加 {addedBinds.Count} 个挂载后重建",
             cancellationToken).ConfigureAwait(false);
     }
+
     #endregion
 
     #region 复制 / 重建共用的内部实现
@@ -758,11 +774,18 @@ public sealed partial class ContainerService
             if (start)
             {
                 await DockerErrorTranslator.ExecuteAsync(
-                    () => client.Containers.StartContainerAsync(created.ID, new ContainerStartParameters(), cancellationToken),
-                    $"容器 {created.ID}", cancellationToken).ConfigureAwait(false);
+                    () => client.Containers.StartContainerAsync(
+                        created.ID,
+                        new ContainerStartParameters(),
+                        cancellationToken),
+                    $"容器 {created.ID}",
+                    cancellationToken).ConfigureAwait(false);
             }
+
             var host = await _accessor.ResolveAsync(hostId, cancellationToken).ConfigureAwait(false);
-            await _assignmentStore.MoveAsync(host.Id, containerId, created.ID, CancellationToken.None).ConfigureAwait(false);
+            await _assignmentStore
+                .MoveAsync(host.Id, containerId, created.ID, CancellationToken.None)
+                .ConfigureAwait(false);
         }
         catch
         {
@@ -772,14 +795,21 @@ public sealed partial class ContainerService
             try
             {
                 await DockerErrorTranslator.ExecuteAsync(
-                    () => client.Containers.RemoveContainerAsync(created.ID, new ContainerRemoveParameters { Force = true }, CancellationToken.None),
-                    "回滚新容器", CancellationToken.None).ConfigureAwait(false);
+                    () => client.Containers.RemoveContainerAsync(
+                        created.ID,
+                        new ContainerRemoveParameters { Force = true },
+                        CancellationToken.None),
+                    "回滚新容器",
+                    CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception rollbackError)
             {
                 _logger.LogError(rollbackError, "重建失败后清理新容器 {ContainerId} 失败", created.ID);
             }
-            await this.RestoreParkedContainerAsync(client, containerId, name, parkedName, wasRunning, CancellationToken.None).ConfigureAwait(false);
+
+            await this
+                .RestoreParkedContainerAsync(client, containerId, name, parkedName, wasRunning, CancellationToken.None)
+                .ConfigureAwait(false);
             throw;
         }
 
@@ -801,6 +831,7 @@ public sealed partial class ContainerService
     // 而传空数组 / 空串会被当成「显式清空」——例如把 Cmd 传成 [] 会让容器不带任何启动命令。
     // 因此这里必须传 null，只用 pragma 关掉与 SDK 标注的不一致。
 #pragma warning disable CS8601
+
     /// <summary>
     /// 以现有容器为模板构造重建用的创建参数。
     /// </summary>
@@ -1275,4 +1306,5 @@ public sealed partial class ContainerService
         return destination;
     }
 }
+
     #endregion

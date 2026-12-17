@@ -122,6 +122,7 @@ public static class Permission
     /// 权限就名不副实了。
     /// </remarks>
     public const string ComposeWrite = "compose.write";
+
     #endregion
 
     #region Global 作用域
@@ -229,10 +230,14 @@ public static class Permission
     /// </summary>
     public const string PlatformBackup = "platform.backup";
 
-    /// <summary>保存站点设置。</summary>
+    /// <summary>
+    /// 保存站点设置。
+    /// </summary>
     public const string SiteSettingsWrite = "platform.settings.write";
 
-    /// <summary>全局作用域的全部权限标识。</summary>
+    /// <summary>
+    /// 全局作用域的全部权限标识。
+    /// </summary>
     public static readonly IReadOnlyList<string> Globals =
     [
         PlatformBackup,
@@ -363,5 +368,6 @@ public static class Permission
     /// <param name="permission">权限标识。</param>
     /// <returns>规范化后的权限标识。</returns>
     private static string Normalize(string permission) => permission.Trim().ToLowerInvariant();
-}
+
     #endregion
+}

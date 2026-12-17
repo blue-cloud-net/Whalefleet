@@ -26,7 +26,7 @@ public enum ResourceTaskStatus
     Succeeded,
 
     /// <summary>
-    /// 已失败（<see cref="ResourceTaskSnapshot.ErrorCode"/> 给出原因码）。
+    /// 已失败（<see cref="ResourceTaskSnapshot{TResult}.ErrorCode"/> 给出原因码）。
     /// </summary>
     Failed,
 }
@@ -74,7 +74,6 @@ public static class ResourceTaskStatusText
         _ => Queued,
     };
 }
-
 
 /// <summary>
 /// 编排任务的快照（对外形态，不可变）。

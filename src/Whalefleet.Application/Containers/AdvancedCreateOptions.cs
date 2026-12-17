@@ -34,8 +34,10 @@ internal static class AdvancedCreateOptions
     /// <summary>
     /// 日志驱动默认类型。
     /// </summary>
-    /// <remarks>与守护进程默认一致；显式写出来是为了让 <c>inspect</c> 回读时能对上，
-    /// 而不是出现「请求里没这个字段但守护进程填了默认值」的差异。</remarks>
+    /// <remarks>
+    /// 与守护进程默认一致；显式写出来是为了让 <c>inspect</c> 回读时能对上，
+    /// 而不是出现「请求里没这个字段但守护进程填了默认值」的差异。
+    /// </remarks>
     private const string _defaultLogDriver = "json-file";
 
     /// <summary>
@@ -261,8 +263,10 @@ internal static class AdvancedCreateOptions
     /// <param name="ulimits">请求里的 ulimit 列表。</param>
     /// <returns>SDK 的 ulimit 列表；无则 <see langword="null"/>。</returns>
     /// <exception cref="BusinessException">名称为空或软硬限制为负（<c>1000</c>）。</exception>
-    /// <remarks><b>软硬缺一时互相补齐</b>：<c>docker run --ulimit nofile=1024</c> 会把它
-    /// 同时设为软硬两个值，只设一个在这里会得到与命令行不同的结果。</remarks>
+    /// <remarks>
+    /// <b>软硬缺一时互相补齐</b>：<c>docker run --ulimit nofile=1024</c> 会把它
+    /// 同时设为软硬两个值，只设一个在这里会得到与命令行不同的结果。
+    /// </remarks>
     internal static IList<Ulimit>? BuildUlimits(IReadOnlyList<ContainerUlimit>? ulimits)
     {
         if (ulimits is not { Count: > 0 })
@@ -443,8 +447,10 @@ internal static class AdvancedCreateOptions
     /// <param name="memoryLimitBytes">字节数。</param>
     /// <returns>原值；<see langword="null"/> 表示不限制。</returns>
     /// <exception cref="BusinessException">为负或低于守护进程下限时抛 <c>1000</c>。</exception>
-    /// <remarks>下界见 <see cref="_minMemoryLimitBytes"/>：低于它守护进程在<b>创建时</b>就回 400，
-    /// 而 400 经翻译器落到 1402/500——「改一个数字就能成功」的事不该看起来像服务端故障。</remarks>
+    /// <remarks>
+    /// 下界见 <see cref="_minMemoryLimitBytes"/>：低于它守护进程在<b>创建时</b>就回 400，
+    /// 而 400 经翻译器落到 1402/500——「改一个数字就能成功」的事不该看起来像服务端故障。
+    /// </remarks>
     internal static long? RequireMemoryLimit(long? memoryLimitBytes) => memoryLimitBytes switch
     {
         null => null,
@@ -466,7 +472,7 @@ internal static class AdvancedCreateOptions
     /// <remarks>
     /// ⚠️ <b>Docker 把这个值从 4 MiB 提到过 6 MiB</b>（实测 Docker 29.x：
     /// <c>6291455</c> 报「Minimum memory limit allowed is 6MB」，<c>6291456</c> 才过）。
-    /// 这里取**两者中更严的 6 MiB</b>：取 4 MiB 会在新守护进程上被拒，
+    /// 这里取<b>两者中更严的 6 MiB</b>：取 4 MiB 会在新守护进程上被拒，
     /// 而取 6 MiB 在老守护进程上仍然合法（它只要求「不低于 4 MiB」）。
     /// 换句话说，取严的那个值对两种守护进程都成立。
     /// </remarks>
@@ -478,8 +484,10 @@ internal static class AdvancedCreateOptions
     /// <param name="nanoCpus">十亿分之一核。</param>
     /// <returns>原值；<see langword="null"/> 表示不限制。</returns>
     /// <exception cref="BusinessException">为负或超过上限时抛 <c>1000</c>。</exception>
-    /// <remarks>上限 1024 核：再大也没有意义（宿主机物理核数就那么多），
-    /// 而一个拼错的数字（比如把「毫核」当成「十亿分之一核」传了 2_000_000_000）会静默生效。</remarks>
+    /// <remarks>
+    /// 上限 1024 核：再大也没有意义（宿主机物理核数就那么多），
+    /// 而一个拼错的数字（比如把「毫核」当成「十亿分之一核」传了 2_000_000_000）会静默生效。
+    /// </remarks>
     internal static long? RequireNanoCpus(long? nanoCpus) => nanoCpus switch
     {
         null => null,
@@ -526,8 +534,10 @@ internal static class AdvancedCreateOptions
     /// <param name="nanoCpus">十亿分之一核。</param>
     /// <returns>原值；<see langword="null"/> 表示未指定（保持不变）。</returns>
     /// <exception cref="BusinessException">为 0、为负或超限时抛 <c>1000</c>。</exception>
-    /// <remarks>与 <see cref="RequireUpdatableMemoryLimit"/> 同理：Docker 的 update 对
-    /// <c>NanoCPUs=0</c> 也是「返回成功但不变」，因此 0 必须报错。</remarks>
+    /// <remarks>
+    /// 与 <see cref="RequireUpdatableMemoryLimit"/> 同理：Docker 的 update 对
+    /// <c>NanoCPUs=0</c> 也是「返回成功但不变」，因此 0 必须报错。
+    /// </remarks>
     internal static long? RequireUpdatableNanoCpus(long? nanoCpus) => nanoCpus switch
     {
         null => null,

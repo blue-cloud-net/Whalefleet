@@ -50,7 +50,9 @@ public sealed class UserRoleAssignment : FullAuditedEntity<Guid, Guid>
     /// </summary>
     public bool IsGlobal => this.HostId is null && this.ContainerId is null;
 
-    /// <summary>容器完整 ID；空值表示全局或主机分配。</summary>
+    /// <summary>
+    /// 容器完整 ID；空值表示全局或主机分配。
+    /// </summary>
     public string? ContainerId { get; private set; }
 
     /// <summary>
@@ -67,9 +69,15 @@ public sealed class UserRoleAssignment : FullAuditedEntity<Guid, Guid>
     /// <param name="userId">用户主键；不得为空。</param>
     /// <param name="roleId">角色主键；不得为空。</param>
     /// <param name="hostId">作用域主机主键；传 <see langword="null"/> 表示全局分配。</param>
+    /// <param name="containerId">作用域容器主键；传 <see langword="null"/> 表示不限容器。</param>
     /// <returns>新建的分配记录。</returns>
     /// <exception cref="ArgumentException">用户或角色主键为空。</exception>
-    public static UserRoleAssignment Assign(Guid id, Guid userId, Guid roleId, Guid? hostId = null, string? containerId = null)
+    public static UserRoleAssignment Assign(
+        Guid id,
+        Guid userId,
+        Guid roleId,
+        Guid? hostId = null,
+        string? containerId = null)
     {
         if (userId == Guid.Empty)
         {
@@ -81,7 +89,11 @@ public sealed class UserRoleAssignment : FullAuditedEntity<Guid, Guid>
             throw new ArgumentException("角色分配必须指定角色", nameof(roleId));
         }
 
-        if (hostId == Guid.Empty) throw new ArgumentException("主机主键不得为空", nameof(hostId));
+        if (hostId == Guid.Empty)
+        {
+            throw new ArgumentException("主机主键不得为空", nameof(hostId));
+        }
+
         if (containerId is not null && (hostId is null || String.IsNullOrWhiteSpace(containerId)))
         {
             throw new ArgumentException("容器分配必须指定主机与容器 ID", nameof(containerId));

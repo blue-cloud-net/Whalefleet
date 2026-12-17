@@ -10,7 +10,7 @@ namespace Whalefleet.Core.Hosts;
 /// <para><b>位置</b>：接口在 <c>Core</c>，实现在 <c>Infrastructure/Persistence</c>。</para>
 /// <para><b>软删除语义</b>：读取默认过滤已软删除的分组；按主键查中软删除行按「不存在」处理。</para>
 /// <para><b>不负责主机归属</b>：把组内主机改成「未分组」是跨聚合的操作（涉及主机实体的审计字段），
-/// 因此由应用服务在删除分组前逐台调用 <see cref="IHostRepository.UpdateAsync"/> 完成，
+/// 因此由应用服务在删除分组前逐台调用 <see cref="Common.IRepository{DockerHost, Guid}.UpdateAsync"/> 完成，
 /// 而不是在分组仓储里写一条绕过审计的批量 UPDATE。分组数量少、组内主机也少，这点代价换来的是
 /// 「所有实体变更都经过同一套审计填充」。</para>
 /// </remarks>

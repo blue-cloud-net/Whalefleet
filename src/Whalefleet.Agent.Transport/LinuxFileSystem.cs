@@ -25,7 +25,7 @@ public static class LinuxFileSystem
     /// <c>statvfs</c> 的结构体布局（Linux x86_64 / arm64 的 <c>struct statvfs</c>）。
     /// </summary>
     /// <remarks>
-    /// 字段全是 <see cref="ulong"/>（64 位下 8 字节），末尾是 6 个 <see cref="int"/> 保留位。
+    /// 字段全是 <see cref="UInt64"/>（64 位下 8 字节），末尾是 6 个 <see cref="Int32"/> 保留位。
     /// ⚠️ 布局必须与 C 结构一致：<see cref="MarshalAsAttribute"/> 决定逐字段的编解码方式，
     /// 少一个保留位会让后面的字段整体错位，读出来的容量是天文数字。
     /// </remarks>
@@ -58,8 +58,8 @@ public static class LinuxFileSystem
     /// <param name="buffer">容量口径。</param>
     /// <returns>0 表示成功。</returns>
     /// <remarks>
-    /// ⚠️ **参数刻意用 <see cref="IntPtr"/> 而不是 <see cref="string"/>**：
-    /// <c>statvfs</c> 要的是「路径的字节序列」，而 <see cref="string"/> 的 P/Invoke 封送
+    /// ⚠️ **参数刻意用 <see cref="IntPtr"/> 而不是 <see cref="String"/>**：
+    /// <c>statvfs</c> 要的是「路径的字节序列」，而 <see cref="String"/> 的 P/Invoke 封送
     /// 由运行时的字符集决定（CA2101 就是管这件事的）——在非 UTF-8 区域设置的 Linux 上，
     /// 托管字符串可能被按 ANSI 转码后传给内核，**含非 ASCII 字符的路径会指向另一个文件**。
     /// 自己按 UTF-8 编码成字节再传指针，就没有这层歧义。
@@ -83,7 +83,7 @@ public static class LinuxFileSystem
         sample = null;
         reason = null;
 
-        if (string.IsNullOrWhiteSpace(path))
+        if (String.IsNullOrWhiteSpace(path))
         {
             reason = MetricItemReasons.NotMounted;
             return false;

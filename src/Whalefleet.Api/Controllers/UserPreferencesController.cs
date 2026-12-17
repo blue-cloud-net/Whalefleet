@@ -7,13 +7,19 @@ using Whalefleet.Application.Preferences;
 
 namespace Whalefleet.Api.Controllers;
 
-/// <summary>当前用户的跨设备偏好。</summary>
+/// <summary>
+/// 当前用户的跨设备偏好。
+/// </summary>
 [ApiController]
 [Authorize]
 [Route("api/v1/me/preferences")]
-public sealed class UserPreferencesController(ICurrentUser currentUser, IUserPreferencesStore preferences) : ControllerBase
+public sealed class UserPreferencesController(
+    ICurrentUser currentUser,
+    IUserPreferencesStore preferences) : ControllerBase
 {
-    /// <summary>读取当前用户的偏好。</summary>
+    /// <summary>
+    /// 读取当前用户的偏好。
+    /// </summary>
     [HttpPost("get")]
     public async Task<IActionResult> GetAsync(CancellationToken cancellationToken)
     {
@@ -21,7 +27,9 @@ public sealed class UserPreferencesController(ICurrentUser currentUser, IUserPre
         return this.Ok(ApiResults.Ok(new { preferences = saved }));
     }
 
-    /// <summary>初始化或更新当前用户的偏好。</summary>
+    /// <summary>
+    /// 初始化或更新当前用户的偏好。
+    /// </summary>
     [HttpPost("update")]
     public async Task<IActionResult> UpdateAsync(UserPreferencesUpdate update, CancellationToken cancellationToken)
     {

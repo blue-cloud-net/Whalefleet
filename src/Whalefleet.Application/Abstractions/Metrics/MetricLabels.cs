@@ -22,7 +22,9 @@ public sealed class MetricLabels : IEquatable<MetricLabels>
         _key = BuildKey(names, values);
     }
 
-    /// <summary>空标签集（无任何标签）。</summary>
+    /// <summary>
+    /// 空标签集（无任何标签）。
+    /// </summary>
     public static MetricLabels Empty { get; } = new([], []);
 
     /// <summary>
@@ -46,7 +48,7 @@ public sealed class MetricLabels : IEquatable<MetricLabels>
         {
             for (int i = 0; i < _names.Length; i++)
             {
-                if (string.Equals(_names[i], name, StringComparison.Ordinal))
+                if (String.Equals(_names[i], name, StringComparison.Ordinal))
                 {
                     return _values[i];
                 }
@@ -65,7 +67,7 @@ public sealed class MetricLabels : IEquatable<MetricLabels>
     {
         for (int i = 0; i < _names.Length; i++)
         {
-            if (string.Equals(_names[i], name, StringComparison.Ordinal))
+            if (String.Equals(_names[i], name, StringComparison.Ordinal))
             {
                 return true;
             }
@@ -92,7 +94,7 @@ public sealed class MetricLabels : IEquatable<MetricLabels>
             string name = pairs[i].Name;
             string value = pairs[i].Value;
 
-            if (string.IsNullOrWhiteSpace(name))
+            if (String.IsNullOrWhiteSpace(name))
             {
                 throw new ArgumentException("标签名不能为空。", nameof(pairs));
             }
@@ -104,7 +106,7 @@ public sealed class MetricLabels : IEquatable<MetricLabels>
 
             for (int j = 0; j < i; j++)
             {
-                if (string.Equals(names[j], name, StringComparison.Ordinal))
+                if (String.Equals(names[j], name, StringComparison.Ordinal))
                 {
                     throw new ArgumentException($"标签名 {name} 重复。", nameof(pairs));
                 }
@@ -171,7 +173,8 @@ public sealed class MetricLabels : IEquatable<MetricLabels>
     /// </summary>
     /// <param name="other">另一组标签。</param>
     /// <returns>等价返回 <see langword="true"/>。</returns>
-    public bool Equals(MetricLabels? other) => other is not null && string.Equals(_key, other._key, StringComparison.Ordinal);
+    public bool Equals(MetricLabels? other) =>
+        other is not null && String.Equals(_key, other._key, StringComparison.Ordinal);
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is MetricLabels other && this.Equals(other);
@@ -186,7 +189,7 @@ public sealed class MetricLabels : IEquatable<MetricLabels>
     {
         if (names.Length == 0)
         {
-            return string.Empty;
+            return String.Empty;
         }
 
         System.Text.StringBuilder builder = new(names.Length * 24);

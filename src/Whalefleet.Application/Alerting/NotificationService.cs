@@ -43,7 +43,10 @@ public sealed class NotificationService : INotificationWriter
         IPermissionChecker permissions,
         IHostRepository hosts,
         ICurrentUser currentUser,
-        TimeProvider clock, IContainerPermissionChecker containerPermissions, IUserRoleAssignmentRepository assignments, IAuthorizationSettingsStore settings)
+        TimeProvider clock,
+        IContainerPermissionChecker containerPermissions,
+        IUserRoleAssignmentRepository assignments,
+        IAuthorizationSettingsStore settings)
     {
         ArgumentNullException.ThrowIfNull(notifications);
         ArgumentNullException.ThrowIfNull(bus);
@@ -209,16 +212,36 @@ public sealed class NotificationService : INotificationWriter
             foreach (var hostId in visibleHostIds)
             {
                 var selected = new List<string>();
-                foreach (var id in rows.Where(a => a.HostId == hostId && a.ContainerId is not null).Select(a => a.ContainerId!).Distinct(StringComparer.Ordinal))
+                foreach (var id in rows
+                    .Where(a => a.HostId == hostId && a.ContainerId is not null)
+                    .Select(a => a.ContainerId!)
+                    .Distinct(StringComparer.Ordinal))
                 {
-                    var effective = await _containerPermissions.GetPermissionsAsync(userId, hostId, id, cancellationToken).ConfigureAwait(false);
-                    if (effective.Contains(Permission.ContainerRead) == strict) selected.Add(id);
+                    var effective = await _containerPermissions
+                        .GetPermissionsAsync(userId, hostId, id, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (effective.Contains(Permission.ContainerRead) == strict)
+                    {
+                        selected.Add(id);
+                    }
                 }
-                var canReadContainers = await _permissions.HasPermissionAsync(userId, hostId, Permission.ContainerRead, cancellationToken).ConfigureAwait(false);
-                if (!canReadContainers) { containerAccess[hostId] = new ContainerNotificationAccess(true, []); continue; }
-                if (strict || selected.Count > 0) containerAccess[hostId] = new ContainerNotificationAccess(strict, selected);
+
+                var canReadContainers = await _permissions
+                    .HasPermissionAsync(userId, hostId, Permission.ContainerRead, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!canReadContainers)
+                {
+                    containerAccess[hostId] = new ContainerNotificationAccess(true, []);
+                    continue;
+                }
+
+                if (strict || selected.Count > 0)
+                {
+                    containerAccess[hostId] = new ContainerNotificationAccess(strict, selected);
+                }
             }
         }
+
         return new NotificationFilter
         {
             ContainerAccess = containerAccess,

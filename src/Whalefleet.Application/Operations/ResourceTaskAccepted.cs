@@ -1,5 +1,11 @@
 namespace Whalefleet.Application.Operations;
 
+/// <summary>
+/// 后台任务已被受理的凭证。
+/// </summary>
+/// <param name="TaskId">任务标识（客户端用它订阅进度）。</param>
+/// <param name="Status">受理时的任务状态。</param>
+/// <param name="QueuePosition">在队列中的位次；0 表示无需排队。</param>
 public sealed record ResourceTaskAccepted(
     string TaskId,
     string Status,

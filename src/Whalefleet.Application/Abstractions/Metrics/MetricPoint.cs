@@ -5,13 +5,19 @@ namespace Whalefleet.Application.Abstractions.Metrics;
 /// </summary>
 public enum MetricType
 {
-    /// <summary>单调递增的事件计数（如 HTTP 请求数）。</summary>
+    /// <summary>
+    /// 单调递增的事件计数（如 HTTP 请求数）。
+    /// </summary>
     Counter,
 
-    /// <summary>可升可降的瞬时值（如内存用量、负载）。</summary>
+    /// <summary>
+    /// 可升可降的瞬时值（如内存用量、负载）。
+    /// </summary>
     Gauge,
 
-    /// <summary>固定桶的分布（如请求耗时）。</summary>
+    /// <summary>
+    /// 固定桶的分布（如请求耗时）。
+    /// </summary>
     Histogram,
 }
 
