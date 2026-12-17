@@ -21,7 +21,7 @@ namespace Whalefleet.IntegrationTests.Permissions;
 /// 结果是端点一律 <b>500</b>，且错误信息与「权限不足」毫无关系。</para>
 /// <para><b>这个坑已经踩过一次</b>：0.13.0 的 <c>team.read</c> / <c>team.write</c> 两条策略
 /// 在 <c>PermissionPolicies</c> 里定义了、在 <c>AdminTeamsController</c> 上引用了，
-/// 却<b>没在 <c>AddPermissionAuthorization</c> 里注册</c>——
+/// 却<b>没在 <c>AddPermissionAuthorization</c> 里注册</b>——
 /// 于是 <c>/api/v1/admin/teams/*</c> 全部 500，而当时的集成测试里<b>一个团队用例都没有</b>，
 /// CI 全绿。</para>
 /// <para><b>为什么用反射扫控制器而不是只断言几个常量</b>：新增策略时最容易漏的是

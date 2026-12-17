@@ -217,7 +217,10 @@ public class ImageBuildPushEndpointsTests : IAsyncLifetime
         try
         {
             using var form = new MultipartFormDataContent();
-            form.Add(BuildContextContent("FROM scratch\nCOPY payload.txt /payload.txt\nLABEL stage=build-test\n"), "context", "context.tar");
+            form.Add(
+                BuildContextContent("FROM scratch\nCOPY payload.txt /payload.txt\nLABEL stage=build-test\n"),
+                "context",
+                "context.tar");
             form.Add(new StringContent(tag), "tag");
 
             using var response = await client.PostAsync(
@@ -259,7 +262,10 @@ public class ImageBuildPushEndpointsTests : IAsyncLifetime
         try
         {
             using var form = new MultipartFormDataContent();
-            form.Add(BuildContextContent("FROM scratch\nCOPY payload.txt /payload.txt\nARG VERSION\nLABEL version=$VERSION\n"), "context", "context.tar");
+            form.Add(BuildContextContent(
+                "FROM scratch\nCOPY payload.txt /payload.txt\nARG VERSION\nLABEL version=$VERSION\n"),
+                "context",
+                "context.tar");
             form.Add(new StringContent(tag), "tag");
             form.Add(new StringContent("""{"VERSION":"9.9.9"}"""), "buildArgs");
 
@@ -447,7 +453,7 @@ public class ImageBuildPushEndpointsTests : IAsyncLifetime
     #region 辅助
 
     /// <summary>
-    /// 生成一个只含 <see cref="_dockerfile"/> 的构建上下文 tar。
+    /// 生成一个只含 <c>_dockerfile</c> 的构建上下文 tar。
     /// </summary>
     /// <param name="dockerfile">Dockerfile 文本。</param>
     /// <param name="fileName">tar 包内的文件名；默认 <c>Dockerfile</c>。</param>

@@ -111,7 +111,9 @@ public class EnvVariableEndpointsTests : IAsyncLifetime
 
         var body = await ReadAsync(response);
         body.GetRawText().Should().NotContain("plain-secret-value");
-        body.GetProperty("data").EnumerateArray().Should().Contain(item => item.GetProperty("name").GetString() == "PLAIN_VALUE");
+        body.GetProperty("data")
+            .EnumerateArray()
+            .Should().Contain(item => item.GetProperty("name").GetString() == "PLAIN_VALUE");
     }
 
     [Fact]
@@ -178,7 +180,9 @@ public class EnvVariableEndpointsTests : IAsyncLifetime
         using var list = await client.PostAsJsonAsync("/api/v1/admin/variables/list", new { });
 
         var body = await ReadAsync(list);
-        body.GetProperty("data").EnumerateArray().Should().NotContain(item => item.GetProperty("name").GetString() == "REMOVE_ME");
+        body.GetProperty("data")
+            .EnumerateArray()
+            .Should().NotContain(item => item.GetProperty("name").GetString() == "REMOVE_ME");
     }
 
     [Fact]

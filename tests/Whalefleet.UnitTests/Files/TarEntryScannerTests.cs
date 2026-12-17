@@ -20,7 +20,9 @@ namespace Whalefleet.UnitTests.Files;
 /// </remarks>
 public class TarEntryScannerTests
 {
-    /// <summary>截断后应当保留下来的名字前缀（按字典序）。</summary>
+    /// <summary>
+    /// 截断后应当保留下来的名字前缀（按字典序）。
+    /// </summary>
     private static readonly string[] _expectedPrefixNames = ["a/", "a/child"];
 
     [Fact]

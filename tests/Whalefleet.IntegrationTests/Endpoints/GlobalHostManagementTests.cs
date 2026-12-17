@@ -50,7 +50,9 @@ public sealed class GlobalHostManagementTests
         Guid userId;
         using (var scope = factory.Services.CreateScope())
         {
-            userId = (await scope.ServiceProvider.GetRequiredService<IUserRepository>().FindByUsernameAsync("manager"))!.Id;
+            userId = (await scope.ServiceProvider
+                .GetRequiredService<IUserRepository>()
+                .FindByUsernameAsync("manager"))!.Id;
         }
 
         var body = new

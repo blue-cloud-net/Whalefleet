@@ -78,7 +78,9 @@ public class DockerHostAuthTests
     [InlineData("""{ "clientCertificatePath": "/c.pem", "clientKeyPath": "/k.pem" }""", "caCertificatePath")]
     [InlineData("""{ "caCertificatePath": "/ca.pem", "clientKeyPath": "/k.pem" }""", "clientCertificatePath")]
     [InlineData("""{ "caCertificatePath": "/ca.pem", "clientCertificatePath": "/c.pem" }""", "clientKeyPath")]
-    [InlineData("""{ "caCertificatePath": "  ", "clientCertificatePath": "/c.pem", "clientKeyPath": "/k.pem" }""", "caCertificatePath")]
+    [InlineData(
+        """{ "caCertificatePath": "  ", "clientCertificatePath": "/c.pem", "clientKeyPath": "/k.pem" }""",
+        "caCertificatePath")]
     public void From_Tls_缺字段时以线上字段名报错(string json, string missingField)
     {
         var act = () => DockerHostAuth.From(HostCredentials.FromJson(DockerHostAuthKind.Tls, json));

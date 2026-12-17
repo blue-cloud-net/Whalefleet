@@ -793,7 +793,9 @@ public class VolumeEndpointsTests : IAsyncLifetime
     /// </summary>
     /// <param name="docker">Docker 客户端。</param>
     /// <param name="id">容器 ID。</param>
-    /// <remarks>不走本项目 API：清理逻辑与本次验证无关，不该给它添变量。</remarks>
+    /// <remarks>
+    /// 不走本项目 API：清理逻辑与本次验证无关，不该给它添变量。
+    /// </remarks>
     private static async Task RemoveContainerAsync(IDockerClient docker, string id)
     {
         try

@@ -24,7 +24,7 @@ namespace Whalefleet.IntegrationTests.Endpoints;
 /// <remarks>
 /// <para><b>三组用例，各证明一件事</b>：不带 <see cref="DockerFactAttribute"/> 的用例证明
 /// 「主机作用域的守卫」（认证 → 主机存在 → 可见性）确实生效；带它的用例证明
-/// 「真实守护进程上的容器能被聚合成占用快照」，且快照的三个计数**互相自洽</b>。</para>
+/// 「真实守护进程上的容器能被聚合成占用快照」，且快照的三个计数**互相自洽**。</para>
 /// <para><b>为什么不断言具体容器</b>：宿主机上有哪些容器不该是测试的前提。
 /// 这里断言的是「形状与自洽性」——<c>sampledCount</c> 等于实际条目数、
 /// <c>sampledCount ≤ runningCount</c>、<c>truncated</c> 恰好等价于「可见运行中容器数超过每主机采样上限」。</para>
@@ -42,10 +42,14 @@ public class ContainerUsageEndpointTests : IAsyncLifetime
     private const string _localHost = "local";
     private const string _unknownHost = "no-such-host";
 
-    /// <summary>确定不存在的容器标识。</summary>
+    /// <summary>
+    /// 确定不存在的容器标识。
+    /// </summary>
     private static readonly string[] _missingContainerIds = ["no-such-container-id-zzz"];
 
-    /// <summary>反序列化响应体用的选项（缓存复用，避免每次序列化都新建）。</summary>
+    /// <summary>
+    /// 反序列化响应体用的选项（缓存复用，避免每次序列化都新建）。
+    /// </summary>
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,

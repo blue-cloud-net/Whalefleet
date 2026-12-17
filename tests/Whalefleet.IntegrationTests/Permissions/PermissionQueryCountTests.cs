@@ -99,7 +99,12 @@ public class PermissionQueryCountTests
             userAssignments,
             roles,
             new StubAuthorizationSettingsStore(),
-            new TeamPermissionResolver(members, teamAssignments, roles, userAssignments, NullLogger<TeamPermissionResolver>.Instance));
+            new TeamPermissionResolver(
+                members,
+                teamAssignments,
+                roles,
+                userAssignments,
+                NullLogger<TeamPermissionResolver>.Instance));
 
         for (var index = 0; index < 20; index++)
         {
@@ -252,7 +257,7 @@ public class PermissionQueryCountTests
 
         var ceiling = await resolver.GetCeilingAsync(userId, hostId, containerId: null);
 
-        // 角色查不到 → 它不贡献权限；但「团队在��作用域有授权」这件事仍然成立，
+        // 角色查不到 → 它不贡献权限；但「团队在主机作用域有授权」这件事仍然成立，
         // 因此结果是空集（= 什么都不许），而不是 null（= 不收窄）。
         ceiling.Should().NotBeNull();
         ceiling.Should().BeEmpty();
@@ -321,7 +326,12 @@ public class PermissionQueryCountTests
             userAssignments,
             roles,
             new StubAuthorizationSettingsStore(),
-            new TeamPermissionResolver(members, teamAssignments, roles, userAssignments, NullLogger<TeamPermissionResolver>.Instance));
+            new TeamPermissionResolver(
+                members,
+                teamAssignments,
+                roles,
+                userAssignments,
+                NullLogger<TeamPermissionResolver>.Instance));
 
         for (var index = 0; index < containerCount; index++)
         {
@@ -359,26 +369,41 @@ public class PermissionQueryCountTests
         internal int ListTeamIdsByUsersCalls { get; private set; }
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<Guid>> ListTeamIdsByUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<Guid>> ListTeamIdsByUsersAsync(
+            IReadOnlyCollection<Guid> userIds,
+            CancellationToken cancellationToken = default)
         {
             this.ListTeamIdsByUsersCalls++;
             return Task.FromResult(this._teamIds);
         }
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<Guid>> ListMemberIdsAsync(Guid teamId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> ListMemberIdsAsync(
+            Guid teamId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<bool> AddAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> AddAsync(
+            Guid teamId,
+            Guid userId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<bool> RemoveAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> RemoveAsync(
+            Guid teamId,
+            Guid userId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<bool> IsMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> IsMemberAsync(
+            Guid teamId,
+            Guid userId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<IReadOnlyDictionary<Guid, int>> CountMembersAsync(IReadOnlyCollection<Guid> teamIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<Guid, int>> CountMembersAsync(
+            IReadOnlyCollection<Guid> teamIds,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     /// <summary>
@@ -392,7 +417,8 @@ public class PermissionQueryCountTests
         /// 初始化桩仓储。
         /// </summary>
         /// <param name="assignments">返回的团队授权。</param>
-        internal CountingTeamRoleAssignmentRepository(IReadOnlyList<TeamRoleAssignment> assignments) => this._assignments = assignments;
+        internal CountingTeamRoleAssignmentRepository(
+            IReadOnlyList<TeamRoleAssignment> assignments) => this._assignments = assignments;
 
         /// <summary>
         /// <c>ListByTeamsAsync</c> 的调用次数。
@@ -400,32 +426,50 @@ public class PermissionQueryCountTests
         internal int ListByTeamsCalls { get; private set; }
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<TeamRoleAssignment>> ListByTeamsAsync(IReadOnlyCollection<Guid> teamIds, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<TeamRoleAssignment>> ListByTeamsAsync(
+            IReadOnlyCollection<Guid> teamIds,
+            CancellationToken cancellationToken = default)
         {
             this.ListByTeamsCalls++;
             return Task.FromResult(this._assignments);
         }
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<TeamRoleAssignment>> ListByTeamAsync(Guid teamId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<TeamRoleAssignment>> ListByTeamAsync(
+            Guid teamId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<TeamRoleAssignment?> GetAsync(Guid teamId, Guid roleId, Guid? hostId, string? containerId = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<TeamRoleAssignment?> GetAsync(
+            Guid teamId,
+            Guid roleId,
+            Guid? hostId,
+            string? containerId = null,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<TeamRoleAssignment?> QueryByIdAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<TeamRoleAssignment?> QueryByIdAsync(
+            Guid id,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<TeamRoleAssignment>> QueryAllListAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<TeamRoleAssignment>> QueryAllListAsync(
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task AddAsync(TeamRoleAssignment entity, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task AddAsync(
+            TeamRoleAssignment entity,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<bool> UpdateAsync(TeamRoleAssignment entity, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> UpdateAsync(
+            TeamRoleAssignment entity,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<bool> RemoveByIdAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> RemoveByIdAsync(
+            Guid id,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     /// <summary>
@@ -439,7 +483,8 @@ public class PermissionQueryCountTests
         /// 初始化桩仓储。
         /// </summary>
         /// <param name="assignments">返回的用户分配。</param>
-        internal CountingUserRoleAssignmentRepository(IReadOnlyList<UserRoleAssignment> assignments) => this._assignments = assignments;
+        internal CountingUserRoleAssignmentRepository(
+            IReadOnlyList<UserRoleAssignment> assignments) => this._assignments = assignments;
 
         /// <summary>
         /// <c>ListByUserAsync</c> 的调用次数。
@@ -447,44 +492,70 @@ public class PermissionQueryCountTests
         internal int ListByUserCalls { get; private set; }
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<UserRoleAssignment>> ListByUserAsync(Guid userId, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<UserRoleAssignment>> ListByUserAsync(
+            Guid userId,
+            CancellationToken cancellationToken = default)
         {
             this.ListByUserCalls++;
             return Task.FromResult(this._assignments);
         }
 
         /// <inheritdoc />
-        public Task<UserRoleAssignment?> GetAsync(Guid userId, Guid roleId, Guid? hostId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<UserRoleAssignment?> GetAsync(
+            Guid userId,
+            Guid roleId,
+            Guid? hostId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<UserRoleAssignment>> ListByUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<UserRoleAssignment>> ListByUsersAsync(
+            IReadOnlyCollection<Guid> userIds,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<UserRoleAssignment>> ListByHostAsync(Guid hostId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<UserRoleAssignment>> ListByHostAsync(
+            Guid hostId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<int> CountByRoleIdAsync(Guid roleId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<int> CountByRoleIdAsync(
+            Guid roleId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<int> CountGlobalByRoleAsync(Guid roleId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<int> CountGlobalByRoleAsync(
+            Guid roleId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<int> CountGlobalByUserAndRoleAsync(Guid userId, Guid roleId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<int> CountGlobalByUserAndRoleAsync(
+            Guid userId,
+            Guid roleId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<UserRoleAssignment?> QueryByIdAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<UserRoleAssignment?> QueryByIdAsync(
+            Guid id,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<UserRoleAssignment>> QueryAllListAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<UserRoleAssignment>> QueryAllListAsync(
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task AddAsync(UserRoleAssignment entity, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task AddAsync(
+            UserRoleAssignment entity,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<bool> UpdateAsync(UserRoleAssignment entity, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> UpdateAsync(
+            UserRoleAssignment entity,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<bool> RemoveByIdAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> RemoveByIdAsync(
+            Guid id,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     /// <summary>
@@ -502,7 +573,10 @@ public class PermissionQueryCountTests
         /// <param name="roles">存在的角色（内置 admin 必在其中）。</param>
         /// <param name="teamRoleId">团队授权指向的角色主键。</param>
         /// <param name="teamRolePermissions">该角色的权限。</param>
-        internal CountingRoleRepository(IReadOnlyList<Role> roles, Guid teamRoleId, IReadOnlyList<string> teamRolePermissions)
+        internal CountingRoleRepository(
+            IReadOnlyList<Role> roles,
+            Guid teamRoleId,
+            IReadOnlyList<string> teamRolePermissions)
         {
             this._roles = roles.ToDictionary(role => role.Id);
             this._teamRoleId = teamRoleId;
@@ -528,12 +602,15 @@ public class PermissionQueryCountTests
         public Task<Role?> FindByNameAsync(string name, CancellationToken cancellationToken = default)
         {
             this.FindByNameCalls++;
-            var role = this._roles.Values.FirstOrDefault(item => String.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase));
+            var role = this._roles.Values.FirstOrDefault(
+                item => String.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase));
             return Task.FromResult(role);
         }
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<Role>> QueryListByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<Role>> QueryListByIdsAsync(
+            IReadOnlyCollection<Guid> ids,
+            CancellationToken cancellationToken = default)
         {
             this.QueryListByIdsCalls++;
             IReadOnlyList<Role> result = ids.Where(this._roles.ContainsKey).Select(id => this._roles[id]).ToArray();
@@ -541,7 +618,9 @@ public class PermissionQueryCountTests
         }
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<string>> GetPermissionsAsync(Guid roleId, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<string>> GetPermissionsAsync(
+            Guid roleId,
+            CancellationToken cancellationToken = default)
         {
             this.GetPermissionsCalls++;
             IReadOnlyList<string> permissions = roleId == this._teamRoleId ? this._teamRolePermissions : [];
@@ -549,34 +628,51 @@ public class PermissionQueryCountTests
         }
 
         /// <inheritdoc />
-        public Task<bool> ExistsByNameAsync(string name, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> ExistsByNameAsync(
+            string name,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<Role?> GetDefaultAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Role?> GetDefaultAsync(
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<bool> ReplacePermissionsAsync(Guid roleId, IReadOnlyList<string> permissions, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> ReplacePermissionsAsync(
+            Guid roleId,
+            IReadOnlyList<string> permissions,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
         public Task<int> CountAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<bool> SetDefaultAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> SetDefaultAsync(
+            Guid id,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<Role?> QueryByIdAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Role?> QueryByIdAsync(
+            Guid id,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<Role>> QueryAllListAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Role>> QueryAllListAsync(
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task AddAsync(Role entity, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task AddAsync(
+            Role entity,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<bool> UpdateAsync(Role entity, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> UpdateAsync(
+            Role entity,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<bool> RemoveByIdAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> RemoveByIdAsync(
+            Guid id,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     /// <summary>
@@ -598,23 +694,38 @@ public class PermissionQueryCountTests
         internal int GetEffectivePermissionsCalls { get; private set; }
 
         /// <inheritdoc />
-        public Task<IReadOnlySet<string>> GetEffectivePermissionsAsync(Guid userId, Guid? hostId, CancellationToken cancellationToken = default)
+        public Task<IReadOnlySet<string>> GetEffectivePermissionsAsync(
+            Guid userId,
+            Guid? hostId,
+            CancellationToken cancellationToken = default)
         {
             this.GetEffectivePermissionsCalls++;
             return Task.FromResult(this._permissions);
         }
 
         /// <inheritdoc />
-        public Task EnsurePermissionAsync(Guid userId, Guid? hostId, string permission, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task EnsurePermissionAsync(
+            Guid userId,
+            Guid? hostId,
+            string permission,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<bool> HasPermissionAsync(Guid userId, Guid? hostId, string permission, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> HasPermissionAsync(
+            Guid userId,
+            Guid? hostId,
+            string permission,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<IReadOnlyList<DockerHost>> FilterVisibleHostsAsync(Guid userId, IReadOnlyList<DockerHost> hosts, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<DockerHost>> FilterVisibleHostsAsync(
+            Guid userId,
+            IReadOnlyList<DockerHost> hosts,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public Task<bool> IsAdministratorAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> IsAdministratorAsync(
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     /// <summary>
@@ -623,7 +734,8 @@ public class PermissionQueryCountTests
     private sealed class StubAuthorizationSettingsStore : IAuthorizationSettingsStore
     {
         /// <inheritdoc />
-        public Task<string> GetModeAsync(CancellationToken cancellationToken = default) => Task.FromResult("inheritHost");
+        public Task<string> GetModeAsync(
+            CancellationToken cancellationToken = default) => Task.FromResult("inheritHost");
 
         /// <inheritdoc />
         public Task SetModeAsync(string mode, CancellationToken cancellationToken = default) => Task.CompletedTask;

@@ -463,7 +463,17 @@ public class ContainerMutationEndpointsTests : IAsyncLifetime
 
         using var response = await client.PostAsJsonAsync(
             $"/api/v1/hosts/{_localHost}/containers/create",
-            new { image = "nginx:latest", logDriver = new { options = new Dictionary<string, string> { ["max-size"] = "10m" } } });
+            new
+            {
+                image = "nginx:latest",
+                logDriver = new
+                {
+                    options = new Dictionary<string, string>
+                    {
+                        ["max-size"] = "10m",
+                    },
+                },
+            });
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ReadCodeAsync(response)).Should().Be(ErrorCodes.ValidationFailed);
@@ -846,7 +856,14 @@ public class ContainerMutationEndpointsTests : IAsyncLifetime
                     memoryLimitBytes = 64L * 1024 * 1024,
                     capDrop = _dropAll,
                     ulimits = new[] { new { name = "nofile", soft = 1024L, hard = 1024L } },
-                    logDriver = new { type = "json-file", @options = new Dictionary<string, string> { ["max-size"] = "1m" } },
+                    logDriver = new
+                    {
+                        type = "json-file",
+                        @options = new Dictionary<string, string>
+                        {
+                            ["max-size"] = "1m",
+                        },
+                    },
                 })).ContainerId;
 
             var detail = await PostDataAsync<DetailPayload>(client, "inspect", new { containerId });
@@ -948,7 +965,9 @@ public class ContainerMutationEndpointsTests : IAsyncLifetime
             $"/api/v1/hosts/{_localHost}/containers/{action}",
             body);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK, $"“{action}” 应当成功：{await response.Content.ReadAsStringAsync()}");
+        response.StatusCode.Should().Be(
+            HttpStatusCode.OK,
+            $"“{action}” 应当成功：{await response.Content.ReadAsStringAsync()}");
 
         return await ReadDataAsync<T>(response);
     }
@@ -996,7 +1015,11 @@ public class ContainerMutationEndpointsTests : IAsyncLifetime
 
     private sealed record RenamedPayload(string ContainerId, string Name);
 
-    private sealed record UpdatedPayload(string ContainerId, string RestartPolicy, long? MemoryLimitBytes, long? NanoCpus);
+    private sealed record UpdatedPayload(
+        string ContainerId,
+        string RestartPolicy,
+        long? MemoryLimitBytes,
+        long? NanoCpus);
 
     private sealed record RecreatedPayload(
         string ContainerId,
@@ -1006,7 +1029,12 @@ public class ContainerMutationEndpointsTests : IAsyncLifetime
         List<string> Warnings,
         bool Recreated);
 
-    private sealed record DetailPayload(string Id, string Name, string Image, ConfigPayload Config, HostConfigPayload HostConfig);
+    private sealed record DetailPayload(
+        string Id,
+        string Name,
+        string Image,
+        ConfigPayload Config,
+        HostConfigPayload HostConfig);
 
     private sealed record ConfigPayload(List<string> Cmd, List<string> Env);
 

@@ -217,7 +217,9 @@ public class CurrentHostMiddlewareTests : IAsyncLifetime
     /// <summary>
     /// 权限判定替身：默认拥有 host.read，<see cref="Deny"/> 打开时拒绝。
     /// </summary>
-    /// <remarks>真实实现（全局 / 主机分配的作用域规则）由权限判定的集成测试覆盖。</remarks>
+    /// <remarks>
+    /// 真实实现（全局 / 主机分配的作用域规则）由权限判定的集成测试覆盖。
+    /// </remarks>
     private sealed class StubPermissionChecker : IPermissionChecker
     {
         /// <summary>

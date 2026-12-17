@@ -369,7 +369,9 @@ public class PermissionCheckerTests
         onB.Should().Contain(Permission.ContainerRead).And.NotContain(Permission.ContainerWrite);
         var unassigned = await checker.GetPermissionsAsync(fixture.UserId, fixture.HostAId, "container-b");
         unassigned.Contains(Permission.ContainerWrite).Should().Be(unassignedWritable);
-        (await fixture.CreateChecker().HasPermissionAsync(fixture.UserId, fixture.HostBId, Permission.ContainerWrite)).Should().BeFalse();
+        (await fixture.CreateChecker()
+            .HasPermissionAsync(fixture.UserId, fixture.HostBId, Permission.ContainerWrite))
+            .Should().BeFalse();
     }
 
     [Fact]
@@ -413,7 +415,8 @@ public class PermissionCheckerTests
         var admin = await fixture.FindRoleAsync(Role.AdminName);
         await fixture.AssignAsync(admin, fixture.HostAId);
         await fixture.SetModeAsync("requireAssignment");
-        (await fixture.CreateContainerChecker().GetPermissionsAsync(fixture.UserId, fixture.HostAId, "a")).Should().BeEmpty();
+        (await fixture.CreateContainerChecker()
+            .GetPermissionsAsync(fixture.UserId, fixture.HostAId, "a")).Should().BeEmpty();
         await fixture.AssignAsync(admin, null);
         (await fixture.CreateContainerChecker().GetPermissionsAsync(fixture.UserId, fixture.HostAId, "a"))
             .Should().Contain(Permission.ContainerWrite);
@@ -580,16 +583,23 @@ public class PermissionCheckerTests
             await this.Get<IUserRoleAssignmentRepository>().AddAsync(assignment);
             return assignment;
         }
-        internal Task SetModeAsync(string mode) => new SqliteAuthorizationSettingsStore(this.Get<Whalefleet.Application.Abstractions.Persistence.IDbConnectionFactory>()).SetModeAsync(mode);
+
+        internal Task SetModeAsync(string mode) =>
+            new SqliteAuthorizationSettingsStore(
+                this.Get<Whalefleet.Application.Abstractions.Persistence.IDbConnectionFactory>())
+                .SetModeAsync(mode);
         internal ContainerPermissionChecker CreateContainerChecker() => new(
             this.CreateChecker(),
             this.Get<IUserRoleAssignmentRepository>(),
             this.Get<IRoleRepository>(),
-            new SqliteAuthorizationSettingsStore(this.Get<Whalefleet.Application.Abstractions.Persistence.IDbConnectionFactory>()),
+            new SqliteAuthorizationSettingsStore(
+                this.Get<Whalefleet.Application.Abstractions.Persistence.IDbConnectionFactory>()),
             this.CreateTeamResolver());
 
         internal Task MoveContainerAsync(string oldId, string newId) =>
-            new SqliteContainerAssignmentStore(this.Get<Whalefleet.Application.Abstractions.Persistence.IDbConnectionFactory>()).MoveAsync(this.HostAId, oldId, newId);
+            new SqliteContainerAssignmentStore(
+                this.Get<Whalefleet.Application.Abstractions.Persistence.IDbConnectionFactory>())
+                .MoveAsync(this.HostAId, oldId, newId);
 
         private T Get<T>()
             where T : notnull =>

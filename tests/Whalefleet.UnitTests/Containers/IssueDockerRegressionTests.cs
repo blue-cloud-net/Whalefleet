@@ -8,11 +8,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Whalefleet.Application.Abstractions;
 using Whalefleet.Application.Abstractions.Realtime;
 using Whalefleet.Application.Common;
+using Whalefleet.Application.Composes;
 using Whalefleet.Application.Images;
 using Whalefleet.Application.Networks;
-using Whalefleet.Application.Repositories;
-using Whalefleet.Application.Composes;
 using Whalefleet.Application.Operations;
+using Whalefleet.Application.Repositories;
 using Whalefleet.UnitTests.Variables;
 
 using Xunit;
@@ -41,16 +41,22 @@ public sealed class IssueDockerRegressionTests
             return (200, "{\"Id\":\"sha256:test\",\"Size\":42,\"RepoTags\":[\"private.example/app:v1\"]}");
         });
         var credentials = new Credentials(authenticated);
-        var images = new ImageService(new StubDockerHostAccessor(daemon.Endpoint), TestContainerAuthorization.Create(new StubDockerHostAccessor(daemon.Endpoint)),
-            NullLogger<ImageService>.Instance, credentials);
-        var result = await images.PullAsync("local", new PullImageRequest { Image = "private.example/app", Tag = "v1" });
+        var images = new ImageService(
+            new StubDockerHostAccessor(daemon.Endpoint),
+            TestContainerAuthorization.Create(new StubDockerHostAccessor(daemon.Endpoint)),
+            NullLogger<ImageService>.Instance,
+            credentials);
+        var result = await images.PullAsync(
+            "local",
+            new PullImageRequest { Image = "private.example/app", Tag = "v1" });
         result.Reference.Should().Be("private.example/app:v1");
         credentials.Address.Should().Be("private.example");
         if (authenticated)
         {
             header.Should().NotBeNullOrEmpty();
             var encoded = header!.Replace('-', '+').Replace('_', '/');
-            var json = Encoding.UTF8.GetString(Convert.FromBase64String(encoded.PadRight((encoded.Length + 3) / 4 * 4, '=')));
+            var json = Encoding.UTF8.GetString(
+                Convert.FromBase64String(encoded.PadRight((encoded.Length + 3) / 4 * 4, '=')));
             using var auth = JsonDocument.Parse(json);
             auth.RootElement.GetProperty("username").GetString().Should().Be("test-user");
             auth.RootElement.GetProperty("password").GetString().Should().Be("test-secret");
@@ -81,15 +87,36 @@ public sealed class IssueDockerRegressionTests
             }
 
             return path.EndsWith("/volumes", StringComparison.Ordinal)
-                ? (200, "{\"Volumes\":[{\"Name\":\"test-volume\",\"Labels\":{\"com.docker.compose.project\":\"demo\"}}]}")
+                ? (200,
+                    "{\"Volumes\":[{\"Name\":\"test-volume\",\"Labels\":{\"com.docker.compose.project\":\"demo\"}}]}")
                 : (200, "[]");
         });
         var accessor = new StubDockerHostAccessor(daemon.Endpoint);
-        var images = new ImageService(accessor, TestContainerAuthorization.Create(accessor), NullLogger<ImageService>.Instance, new Credentials(false));
-        var executor = new ComposeOperationExecutor(accessor, images, TestEnvVariableService.Create(), new NoopProgress(),
+        var images = new ImageService(
+            accessor,
+            TestContainerAuthorization.Create(accessor),
+            NullLogger<ImageService>.Instance,
+            new Credentials(false));
+        var executor = new ComposeOperationExecutor(
+            accessor,
+            images,
+            TestEnvVariableService.Create(),
+            new NoopProgress(),
             NullLogger<ComposeOperationExecutor>.Instance);
-        var request = new ResourceOperationRequest("task", "local", ResourceKinds.Compose, "demo", ComposeOperations.Remove,
-            null, false, false, true, null, null, null, null);
+        var request = new ResourceOperationRequest(
+            "task",
+            "local",
+            ResourceKinds.Compose,
+            "demo",
+            ComposeOperations.Remove,
+            null,
+            false,
+            false,
+            true,
+            null,
+            null,
+            null,
+            null);
         if (succeeds)
         {
             var result = await executor.ExecuteAsync(request);
@@ -130,7 +157,10 @@ public sealed class IssueDockerRegressionTests
                 Name = name
             }));
         });
-        var service = new NetworkService(new StubDockerHostAccessor(daemon.Endpoint), TestContainerAuthorization.Create(new StubDockerHostAccessor(daemon.Endpoint)), NullLogger<NetworkService>.Instance);
+        var service = new NetworkService(
+            new StubDockerHostAccessor(daemon.Endpoint),
+            TestContainerAuthorization.Create(new StubDockerHostAccessor(daemon.Endpoint)),
+            NullLogger<NetworkService>.Instance);
         var act = () => service.RemoveAsync("local", new RemoveNetworkRequest { NetworkId = "network-id" });
         (await act.Should().ThrowAsync<BusinessException>()).Which.Code.Should().Be(ErrorCodes.DockerResourceConflict);
         deletes.Should().Be(0);
@@ -142,6 +172,7 @@ public sealed class IssueDockerRegressionTests
         {
             get; private set;
         }
+
         public Task<RepositoryCredentialValue?> ResolveCredentialAsync(string serverAddress,
             CancellationToken cancellationToken = default)
         {

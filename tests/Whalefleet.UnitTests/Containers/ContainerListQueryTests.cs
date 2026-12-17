@@ -338,6 +338,7 @@ public class ContainerListQueryTests
 
         return builder.ToString();
     }
+
     [Fact]
     public async Task 端口顺序_所有排序键存在冲突_输出稳定全序()
     {
@@ -356,7 +357,14 @@ public class ContainerListQueryTests
         };
         var body = System.Text.Json.JsonSerializer.Serialize(new[]
         {
-            new { Id = "c1", Names = Enumerable.Repeat("/app", 1), Image = "nginx", State = "running", Ports = expected.Reverse() },
+            new
+            {
+                Id = "c1",
+                Names = Enumerable.Repeat("/app", 1),
+                Image = "nginx",
+                State = "running",
+                Ports = expected.Reverse(),
+            },
         });
         await using var daemon = new FakeDockerDaemon(body);
         var result = await ServiceFor(daemon).ListAsync("local", new ListContainersRequest { All = true });

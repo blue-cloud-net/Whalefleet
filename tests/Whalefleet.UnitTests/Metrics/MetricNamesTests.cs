@@ -72,7 +72,7 @@ public sealed class MetricNamesTests
     [Fact]
     public void ValidateLabels_WhenLabelValueEmpty_ShouldThrow()
     {
-        MetricLabels labels = MetricLabels.Create((MetricNames.LabelHost, string.Empty));
+        MetricLabels labels = MetricLabels.Create((MetricNames.LabelHost, String.Empty));
 
         var act = () => MetricNames.ValidateLabels(MetricNames.NodeLoad1, labels);
 

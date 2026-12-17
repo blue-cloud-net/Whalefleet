@@ -19,7 +19,13 @@ public sealed class ContainerEventBusTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await using var reader = bus.SubscribeAsync(timeout.Token).GetAsyncEnumerator();
         var pending = reader.MoveNextAsync().AsTask();
-        var cancelled = new ContainerEventNotification("local", "cancelled", "cancelled", 1, false, DateTimeOffset.UtcNow);
+        var cancelled = new ContainerEventNotification(
+            "local",
+            "cancelled",
+            "cancelled",
+            1,
+            false,
+            DateTimeOffset.UtcNow);
         var act = async () => await bus.PublishAsync(cancelled, new CancellationToken(canceled: true));
         await act.Should().ThrowAsync<OperationCanceledException>();
         var accepted = cancelled with

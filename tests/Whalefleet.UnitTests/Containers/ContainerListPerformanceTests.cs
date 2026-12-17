@@ -22,7 +22,7 @@ namespace Whalefleet.UnitTests.Containers;
 /// <para><b>为什么起一个假的守护进程而不是 mock <c>IDockerClient</c></b>：
 /// 手写 <c>IDockerClient</c> 的假实现要实现十几个子接口（容器 / 镜像 / 网络 / 卷 /
 /// 插件 / Swarm…），
-/// 二百多行样板代码；而 <see cref="HttpListener"/> 只要几十行就能把
+/// 二百多行样板代码；而 <c>HttpListener</c> 只要几十行就能把
 /// <c>GET /containers/json</c> 响应喂回去，还顺带覆盖了
 /// <b>Docker.DotNet 的 HTTP 往返 + JSON 反序列化</b>——那恰恰是列表接口 P95 里
 /// 与真实使用最接近的部分。mock 掉它等于把最贵的一段从测量里抹掉。</para>

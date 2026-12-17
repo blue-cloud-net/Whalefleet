@@ -95,13 +95,17 @@ public class AdminUsersEndpointsTests : IAsyncLifetime
         using var stage = await admin.PostAsync(prefix + "stage", zip);
         stage.StatusCode.Should().Be(HttpStatusCode.Conflict);
 
-        using var apply = await admin.PostAsJsonAsync(prefix + "apply", new { receipt = "invalid", password = _adminPassword });
+        using var apply = await admin.PostAsJsonAsync(
+            prefix + "apply",
+            new { receipt = "invalid", password = _adminPassword });
         apply.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         using var status = await admin.PostAsJsonAsync(prefix + "activation-status", new { });
         (await ReadAsync(status)).GetProperty("data").GetProperty("isPending").GetBoolean().Should().BeFalse();
         using var edit = await admin.PostAsJsonAsync(prefix + "activation-hosts/local/update", new { enabled = false });
         edit.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        using var activate = await admin.PostAsJsonAsync(prefix + "activate", new { password = _adminPassword, sourceStopped = false });
+        using var activate = await admin.PostAsJsonAsync(
+            prefix + "activate",
+            new { password = _adminPassword, sourceStopped = false });
         activate.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         using var anonymous = _factory.CreateClient();
@@ -135,7 +139,9 @@ public class AdminUsersEndpointsTests : IAsyncLifetime
         using var repeated = await anonymous.PostAsync(prefix + "download", repeatedFields);
         repeated.IsSuccessStatusCode.Should().BeFalse();
 
-        using var receipt = await anonymous.PostAsJsonAsync("/api/v1/backups/restore-status", new { receipt = "invalid" });
+        using var receipt = await anonymous.PostAsJsonAsync(
+            "/api/v1/backups/restore-status",
+            new { receipt = "invalid" });
         receipt.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
@@ -192,7 +198,11 @@ public class AdminUsersEndpointsTests : IAsyncLifetime
         denied.StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         using var current = await admin.PostAsJsonAsync(get, new { });
-        var revision = (await ReadAsync(current)).GetProperty("data").GetProperty("settings").GetProperty("revision").GetInt64();
+        var revision = (await ReadAsync(current))
+            .GetProperty("data")
+            .GetProperty("settings")
+            .GetProperty("revision")
+            .GetInt64();
         var payload = new { siteName = "Fleet test", landingPage = "hosts", maxUploadBytes = 1024, revision };
         using var saved = await admin.PostAsJsonAsync(update, payload);
         saved.StatusCode.Should().Be(HttpStatusCode.OK);

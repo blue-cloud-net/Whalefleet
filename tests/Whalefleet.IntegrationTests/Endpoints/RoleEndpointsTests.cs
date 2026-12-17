@@ -89,12 +89,22 @@ public class RoleEndpointsTests : IAsyncLifetime
     {
         using var client = await this.CreateAuthenticatedClientAsync(_adminName);
         using var initial = await client.PostAsJsonAsync("/api/v1/admin/settings/authorization/get", new { });
-        (await ReadAsync(initial)).GetProperty("data").GetProperty("containerPermissionMode").GetString().Should().Be("inheritHost");
-        using var update = await client.PostAsJsonAsync("/api/v1/admin/settings/authorization/update", new { containerPermissionMode = "requireAssignment" });
+        (await ReadAsync(initial))
+            .GetProperty("data")
+            .GetProperty("containerPermissionMode")
+            .GetString().Should().Be("inheritHost");
+        using var update = await client.PostAsJsonAsync(
+            "/api/v1/admin/settings/authorization/update",
+            new { containerPermissionMode = "requireAssignment" });
         update.StatusCode.Should().Be(HttpStatusCode.OK);
         using var current = await client.PostAsJsonAsync("/api/v1/admin/settings/authorization/get", new { });
-        (await ReadAsync(current)).GetProperty("data").GetProperty("containerPermissionMode").GetString().Should().Be("requireAssignment");
-        using var invalid = await client.PostAsJsonAsync("/api/v1/admin/settings/authorization/update", new { containerPermissionMode = "invalid" });
+        (await ReadAsync(current))
+            .GetProperty("data")
+            .GetProperty("containerPermissionMode")
+            .GetString().Should().Be("requireAssignment");
+        using var invalid = await client.PostAsJsonAsync(
+            "/api/v1/admin/settings/authorization/update",
+            new { containerPermissionMode = "invalid" });
         invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
@@ -104,7 +114,9 @@ public class RoleEndpointsTests : IAsyncLifetime
         using var client = await this.CreateAuthenticatedClientAsync(_operatorName);
         using var get = await client.PostAsJsonAsync("/api/v1/admin/settings/authorization/get", new { });
         get.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        using var update = await client.PostAsJsonAsync("/api/v1/admin/settings/authorization/update", new { containerPermissionMode = "requireAssignment" });
+        using var update = await client.PostAsJsonAsync(
+            "/api/v1/admin/settings/authorization/update",
+            new { containerPermissionMode = "requireAssignment" });
         update.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
@@ -435,7 +447,9 @@ public class RoleEndpointsTests : IAsyncLifetime
             new { roleId = created.Id, host = _localHost });
         var secondRecord = await ReadDataAsync<AssignmentPayload>(second);
 
-        secondRecord.Id.Should().Be(firstRecord.Id, "重复分配必须返回同一条记录，否则刷新后界面会看到一条 id 不同的新记录");
+        secondRecord.Id.Should().Be(
+            firstRecord.Id,
+            "重复分配必须返回同一条记录，否则刷新后界面会看到一条 id 不同的新记录");
     }
 
     [Fact]

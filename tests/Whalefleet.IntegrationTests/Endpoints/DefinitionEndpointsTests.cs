@@ -212,7 +212,7 @@ public class DefinitionEndpointsTests : IAsyncLifetime
         const string name = "shop";
         const string yaml = "services:\n  web:\n    image: nginx:1.27\n";
 
-        await RecordComposeAsync(name, yaml);
+        await this.RecordComposeAsync(name, yaml);
 
         using var client = await this.CreateAuthenticatedClientAsync();
 

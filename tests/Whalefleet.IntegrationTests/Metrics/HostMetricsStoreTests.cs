@@ -142,7 +142,7 @@ public sealed class HostMetricsStoreTests
         store.History("node-a").Should().HaveCount(HostMetricsStore.HistoryLimit);
     }
 
-    // ===== 0.19 阶段二：磁盘、网络与逐项状态 =====
+    #region 0.19 阶段二：磁盘、网络与逐项状态
 
     /// <summary>
     /// 造一份带磁盘、网络与逐项状态的采样。
@@ -345,4 +345,6 @@ public sealed class HostMetricsStoreTests
 
         store.Latest("node-a")!.Source.Should().Be(HostMetricSources.PlatformLocal);
     }
+
+    #endregion
 }

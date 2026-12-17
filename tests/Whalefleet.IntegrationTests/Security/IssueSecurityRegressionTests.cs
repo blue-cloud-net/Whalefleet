@@ -177,6 +177,7 @@ public sealed class IssueSecurityRegressionTests
         {
             get; private set;
         }
+
         public Task RecordAsync(AuditLogDraft draft, CancellationToken cancellationToken = default)
         {
             this.Draft = draft;

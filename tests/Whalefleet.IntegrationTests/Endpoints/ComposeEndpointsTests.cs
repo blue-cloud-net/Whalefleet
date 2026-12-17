@@ -9,9 +9,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Whalefleet.Application.Abstractions;
 using Whalefleet.Application.Common;
+using Whalefleet.Core.Composes;
 using Whalefleet.Core.Hosts;
 using Whalefleet.Core.Permissions;
-using Whalefleet.Core.Composes;
 using Whalefleet.Core.Users;
 using Whalefleet.IntegrationTests.Infrastructure;
 

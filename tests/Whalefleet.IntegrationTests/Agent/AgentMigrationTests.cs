@@ -22,7 +22,7 @@ namespace Whalefleet.IntegrationTests.Agent;
 
 public sealed class AgentMigrationTests
 {
-    private const string AdminRoot = "/api/v1/admin/hosts";
+    private const string _adminRoot = "/api/v1/admin/hosts";
 
     [Fact]
     public async Task ConfirmWithoutCandidateReportsMissingCandidate()
@@ -30,9 +30,12 @@ public sealed class AgentMigrationTests
         using var factory = new ApiFactory();
         using var admin = await CreateAdminAsync(factory);
 
-        using var confirmed = await admin.PostAsync($"{AdminRoot}/local/agent/migration/confirm", null);
+        using var confirmed = await admin.PostAsync($"{_adminRoot}/local/agent/migration/confirm", null);
         Assert.Equal(HttpStatusCode.BadRequest, confirmed.StatusCode);
-        Assert.Contains("缺少可确认的 Agent 候选连接", await confirmed.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains(
+            "缺少可确认的 Agent 候选连接",
+            await confirmed.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal);
     }
 
     [DockerFact]
@@ -41,10 +44,12 @@ public sealed class AgentMigrationTests
         using var factory = new ApiFactory();
         using var admin = await CreateAdminAsync(factory);
 
-        using var prepared = await admin.PostAsJsonAsync($"{AdminRoot}/local/agent/migration/prepare", new { mode = "edge" });
+        using var prepared = await admin.PostAsJsonAsync(
+            $"{_adminRoot}/local/agent/migration/prepare",
+            new { mode = "edge" });
         prepared.EnsureSuccessStatusCode();
 
-        using var confirmed = await admin.PostAsync($"{AdminRoot}/local/agent/migration/confirm", null);
+        using var confirmed = await admin.PostAsync($"{_adminRoot}/local/agent/migration/confirm", null);
         Assert.Equal(HttpStatusCode.BadGateway, confirmed.StatusCode);
         Assert.Contains("Agent 管理会话不可用", await confirmed.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
@@ -59,18 +64,22 @@ public sealed class AgentMigrationTests
             BaseAddress = new Uri("https://localhost"),
         });
 
-        using var prepared = await admin.PostAsJsonAsync($"{AdminRoot}/local/agent/migration/prepare", new { mode = "edge" });
+        using var prepared = await admin.PostAsJsonAsync(
+            $"{_adminRoot}/local/agent/migration/prepare",
+            new { mode = "edge" });
         prepared.EnsureSuccessStatusCode();
 
-        using var issue = await admin.PostAsync($"{AdminRoot}/local/agent/pairing/create", null);
+        using var issue = await admin.PostAsync($"{_adminRoot}/local/agent/pairing/create", null);
         issue.EnsureSuccessStatusCode();
         var code = (await ReadAsync(issue)).GetProperty("data").GetProperty("code").GetString()!;
         var identity = new AgentIdentity(Guid.NewGuid(), "0.17.0", DockerTunnel.ProtocolVersion);
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        using var enrollment = await agent.PostAsJsonAsync(AgentProtocol.EnrollPath, new AgentEnrollment(identity, code, key));
+        using var enrollment = await agent.PostAsJsonAsync(
+            AgentProtocol.EnrollPath,
+            new AgentEnrollment(identity, code, key));
         Assert.Equal(HttpStatusCode.NoContent, enrollment.StatusCode);
 
-        using var list = await admin.PostAsync($"{AdminRoot}/list", null);
+        using var list = await admin.PostAsync($"{_adminRoot}/list", null);
         list.EnsureSuccessStatusCode();
         var local = (await ReadAsync(list)).GetProperty("data").EnumerateArray()
             .Single(item => item.GetProperty("name").GetString() == "local");
@@ -84,7 +93,7 @@ public sealed class AgentMigrationTests
         // 配对完成后仓储里的绑定带了 installation id，需要让会话感知这次修订
         sessions.Observe(binding!);
 
-        var confirmTask = admin.PostAsync($"{AdminRoot}/local/agent/migration/confirm", null);
+        var confirmTask = admin.PostAsync($"{_adminRoot}/local/agent/migration/confirm", null);
         var wake = await WaitForWakeAsync(sessions, binding!, identity);
         Assert.NotNull(wake.Ticket);
         Assert.NotNull(wake.SessionId);
@@ -111,7 +120,7 @@ public sealed class AgentMigrationTests
         confirmed.EnsureSuccessStatusCode();
         Assert.Equal("connected", (await ReadAsync(confirmed)).GetProperty("data").GetProperty("state").GetString());
 
-        using var after = await admin.PostAsync($"{AdminRoot}/list", null);
+        using var after = await admin.PostAsync($"{_adminRoot}/list", null);
         after.EnsureSuccessStatusCode();
         var promoted = (await ReadAsync(after)).GetProperty("data").EnumerateArray()
             .Single(item => item.GetProperty("name").GetString() == "local");
@@ -145,7 +154,8 @@ public sealed class AgentMigrationTests
             service.GetRequiredService<IUserRoleAssignmentRepository>(), "admin",
             service.GetRequiredService<IPasswordHasher>().Hash(password),
             (await service.GetRequiredService<IRoleRepository>().FindByNameAsync(Role.AdminName))!);
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var client = factory.CreateClient(
+            new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
         using var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = "admin", password });
         login.EnsureSuccessStatusCode();
         var accessToken = (await ReadAsync(login)).GetProperty("data").GetProperty("accessToken").GetString();

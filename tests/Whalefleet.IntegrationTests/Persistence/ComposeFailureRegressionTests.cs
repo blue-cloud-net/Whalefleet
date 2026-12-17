@@ -7,12 +7,12 @@ using Whalefleet.Application.Abstractions.Auditing;
 using Whalefleet.Application.Abstractions.Realtime;
 using Whalefleet.Application.Common;
 using Whalefleet.Application.Composes;
-using Whalefleet.Application.Webhooks;
-using Whalefleet.IntegrationTests.Infrastructure;
 using Whalefleet.Application.Operations;
+using Whalefleet.Application.Webhooks;
 using Whalefleet.Core.Auditing;
-using Whalefleet.Core.Hosts;
 using Whalefleet.Core.Composes;
+using Whalefleet.Core.Hosts;
+using Whalefleet.IntegrationTests.Infrastructure;
 
 using Xunit;
 
@@ -34,7 +34,11 @@ public sealed class ComposeFailureRegressionTests
         await host.InitializeAsync();
         var hosts = host.Services.GetRequiredService<IHostRepository>();
         var local = (await hosts.FindByNameAsync("local"))!;
-        var compose = ComposeProjectEntity.Create(Guid.NewGuid(), local.Id, "demo", "services: { app: { image: nginx } }");
+        var compose = ComposeProjectEntity.Create(
+            Guid.NewGuid(),
+            local.Id,
+            "demo",
+            "services: { app: { image: nginx } }");
         var repository = new ComposeProjectRepository(compose) { FailUpdate = writeFails };
         var registry = new ResourceTaskRegistry<ComposeOperationResult>();
         var queue = new ResourceOperationQueue();
@@ -73,8 +77,20 @@ public sealed class ComposeFailureRegressionTests
         foreach (var id in new[] { "first", "second" })
         {
             registry.TryRegister(id, "local", ResourceKinds.Compose, id, ComposeOperations.Deploy, DateTime.UtcNow);
-            queue.TryEnqueue(new ResourceOperationRequest(id, "local", ResourceKinds.Compose, id, ComposeOperations.Deploy,
-                null, false, false, false, null, null, null, null)).Should().BeTrue();
+            queue.TryEnqueue(new ResourceOperationRequest(
+                id,
+                "local",
+                ResourceKinds.Compose,
+                id,
+                ComposeOperations.Deploy,
+                null,
+                false,
+                false,
+                false,
+                null,
+                null,
+                null,
+                null)).Should().BeTrue();
         }
 
         queue.Complete();
@@ -95,34 +111,53 @@ public sealed class ComposeFailureRegressionTests
         audit.Drafts.Should().OnlyContain(draft => draft.Outcome == AuditOutcome.Failure
             && draft.ErrorCode == ErrorCodes.ComposeDeployFailed);
         notifier.Messages.Should().HaveCount(2);
-        notifier.Messages.Should().OnlyContain(message => !message.Message.Contains("secret-path-password", StringComparison.Ordinal));
+        notifier.Messages.Should().OnlyContain(
+            message => !message.Message.Contains("secret-path-password", StringComparison.Ordinal));
     }
 
     private sealed class ComposeProjectRepository(ComposeProjectEntity compose) : IComposeProjectRepository
     {
-        public bool FailUpdate
-        {
-            get; set;
-        }
-        public Task<ComposeProjectEntity?> FindByWebhookTokenHashAsync(string tokenHash, CancellationToken cancellationToken = default)
+        public bool FailUpdate { get; set; }
+
+        public Task<ComposeProjectEntity?> FindByWebhookTokenHashAsync(
+            string tokenHash,
+            CancellationToken cancellationToken = default)
             => Task.FromResult<ComposeProjectEntity?>(compose);
+
         public Task<bool> UpdateAsync(ComposeProjectEntity entity, CancellationToken cancellationToken = default)
             => this.FailUpdate ? Task.FromException<bool>(new IOException("write failed")) : Task.FromResult(true);
-        public Task<ComposeProjectEntity?> FindByHostAndNameAsync(Guid hostId, string name, CancellationToken cancellationToken = default)
+
+        public Task<ComposeProjectEntity?> FindByHostAndNameAsync(
+            Guid hostId,
+            string name,
+            CancellationToken cancellationToken = default)
             => Task.FromResult<ComposeProjectEntity?>(compose);
-        public Task<IReadOnlyList<ComposeProjectEntity>> ListByHostAsync(Guid hostId, CancellationToken cancellationToken = default)
+
+        public Task<IReadOnlyList<ComposeProjectEntity>> ListByHostAsync(
+            Guid hostId,
+            CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ComposeProjectEntity>>([compose]);
+
         public Task<ComposeProjectEntity?> QueryByIdAsync(Guid id, CancellationToken cancellationToken = default)
             => Task.FromResult<ComposeProjectEntity?>(compose);
-        public Task<IReadOnlyList<ComposeProjectEntity>> QueryAllListAsync(CancellationToken cancellationToken = default)
+
+        public Task<IReadOnlyList<ComposeProjectEntity>> QueryAllListAsync(
+            CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ComposeProjectEntity>>([compose]);
-        public Task AddAsync(ComposeProjectEntity entity, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<bool> RemoveByIdAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task AddAsync(
+            ComposeProjectEntity entity,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<bool> RemoveByIdAsync(
+            Guid id,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class AuditCollector : IAuditLogger
     {
         public List<AuditLogDraft> Drafts { get; } = [];
+
         public Task RecordAsync(AuditLogDraft draft, CancellationToken cancellationToken = default)
         {
             this.Drafts.Add(draft);
@@ -133,7 +168,10 @@ public sealed class ComposeFailureRegressionTests
     private sealed class FailureCollector : IComposeTaskNotifier
     {
         public List<ComposeTaskFailureNotification> Messages { get; } = [];
-        public Task NotifyFailedAsync(ComposeTaskFailureNotification notification, CancellationToken cancellationToken = default)
+
+        public Task NotifyFailedAsync(
+            ComposeTaskFailureNotification notification,
+            CancellationToken cancellationToken = default)
         {
             this.Messages.Add(notification);
             return Task.CompletedTask;

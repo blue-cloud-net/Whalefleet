@@ -99,7 +99,10 @@ public class ImageUpdatePolicyEndpointsTests : IAsyncLifetime
         {
             var request = new { containerIds = new[] { containerId } };
             var initial = await PostAsync(client, "probe-containers", request);
-            initial.EnumerateArray().Should().ContainSingle().Which.GetProperty("state").GetString().Should().Be("current");
+            initial.EnumerateArray()
+                .Should().ContainSingle()
+                .Which.GetProperty("state")
+                .GetString().Should().Be("current");
 
             _probe.WithDigest(repository, _digestB);
             var changed = await PostAsync(client, "probe-containers", request);
@@ -139,7 +142,8 @@ public class ImageUpdatePolicyEndpointsTests : IAsyncLifetime
         {
             // 省略 containerIds = 检查这台主机的全部容器（页头那个数字的口径）。
             var all = await PostAsync(client, "probe-containers", new { containerIds = (string[]?)null });
-            var reported = all.EnumerateArray().Should().Contain(item => item.GetProperty("containerId").GetString() == containerId)
+            var reported = all.EnumerateArray()
+                .Should().Contain(item => item.GetProperty("containerId").GetString() == containerId)
                 .Which;
             reported.GetProperty("state").GetString().Should().Be("current");
             // 容器名随结论一起回来：更新中心要按名字列，而不是再拉一次列表。

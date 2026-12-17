@@ -112,7 +112,9 @@ public sealed class AgentTransportTests
         using var receiver = client.On<TunnelFrame>("Frame", clientTunnel.Receive);
         await client.StartAsync(ct);
         await client.InvokeAsync("Register", ct);
-        using var docker = AgentDockerTransport.CreateClient(agentDials ? serverTunnel : clientTunnel, NullLogger.Instance);
+        using var docker = AgentDockerTransport.CreateClient(
+            agentDials ? serverTunnel : clientTunnel,
+            NullLogger.Instance);
 
         await docker.System.PingAsync(ct);
         var exec = await docker.Exec.CreateContainerExecAsync(containerId, new ContainerExecCreateParameters
@@ -170,6 +172,7 @@ public sealed class AgentTransportTests
     public sealed class Relay
     {
         public string? ConnectionId { get; set; }
+
         public DockerTunnel? Tunnel { get; set; }
     }
 

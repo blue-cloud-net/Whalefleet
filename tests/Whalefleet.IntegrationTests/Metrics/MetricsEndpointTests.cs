@@ -19,7 +19,7 @@ namespace Whalefleet.IntegrationTests.Metrics;
 /// </remarks>
 public sealed class MetricsEndpointTests
 {
-    private const string Token = "integration-metrics-token";
+    private const string _token = "integration-metrics-token";
 
     [Fact]
     public async Task Metrics_WhenDisabled_ShouldReturn404()
@@ -60,7 +60,7 @@ public sealed class MetricsEndpointTests
     {
         using var factory = new ApiFactory()
             .WithSetting("Metrics:Enabled", "true")
-            .WithSetting("Metrics:Token", Token);
+            .WithSetting("Metrics:Token", _token);
         using var client = factory.CreateClient();
 
         using var response = await client.GetAsync("/metrics");
@@ -73,7 +73,7 @@ public sealed class MetricsEndpointTests
     {
         using var factory = new ApiFactory()
             .WithSetting("Metrics:Enabled", "true")
-            .WithSetting("Metrics:Token", Token);
+            .WithSetting("Metrics:Token", _token);
         using var client = factory.CreateClient();
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "/metrics");
@@ -89,11 +89,11 @@ public sealed class MetricsEndpointTests
     {
         using var factory = new ApiFactory()
             .WithSetting("Metrics:Enabled", "true")
-            .WithSetting("Metrics:Token", Token);
+            .WithSetting("Metrics:Token", _token);
         using var client = factory.CreateClient();
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "/metrics");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
 
         using var response = await client.SendAsync(request);
 
@@ -107,14 +107,14 @@ public sealed class MetricsEndpointTests
     {
         using var factory = new ApiFactory()
             .WithSetting("Metrics:Enabled", "true")
-            .WithSetting("Metrics:Token", Token);
+            .WithSetting("Metrics:Token", _token);
         using var client = factory.CreateClient();
 
         // 先产生一次请求，让埋点有东西可写。
         (await client.GetAsync("/healthz")).EnsureSuccessStatusCode();
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "/metrics");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
 
         using var response = await client.SendAsync(request);
         var raw = await response.Content.ReadAsStringAsync();
@@ -131,13 +131,13 @@ public sealed class MetricsEndpointTests
     {
         using var factory = new ApiFactory()
             .WithSetting("Metrics:Enabled", "true")
-            .WithSetting("Metrics:Token", Token);
+            .WithSetting("Metrics:Token", _token);
         using var client = factory.CreateClient();
 
         (await client.GetAsync("/healthz")).EnsureSuccessStatusCode();
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "/metrics");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
 
         using var response = await client.SendAsync(request);
         var raw = await response.Content.ReadAsStringAsync();
@@ -153,13 +153,13 @@ public sealed class MetricsEndpointTests
     {
         using var factory = new ApiFactory()
             .WithSetting("Metrics:Enabled", "true")
-            .WithSetting("Metrics:Token", Token);
+            .WithSetting("Metrics:Token", _token);
         using var client = factory.CreateClient();
 
         (await client.GetAsync("/healthz")).EnsureSuccessStatusCode();
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "/metrics");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
 
         using var response = await client.SendAsync(request);
         var raw = await response.Content.ReadAsStringAsync();

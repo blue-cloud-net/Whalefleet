@@ -22,7 +22,10 @@ public sealed class PlatformBackupArchiveTests
             var jwtKey = new string('x', 64);
             var repositoryKey = new byte[32];
             await File.WriteAllTextAsync(Path.Combine(root.FullName, "jwt.key"), jwtKey, cancellationToken);
-            await File.WriteAllBytesAsync(Path.Combine(root.FullName, "registry.key"), repositoryKey, cancellationToken);
+            await File.WriteAllBytesAsync(
+                Path.Combine(root.FullName, "registry.key"),
+                repositoryKey,
+                cancellationToken);
 
             await using var connection = new SqliteConnection($"Data Source={source};Pooling=False");
             await connection.OpenAsync(cancellationToken);
@@ -38,12 +41,21 @@ public sealed class PlatformBackupArchiveTests
             using var archive = new MemoryStream();
             await PlatformBackupArchive.WriteAsync(source, staging.FullName, archive, false, cancellationToken);
             archive.Position = 0;
-            await PlatformBackupArchive.ValidateAndExtractAsync(archive, restored.FullName, 1024 * 1024, 17, cancellationToken);
+            await PlatformBackupArchive.ValidateAndExtractAsync(
+                archive,
+                restored.FullName,
+                1024 * 1024,
+                17,
+                cancellationToken);
 
-            Assert.Equal(jwtKey, await File.ReadAllTextAsync(Path.Combine(restored.FullName, "jwt.key"), cancellationToken));
-            Assert.Equal(repositoryKey, await File.ReadAllBytesAsync(Path.Combine(restored.FullName, "repository.key"), cancellationToken));
+            Assert.Equal(
+                jwtKey,
+                await File.ReadAllTextAsync(Path.Combine(restored.FullName, "jwt.key"), cancellationToken));
+            Assert.Equal(
+                repositoryKey,
+                await File.ReadAllBytesAsync(Path.Combine(restored.FullName, "repository.key"), cancellationToken));
 
-            var restoredPath = Path.Combine(restored.FullName, PlatformBackupArchive.DatabaseEntry);
+            var restoredPath = Path.Combine(restored.FullName, PlatformBackupArchive._databaseEntry);
             await using var restoredConnection = new SqliteConnection($"Data Source={restoredPath};Pooling=False");
             await restoredConnection.OpenAsync(cancellationToken);
             await using var query = restoredConnection.CreateCommand();

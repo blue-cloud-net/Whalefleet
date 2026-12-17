@@ -2,8 +2,8 @@ using FluentAssertions;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
-using Whalefleet.Application.Containers;
 using Whalefleet.Application.Common;
+using Whalefleet.Application.Containers;
 
 using Xunit;
 
@@ -44,7 +44,7 @@ public class ContainerProjectFilterTests
     /// <summary>
     /// 两个 compose 项目的容器 + 一个不属于任何项目的容器。
     /// </summary>
-    private const string TwoProjectsBody = """
+    private const string _twoProjectsBody = """
         [{"Id":"c1","Names":["/shop-api-1"],"Image":"nginx","ImageID":"sha256:aa","Command":"nginx",
           "Created":1735689600,"State":"running","Status":"Up 3 hours","Ports":[],
           "Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"api"}},
@@ -64,7 +64,7 @@ public class ContainerProjectFilterTests
         // ⚠️ **过滤必须下推**：守护进程的标签过滤是索引级的，
         // 而「拉全机容器回来在内存里筛」的代价等于「列全机容器」——
         // 编排详情页每 5 秒轮询一次，两百个容器的宿主机上接口直接被打满。
-        await using var daemon = new FakeDockerDaemon(TwoProjectsBody);
+        await using var daemon = new FakeDockerDaemon(_twoProjectsBody);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync(
@@ -72,7 +72,7 @@ public class ContainerProjectFilterTests
 
         // 过滤串真的带上了（而不是「拉全量回来再筛」）
         daemon.LastQueryString.Should().Contain("filters");
-        Uri.UnescapeDataString(daemon.LastQueryString ?? string.Empty)
+        Uri.UnescapeDataString(daemon.LastQueryString ?? String.Empty)
             .Should().Contain("com.docker.compose.project=shop");
 
         // 而守护进程真的按它筛了：只剩这个项目的两个容器
@@ -83,7 +83,7 @@ public class ContainerProjectFilterTests
     public async Task 不指定项目_不下发标签过滤()
     {
         // 普通容器列表不带任何 compose 过滤：它列的是**全机**容器。
-        await using var daemon = new FakeDockerDaemon(TwoProjectsBody);
+        await using var daemon = new FakeDockerDaemon(_twoProjectsBody);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync("h", new ListContainersRequest { All = true });
@@ -96,7 +96,7 @@ public class ContainerProjectFilterTests
     public async Task compose服务名_从标签投影出来()
     {
         // 编排详情页要按「服务」组织视图，而容器名（shop-api-1）与服务名（api）不是一回事。
-        await using var daemon = new FakeDockerDaemon(TwoProjectsBody);
+        await using var daemon = new FakeDockerDaemon(_twoProjectsBody);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync(
@@ -109,7 +109,7 @@ public class ContainerProjectFilterTests
     [Fact]
     public async Task 不属于任何项目的容器_服务名为空()
     {
-        await using var daemon = new FakeDockerDaemon(TwoProjectsBody);
+        await using var daemon = new FakeDockerDaemon(_twoProjectsBody);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync("h", new ListContainersRequest { All = true });
@@ -174,7 +174,7 @@ public class ContainerProjectFilterTests
         // 项目名会拼进守护进程的标签过滤串：
         // 放进 "=" 会变成「另一个过滤条件」，症状是「筛出来的容器莫名其妙少几个」。
         // 因此必须先按 Compose 项目名规则校验。
-        await using var daemon = new FakeDockerDaemon(TwoProjectsBody);
+        await using var daemon = new FakeDockerDaemon(_twoProjectsBody);
         var service = ServiceFor(daemon);
 
         var act = async () => await service.ListAsync(
@@ -188,7 +188,7 @@ public class ContainerProjectFilterTests
     [Fact]
     public async Task 空白项目名_当作未指定()
     {
-        await using var daemon = new FakeDockerDaemon(TwoProjectsBody);
+        await using var daemon = new FakeDockerDaemon(_twoProjectsBody);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync(

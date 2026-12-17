@@ -14,7 +14,7 @@ namespace Whalefleet.IntegrationTests;
 /// <para><b>刻意做成「建用户 + 建全局分配」</b>而不是提供
 /// <c>CreateUserWithoutRole</c> 之类的开关：绝大多数端点测试真正需要的是
 /// 「一个能登录、且具备某角色」的账号，而需要验证「无任何分配」的场景
-/// 应当显式调用 <see cref="CreateUserOnly"/>，让这个意图出现在测试代码里。</para>
+/// 应当显式调用 <c>CreateUserOnly</c>（本类不提供），让这个意图出现在测试代码里。</para>
 /// </remarks>
 internal static class TestAccounts
 {

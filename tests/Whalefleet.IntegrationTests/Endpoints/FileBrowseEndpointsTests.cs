@@ -252,7 +252,9 @@ public class FileBrowseEndpointsTests : IAsyncLifetime
             {
                 ["label"] = new Dictionary<string, bool>(StringComparer.Ordinal)
                 {
-                    [$"{Whalefleet.Application.Files.VolumeFileService.RoleLabel}={Whalefleet.Application.Files.VolumeFileService.RoleValue}"] = true,
+                    [
+                        $"{Whalefleet.Application.Files.VolumeFileService.RoleLabel}"
+                        + $"={Whalefleet.Application.Files.VolumeFileService.RoleValue}"] = true,
                 },
             },
         });
@@ -477,11 +479,15 @@ public class FileBrowseEndpointsTests : IAsyncLifetime
         return JsonElement.Parse(json);
     }
 
-    /// <summary>登录结果。</summary>
+    /// <summary>
+    /// 登录结果。
+    /// </summary>
     /// <param name="AccessToken">访问令牌。</param>
     private sealed record LoginPayload(string AccessToken);
 
-    /// <summary>目录清单。</summary>
+    /// <summary>
+    /// 目录清单。
+    /// </summary>
     /// <param name="Path">当前路径。</param>
     /// <param name="ParentPath">父目录路径。</param>
     /// <param name="Entries">条目。</param>
@@ -492,7 +498,9 @@ public class FileBrowseEndpointsTests : IAsyncLifetime
         IReadOnlyList<FileEntryPayload> Entries,
         bool Truncated);
 
-    /// <summary>目录条目。</summary>
+    /// <summary>
+    /// 目录条目。
+    /// </summary>
     /// <param name="Name">名称。</param>
     /// <param name="Path">完整路径。</param>
     /// <param name="Kind">类型。</param>
@@ -507,7 +515,9 @@ public class FileBrowseEndpointsTests : IAsyncLifetime
         string? LinkTarget,
         string? Mode);
 
-    /// <summary>忽略进度消息。</summary>
+    /// <summary>
+    /// 忽略进度消息。
+    /// </summary>
     private sealed class NoOpProgress : IProgress<JSONMessage>
     {
         /// <inheritdoc />

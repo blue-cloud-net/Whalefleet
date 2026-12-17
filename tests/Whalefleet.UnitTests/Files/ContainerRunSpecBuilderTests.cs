@@ -116,7 +116,14 @@ public sealed class ContainerRunSpecBuilderTests
             container.HostConfig!.Mounts = [];
             container.Mounts =
             [
-                new MountPoint { Type = "volume", Name = "data", Source = "/var/lib/docker/volumes/data/_data", Destination = "/data", RW = false },
+                new MountPoint
+                {
+                    Type = "volume",
+                    Name = "data",
+                    Source = "/var/lib/docker/volumes/data/_data",
+                    Destination = "/data",
+                    RW = false,
+                },
             ];
         });
 

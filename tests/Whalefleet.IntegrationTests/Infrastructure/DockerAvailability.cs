@@ -30,7 +30,9 @@ public static class DockerAvailability
     /// <summary>
     /// 探测连接的超时（毫秒）。
     /// </summary>
-    /// <remarks>取值要小：它在测试发现阶段同步执行，卡住会拖慢整个测试会话。</remarks>
+    /// <remarks>
+    /// 取值要小：它在测试发现阶段同步执行，卡住会拖慢整个测试会话。
+    /// </remarks>
     public const int ProbeTimeoutMilliseconds = 500;
 
     /// <summary>
@@ -220,7 +222,10 @@ public static class DockerAvailability
                 .ConnectAsync(host, _registryPort)
                 .Wait(ProbeTimeoutMilliseconds);
         }
-        catch (Exception exception) when (exception is SocketException or IOException or TimeoutException or AggregateException)
+        catch (Exception exception) when (exception is SocketException
+            or IOException
+            or TimeoutException
+            or AggregateException)
         {
             return false;
         }

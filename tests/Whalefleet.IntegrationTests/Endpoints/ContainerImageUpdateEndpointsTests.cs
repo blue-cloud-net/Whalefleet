@@ -39,10 +39,14 @@ public class ContainerImageUpdateEndpointsTests : IAsyncLifetime
     private const string _localHost = "local";
     private const string _containersEndpoint = "/api/v1/hosts/local/containers";
 
-    /// <summary>任意容器标识（用于「未登录」用例）。</summary>
+    /// <summary>
+    /// 任意容器标识（用于「未登录」用例）。
+    /// </summary>
     private static readonly string[] _anyContainerIds = ["whatever"];
 
-    /// <summary>确定不存在的容器标识。</summary>
+    /// <summary>
+    /// 确定不存在的容器标识。
+    /// </summary>
     private static readonly string[] _missingContainerIds = ["不存在的容器"];
 
     private readonly JsonSerializerOptions _jsonOptions = new()
@@ -159,7 +163,9 @@ public class ContainerImageUpdateEndpointsTests : IAsyncLifetime
         }
     }
 
-    /// <summary>读取响应体里的 <c>data</c>。</summary>
+    /// <summary>
+    /// 读取响应体里的 <c>data</c>。
+    /// </summary>
     /// <param name="response">响应。</param>
     /// <returns><c>data</c> 节点。</returns>
     private static async Task<JsonElement> ReadDataAsync(HttpResponseMessage response)
@@ -170,7 +176,9 @@ public class ContainerImageUpdateEndpointsTests : IAsyncLifetime
         return json.GetProperty("data");
     }
 
-    /// <summary>以 admin 身份建一个已登录客户端。</summary>
+    /// <summary>
+    /// 以 admin 身份建一个已登录客户端。
+    /// </summary>
     /// <returns>已认证客户端。</returns>
     private async Task<HttpClient> CreateAuthenticatedClientAsync()
     {

@@ -40,7 +40,8 @@ public sealed class TerminalFragmentationTests
         ]);
         await using var session = new Session();
         await ContainerTerminalEndpoint.PumpFromClientAsync(socket, session, CancellationToken.None);
-        session.Input.ToArray().Should().Equal(new byte[] { 0, 255, 1, 2 }.Concat(Encoding.UTF8.GetBytes("plain text")));
+        session.Input.ToArray().Should().Equal(
+            new byte[] { 0, 255, 1, 2 }.Concat(Encoding.UTF8.GetBytes("plain text")));
         session.Size.Should().BeNull();
     }
 
@@ -58,11 +59,14 @@ public sealed class TerminalFragmentationTests
     private sealed class Session : IContainerTerminalSession
     {
         public MemoryStream Input { get; } = new();
+
         public TerminalConsoleSize? Size
         {
             get; private set;
         }
+
         public long? ExitCode => null;
+
         public Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
             => throw new NotSupportedException();
         public Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
@@ -86,24 +90,39 @@ public sealed class TerminalFragmentationTests
         private int _offset;
         private WebSocketCloseStatus? _closeStatus;
         public override WebSocketCloseStatus? CloseStatus => _closeStatus;
+
         public override string? CloseStatusDescription => null;
+
         public override WebSocketState State => _closeStatus is null ? WebSocketState.Open : WebSocketState.CloseSent;
+
         public override string? SubProtocol => null;
+
         public override void Abort()
         {
         }
+
         public override void Dispose()
         {
         }
-        public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
+
+        public override Task CloseAsync(
+            WebSocketCloseStatus closeStatus,
+            string? statusDescription,
+            CancellationToken cancellationToken)
             => this.CloseOutputAsync(closeStatus, statusDescription, cancellationToken);
-        public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
+
+        public override Task CloseOutputAsync(
+            WebSocketCloseStatus closeStatus,
+            string? statusDescription,
+            CancellationToken cancellationToken)
         {
             _closeStatus = closeStatus;
             return Task.CompletedTask;
         }
 
-        public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken)
+        public override Task<WebSocketReceiveResult> ReceiveAsync(
+            ArraySegment<byte> buffer,
+            CancellationToken cancellationToken)
         {
             if (_index == frames.Length)
             {

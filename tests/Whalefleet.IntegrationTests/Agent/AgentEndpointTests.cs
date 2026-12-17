@@ -53,7 +53,9 @@ public sealed class AgentEndpointTests
             input with { Identity = identity with { InstallationId = Guid.NewGuid() } });
         Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
 
-        agent.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", $"{identity.InstallationId:N}.{key}");
+        agent.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            $"{identity.InstallationId:N}.{key}");
         using (var checkIn = await agent.PostAsJsonAsync(AgentProtocol.CheckInPath, identity))
         {
             checkIn.EnsureSuccessStatusCode();
@@ -85,7 +87,9 @@ public sealed class AgentEndpointTests
     {
         using var factory = new ApiFactory();
         using var admin = await CreateAdminAsync(factory);
-        using var prepared = await admin.PostAsJsonAsync("/api/v1/admin/hosts/local/agent/migration/prepare", new { mode = "edge" });
+        using var prepared = await admin.PostAsJsonAsync(
+            "/api/v1/admin/hosts/local/agent/migration/prepare",
+            new { mode = "edge" });
         prepared.EnsureSuccessStatusCode();
         Assert.Equal("unpaired", (await ReadAsync(prepared)).GetProperty("data").GetProperty("state").GetString());
 
@@ -158,7 +162,8 @@ public sealed class AgentEndpointTests
             service.GetRequiredService<IUserRoleAssignmentRepository>(), "admin",
             service.GetRequiredService<IPasswordHasher>().Hash(password),
             (await service.GetRequiredService<IRoleRepository>().FindByNameAsync(Role.AdminName))!);
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var client = factory.CreateClient(
+            new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
         using var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = "admin", password });
         login.EnsureSuccessStatusCode();
         var accessToken = (await ReadAsync(login)).GetProperty("data").GetProperty("accessToken").GetString();

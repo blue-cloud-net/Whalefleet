@@ -99,6 +99,7 @@ public class TerminalSessionRegistryTests
         // 字典不该随「历史上的每个用户」单调增长。
         _registry.CountFor(userId).Should().Be(0);
     }
+
     [Fact]
     public async Task 占用_并发争用与释放_不超限且不泄漏()
     {

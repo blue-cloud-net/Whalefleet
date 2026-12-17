@@ -22,15 +22,19 @@ namespace Whalefleet.UnitTests.Metrics;
 /// </remarks>
 public sealed class MetricsExamplesGuardTests
 {
-    /// <summary>直方图样本在 Prometheus 侧的三个后缀（登记的是不带后缀的基名）。</summary>
-    private static readonly string[] HistogramSuffixes = ["_bucket", "_sum", "_count"];
+    /// <summary>
+    /// 直方图样本在 Prometheus 侧的三个后缀（登记的是不带后缀的基名）。
+    /// </summary>
+    private static readonly string[] _histogramSuffixes = ["_bucket", "_sum", "_count"];
 
-    /// <summary>PromQL 的关键字与聚合算子：它们不是指标名，也不是标签名。</summary>
+    /// <summary>
+    /// PromQL 的关键字与聚合算子：它们不是指标名，也不是标签名。
+    /// </summary>
     /// <remarks>
     /// <b>为什么聚合算子也要列进来</b>：<c>sum by (le) (...)</c> 里的 <c>sum</c>
     /// 后面跟的是 <c>by</c> 而不是 <c>(</c>，靠「紧跟左括号即函数名」的规则识别不出来。
     /// </remarks>
-    private static readonly HashSet<string> PromQlKeywords = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> _promQlKeywords = new(StringComparer.Ordinal)
     {
         "sum", "avg", "min", "max", "count", "group", "topk", "bottomk",
         "quantile", "stddev", "stdvar", "count_values", "limitk", "limit_ratio",
@@ -38,29 +42,37 @@ public sealed class MetricsExamplesGuardTests
         "offset", "bool", "and", "or", "unless", "le",
     };
 
-    /// <summary>标识符：前面不能紧跟字母、数字、下划线或小数点（否则是 <c>1e-9</c>、<c>5m</c> 的残片）。</summary>
-    private static readonly Regex IdentifierRegex = new(
+    /// <summary>
+    /// 标识符：前面不能紧跟字母、数字、下划线或小数点（否则是 <c>1e-9</c>、<c>5m</c> 的残片）。
+    /// </summary>
+    private static readonly Regex _identifierRegex = new(
         @"(?<![a-zA-Z0-9_.])[a-zA-Z_][a-zA-Z0-9_:]*",
         RegexOptions.Compiled);
 
-    /// <summary>标签匹配器里的「标签名 =」。</summary>
-    private static readonly Regex MatcherLabelRegex = new(
+    /// <summary>
+    /// 标签匹配器里的「标签名 =」。
+    /// </summary>
+    private static readonly Regex _matcherLabelRegex = new(
         @"([a-zA-Z_][a-zA-Z0-9_]*)\s*[=!]=?",
         RegexOptions.Compiled);
 
-    /// <summary><c>by (...) / without (...)</c> 分组。</summary>
-    private static readonly Regex ByGroupRegex = new(
+    /// <summary>
+    /// <c>by (...) / without (...)</c> 分组。
+    /// </summary>
+    private static readonly Regex _byGroupRegex = new(
         @"\b(?:by|without)\s*\(([^)]*)\)",
         RegexOptions.Compiled);
 
-    private static readonly string RepositoryRoot = FindRepositoryRoot();
+    private static readonly string _repositoryRoot = FindRepositoryRoot();
 
-    private static string ExamplesDirectory => Path.Combine(RepositoryRoot, "examples", "metrics");
+    private static string ExamplesDirectory => Path.Combine(_repositoryRoot, "examples", "metrics");
 
     private static string DashboardPath => Path.Combine(
         ExamplesDirectory, "grafana", "provisioning", "dashboards", "grafana-dashboard.json");
 
-    /// <summary>必须能在面板上看到的指标：少了任何一个，对应的运维判断就瞎了。</summary>
+    /// <summary>
+    /// 必须能在面板上看到的指标：少了任何一个，对应的运维判断就瞎了。
+    /// </summary>
     public static TheoryData<string> RequiredMetrics => new()
     {
         "whalefleet_node_http_requests_total",
@@ -84,7 +96,8 @@ public sealed class MetricsExamplesGuardTests
     [Fact]
     public void Dashboard_ShouldExistAndBeStructurallyValid()
     {
-        File.Exists(DashboardPath).Should().BeTrue("examples/metrics/grafana/provisioning/dashboards/grafana-dashboard.json 不存在");
+        File.Exists(DashboardPath).Should().BeTrue(
+            "examples/metrics/grafana/provisioning/dashboards/grafana-dashboard.json 不存在");
 
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(DashboardPath));
         JsonElement root = document.RootElement;
@@ -178,7 +191,7 @@ public sealed class MetricsExamplesGuardTests
     [MemberData(nameof(RequiredMetrics))]
     public void Dashboard_ShouldExposeExpectedMetric(string metricName)
     {
-        string all = string.Join("\n", DashboardExpressions());
+        string all = String.Join("\n", DashboardExpressions());
 
         all.Should().Contain(metricName, $"面板少了 {metricName}，对应的运维判断就没有依据了");
     }
@@ -273,7 +286,7 @@ public sealed class MetricsExamplesGuardTests
                     {
                         string? expr = property.Value.GetString();
 
-                        if (!string.IsNullOrWhiteSpace(expr))
+                        if (!String.IsNullOrWhiteSpace(expr))
                         {
                             expressions.Add(expr);
                         }
@@ -301,7 +314,7 @@ public sealed class MetricsExamplesGuardTests
 
     private static List<string> ExtractMetricCandidates(string expr)
     {
-        HashSet<string> excluded = new(PromQlKeywords, StringComparer.Ordinal);
+        HashSet<string> excluded = new(_promQlKeywords, StringComparer.Ordinal);
 
         foreach (string label in ExtractLabelNames(expr))
         {
@@ -316,13 +329,13 @@ public sealed class MetricsExamplesGuardTests
         string normalized = Regex.Replace(StripLiterals(expr), @"\{[^{}]*\}", "{}");
         var candidates = new List<string>();
 
-        foreach (Match match in IdentifierRegex.Matches(normalized))
+        foreach (Match match in _identifierRegex.Matches(normalized))
         {
             string token = match.Value;
 
             int next = match.Index + token.Length;
 
-            while (next < normalized.Length && char.IsWhiteSpace(normalized[next]))
+            while (next < normalized.Length && Char.IsWhiteSpace(normalized[next]))
             {
                 next++;
             }
@@ -350,13 +363,13 @@ public sealed class MetricsExamplesGuardTests
 
         foreach (Match match in Regex.Matches(normalized, @"\{([^{}]*)\}"))
         {
-            foreach (Match label in MatcherLabelRegex.Matches(match.Groups[1].Value))
+            foreach (Match label in _matcherLabelRegex.Matches(match.Groups[1].Value))
             {
                 labels.Add(label.Groups[1].Value);
             }
         }
 
-        foreach (Match match in ByGroupRegex.Matches(normalized))
+        foreach (Match match in _byGroupRegex.Matches(normalized))
         {
             foreach (string part in match.Groups[1].Value.Split(','))
             {
@@ -389,7 +402,7 @@ public sealed class MetricsExamplesGuardTests
             if (variable.TryGetProperty("name", out JsonElement name)
                 && name.ValueKind == JsonValueKind.String)
             {
-                names.Add(name.GetString() ?? string.Empty);
+                names.Add(name.GetString() ?? String.Empty);
             }
         }
 
@@ -401,7 +414,7 @@ public sealed class MetricsExamplesGuardTests
 
     private static string StripHistogramSuffix(string name)
     {
-        foreach (string suffix in HistogramSuffixes)
+        foreach (string suffix in _histogramSuffixes)
         {
             if (name.Length > suffix.Length && name.EndsWith(suffix, StringComparison.Ordinal))
             {

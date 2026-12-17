@@ -71,7 +71,8 @@ public sealed class BackupScriptTests
             File.Exists(old + ".repository.key").Should().BeFalse();
             File.ReadAllBytes(backup + ".repository.key").Should().Equal(key);
             File.ReadAllText(backup + ".jwt.key").Should().Be("jwt-test-key");
-            File.GetUnixFileMode(backup + ".repository.key").Should().Be(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            File.GetUnixFileMode(backup + ".repository.key")
+                .Should().Be(UnixFileMode.UserRead | UnixFileMode.UserWrite);
 
             await using var restored = new SqliteConnection($"Data Source={backup};Pooling=false");
             await restored.OpenAsync();

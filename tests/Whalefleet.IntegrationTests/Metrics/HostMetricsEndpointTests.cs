@@ -298,8 +298,14 @@ public sealed class HostMetricsEndpointTests : IAsyncLifetime
 
         for (int core = 0; core < 16; core++)
         {
-            cpu.Add(new CpuTimeSample(core.ToString(System.Globalization.CultureInfo.InvariantCulture), "user", index * 1.5));
-            cpu.Add(new CpuTimeSample(core.ToString(System.Globalization.CultureInfo.InvariantCulture), "idle", index * 900));
+            cpu.Add(new CpuTimeSample(
+                core.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "user",
+                index * 1.5));
+            cpu.Add(new CpuTimeSample(
+                core.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "idle",
+                index * 900));
         }
 
         var memory = new List<MemorySample>();

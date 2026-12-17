@@ -22,12 +22,16 @@ namespace Whalefleet.UnitTests.Metrics;
 /// </remarks>
 public sealed class HostMetricsComposeGuardTests
 {
-    private static readonly string RepositoryRoot = FindRepositoryRoot();
+    private static readonly string _repositoryRoot = FindRepositoryRoot();
 
-    /// <summary>部署编排目录。</summary>
-    private static string DeploymentsDirectory => Path.Combine(RepositoryRoot, "deployments");
+    /// <summary>
+    /// 部署编排目录。
+    /// </summary>
+    private static string DeploymentsDirectory => Path.Combine(_repositoryRoot, "deployments");
 
-    /// <summary>两份「宿主指标只读挂载」的可选 override。</summary>
+    /// <summary>
+    /// 两份「宿主指标只读挂载」的可选 override。
+    /// </summary>
     public static TheoryData<string> OverrideFiles => new()
     {
         "docker-compose.host-metrics.example.yml",
@@ -47,7 +51,9 @@ public sealed class HostMetricsComposeGuardTests
         { "docker-compose.agent.host-metrics.example.yml", 2 },
     };
 
-    /// <summary>基础编排：默认启动路径上**不许**出现宿主指标挂载。</summary>
+    /// <summary>
+    /// 基础编排：默认启动路径上**不许**出现宿主指标挂载。
+    /// </summary>
     public static TheoryData<string> BaseComposeFiles => new()
     {
         "docker-compose.yml",
@@ -151,4 +157,3 @@ public sealed class HostMetricsComposeGuardTests
             ?? throw new InvalidOperationException("找不到仓库根（Whalefleet.slnx），无法定位 deployments。");
     }
 }
-

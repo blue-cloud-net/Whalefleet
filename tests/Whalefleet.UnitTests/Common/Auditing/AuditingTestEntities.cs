@@ -5,7 +5,7 @@ namespace Whalefleet.UnitTests.Common.Auditing;
 
 /// <summary>
 /// 测试用实体：一组仅带创建审计的实体，分别以 <see cref="Guid"/> / <see cref="Int64"/> /
-/// <see cref="String"/> 作为审计人主键类型，验证 <typeparamref name="TUserKey"/> 不加类型约束。
+/// <see cref="String"/> 作为审计人主键类型，验证 <c>TUserKey</c> 不加类型约束。
 /// </summary>
 internal sealed class GuidCreationAudited : CreationAuditedEntity<Guid, Guid>
 {

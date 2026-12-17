@@ -36,7 +36,8 @@ public class DockerErrorTranslatorTests
     [Fact]
     public async Task 镜像不存在_映射为1401()
     {
-        static Task act() => ExecuteFailing(new DockerImageNotFoundException(HttpStatusCode.NotFound, "sha256:deadbeef"));
+        static Task act() => ExecuteFailing(
+            new DockerImageNotFoundException(HttpStatusCode.NotFound, "sha256:deadbeef"));
 
         await AssertBusinessCodeAsync(act, ErrorCodes.DockerResourceNotFound);
     }
@@ -126,7 +127,10 @@ public class DockerErrorTranslatorTests
     [Fact]
     public async Task 资源描述为空时抛参数异常()
     {
-        var act = () => DockerErrorTranslator.ExecuteAsync(static () => Task.FromResult(1), "   ", CancellationToken.None);
+        var act = () => DockerErrorTranslator.ExecuteAsync(
+            static () => Task.FromResult(1),
+            "   ",
+            CancellationToken.None);
 
         await act.Should().ThrowAsync<ArgumentException>();
     }

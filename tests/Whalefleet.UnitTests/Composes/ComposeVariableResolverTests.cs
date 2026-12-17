@@ -24,6 +24,7 @@ namespace Whalefleet.UnitTests.Composes;
 ///   <item><description>变量名非法 → <c>1909</c>；引用未闭合 → <c>1904</c>；</description></item>
 ///   <item><description>宽松模式的占位符必须是<b>纯数字</b>（否则端口映射解析不出来）。</description></item>
 /// </list>
+/// </para>
 /// </remarks>
 public class ComposeVariableResolverTests
 {

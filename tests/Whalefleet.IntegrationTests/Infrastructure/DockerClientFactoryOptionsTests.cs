@@ -74,6 +74,9 @@ public class DockerClientFactoryOptionsTests
 
     private static IConfiguration BuildConfiguration(params (string Key, string? Value)[] settings) =>
         new ConfigurationBuilder()
-            .AddInMemoryCollection(settings.ToDictionary(setting => setting.Key, setting => setting.Value, StringComparer.Ordinal))
+            .AddInMemoryCollection(settings.ToDictionary(
+                setting => setting.Key,
+                setting => setting.Value,
+                StringComparer.Ordinal))
             .Build();
 }

@@ -84,7 +84,9 @@ public class HostCredentialsTests
     [Fact]
     public void ToString_不泄漏载荷内容()
     {
-        var credentials = HostCredentials.FromJson(DockerHostAuthKind.Basic, """{"user":"admin","password":"s3cret"}""");
+        var credentials = HostCredentials.FromJson(
+            DockerHostAuthKind.Basic,
+            """{"user":"admin","password":"s3cret"}""");
 
         var text = credentials.ToString();
 

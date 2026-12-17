@@ -40,7 +40,7 @@ public class ContainerListFacetTests
     /// 五个容器：两个运行类、两个已退出、一个 dead。
     /// </summary>
     /// <returns>列表响应 JSON。</returns>
-    private const string MixedContainers = """
+    private const string _mixedContainers = """
         [{"Id":"a1","Names":["/run"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
           "Created":1735689600,"State":"running","Status":"Up 3 hours","Ports":[]},
          {"Id":"a2","Names":["/paused"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
@@ -58,7 +58,7 @@ public class ContainerListFacetTests
     /// <c>blog</c> 一个（运行）、以及一个<b>没有项目标签</b>的独立容器。
     /// </summary>
     /// <returns>列表响应 JSON。</returns>
-    private const string ComposedContainers = """
+    private const string _composedContainers = """
         [{"Id":"b1","Names":["/shop-api-1"],"Image":"nginx","ImageID":"sha256:a","Command":"nginx",
           "Created":1735689600,"State":"running","Status":"Up 3 hours","Ports":[],
           "Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"api"}},
@@ -75,7 +75,7 @@ public class ContainerListFacetTests
     [Fact]
     public async Task 分面计数_四档互斥且加起来等于全部()
     {
-        await using var daemon = new FakeDockerDaemon(MixedContainers);
+        await using var daemon = new FakeDockerDaemon(_mixedContainers);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync("h", new ListContainersRequest { All = true });
@@ -95,7 +95,7 @@ public class ContainerListFacetTests
     {
         // 计数是「搜索命中集合」的分面，不是「当前这一档」的数量：
         // 否则用户点一下「运行中」，另外三个数字全变成 0，筛选条失去对照意义。
-        await using var daemon = new FakeDockerDaemon(MixedContainers);
+        await using var daemon = new FakeDockerDaemon(_mixedContainers);
         var service = ServiceFor(daemon);
 
         var running = await service.ListAsync(
@@ -112,7 +112,7 @@ public class ContainerListFacetTests
     [Fact]
     public async Task 分面计数_按搜索关键字收敛()
     {
-        await using var daemon = new FakeDockerDaemon(MixedContainers);
+        await using var daemon = new FakeDockerDaemon(_mixedContainers);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync(
@@ -127,7 +127,7 @@ public class ContainerListFacetTests
     [Fact]
     public async Task 失败筛选_只返回dead容器()
     {
-        await using var daemon = new FakeDockerDaemon(MixedContainers);
+        await using var daemon = new FakeDockerDaemon(_mixedContainers);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync(
@@ -140,7 +140,7 @@ public class ContainerListFacetTests
     [Fact]
     public async Task 已停止筛选_不含失败容器()
     {
-        await using var daemon = new FakeDockerDaemon(MixedContainers);
+        await using var daemon = new FakeDockerDaemon(_mixedContainers);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync(
@@ -181,7 +181,7 @@ public class ContainerListFacetTests
     [Fact]
     public async Task 按项目计数_按compose项目分桶且无标签归到未分组()
     {
-        await using var daemon = new FakeDockerDaemon(ComposedContainers);
+        await using var daemon = new FakeDockerDaemon(_composedContainers);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync("h", new ListContainersRequest { All = true });
@@ -195,14 +195,14 @@ public class ContainerListFacetTests
         result.Counts.ByProject["blog"].Running.Should().Be(1);
 
         // 不属于任何 Compose 项目的容器归到空串键（界面显示「未分组」）
-        result.Counts.ByProject[string.Empty].Total.Should().Be(1);
-        result.Counts.ByProject[string.Empty].Running.Should().Be(1);
+        result.Counts.ByProject[String.Empty].Total.Should().Be(1);
+        result.Counts.ByProject[String.Empty].Running.Should().Be(1);
     }
 
     [Fact]
     public async Task 按项目计数_各项目总数加起来等于全部()
     {
-        await using var daemon = new FakeDockerDaemon(ComposedContainers);
+        await using var daemon = new FakeDockerDaemon(_composedContainers);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync("h", new ListContainersRequest { All = true });
@@ -222,7 +222,7 @@ public class ContainerListFacetTests
         // ⚠️ 这是「跨页真实」的前提：组摘要统计的是**筛选之前**的集合，
         // 否则用户点一下「运行中」，所有项目的总数都缩成运行中那部分——
         // 组行上的数字会随筛选档跳变，看起来像「容器被删了」。
-        await using var daemon = new FakeDockerDaemon(ComposedContainers);
+        await using var daemon = new FakeDockerDaemon(_composedContainers);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync(
@@ -237,7 +237,7 @@ public class ContainerListFacetTests
     [Fact]
     public async Task 标签筛选_列表和项目计数使用同一批容器()
     {
-        await using var daemon = new FakeDockerDaemon(ComposedContainers);
+        await using var daemon = new FakeDockerDaemon(_composedContainers);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync("h", new ListContainersRequest
@@ -255,7 +255,7 @@ public class ContainerListFacetTests
     [Fact]
     public async Task 按项目计数_按搜索关键字收敛()
     {
-        await using var daemon = new FakeDockerDaemon(ComposedContainers);
+        await using var daemon = new FakeDockerDaemon(_composedContainers);
         var service = ServiceFor(daemon);
 
         var result = await service.ListAsync(

@@ -110,7 +110,9 @@ public sealed class ContainerUsageAggregatorTests
         var aggregator = CreateAggregator(sampler, max: 10);
 
         await aggregator.BuildAsync("local", Scope(Container("a")));
-        sampler.Push("a", new ContainerStatsSample("a", 12.5, 1024, 0, 10, 20, 1.5, 2.5, 3.5, 4.5, DateTimeOffset.UtcNow));
+        sampler.Push(
+            "a",
+            new ContainerStatsSample("a", 12.5, 1024, 0, 10, 20, 1.5, 2.5, 3.5, 4.5, DateTimeOffset.UtcNow));
 
         // 后台消费任务是异步的 ⇒ 轮询到帧进缓存为止，而不是假设它已经跑完
         ContainerUsageEntry? entry = null;
@@ -270,7 +272,9 @@ public sealed class ContainerUsageAggregatorTests
         var aggregator = CreateAggregator(sampler, max: 10);
 
         await aggregator.BuildAsync("local", Scope(Container("a")));
-        sampler.Push("a", new ContainerStatsSample("a", 12.5, 1024, 2048, 10, 20, 1.5, 2.5, 3.5, 4.5, DateTimeOffset.UtcNow));
+        sampler.Push(
+            "a",
+            new ContainerStatsSample("a", 12.5, 1024, 2048, 10, 20, 1.5, 2.5, 3.5, 4.5, DateTimeOffset.UtcNow));
 
         var result = await aggregator.BuildAsync("local", Scope(Container("a")), ["a"]);
 
@@ -320,7 +324,9 @@ public sealed class ContainerUsageAggregatorTests
         var aggregator = CreateAggregator(sampler, max: 10);
 
         await aggregator.BuildAsync("local", Scope(Container("a"), Container("b")));
-        sampler.Push("a", new ContainerStatsSample("a", 12.5, 1024, 0, 10, 20, 1.5, 2.5, 3.5, 4.5, DateTimeOffset.UtcNow));
+        sampler.Push(
+            "a",
+            new ContainerStatsSample("a", 12.5, 1024, 0, 10, 20, 1.5, 2.5, 3.5, 4.5, DateTimeOffset.UtcNow));
         sampler.Push("b", new ContainerStatsSample("b", 1, 1, 1, 1, 1, 1, 1, null, null, DateTimeOffset.UtcNow));
 
         // 不点名、只要「全部」⇒ 趋势图的默认口径
@@ -410,8 +416,10 @@ public sealed class ContainerUsageAggregatorTests
     /// <param name="running">采样范围。</param>
     /// <param name="matched">展示范围。</param>
     /// <returns>取数范围。</returns>
-    private static ContainerUsageScope Scope(IReadOnlyList<ContainerSummary> running, IReadOnlyList<ContainerSummary> matched) =>
-        new(running, matched);
+    private static ContainerUsageScope Scope(
+        IReadOnlyList<ContainerSummary> running,
+        IReadOnlyList<ContainerSummary> matched)
+        => new(running, matched);
 
     /// <summary>
     /// 造一个容器列表项。
@@ -419,7 +427,19 @@ public sealed class ContainerUsageAggregatorTests
     /// <param name="id">容器标识。</param>
     /// <returns>容器列表项。</returns>
     private static ContainerSummary Container(string id) =>
-        new(id, $"name-{id}", "nginx:latest", "sha256:img", "nginx", DateTimeOffset.UnixEpoch, "running", "Up 1 hour", [], null, null, null);
+        new(
+            id,
+            $"name-{id}",
+            "nginx:latest",
+            "sha256:img",
+            "nginx",
+            DateTimeOffset.UnixEpoch,
+            "running",
+            "Up 1 hour",
+            [],
+            null,
+            null,
+            null);
 
     /// <summary>
     /// 假的采样器：提供「订阅」与「只读缓冲」两件事，帧由测试自己推。
@@ -429,16 +449,24 @@ public sealed class ContainerUsageAggregatorTests
         private readonly Dictionary<string, Channel<ContainerStatsSample>> _channels = new(StringComparer.Ordinal);
         private readonly Dictionary<string, List<ContainerStatsSample>> _history = new(StringComparer.Ordinal);
 
-        /// <summary>订阅过的容器标识（按顺序）。</summary>
+        /// <summary>
+        /// 订阅过的容器标识（按顺序）。
+        /// </summary>
         public List<string> Subscribed { get; } = [];
 
-        /// <summary>已释放的订阅数。</summary>
+        /// <summary>
+        /// 已释放的订阅数。
+        /// </summary>
         public int Released { get; private set; }
 
-        /// <summary>订阅时抛异常的容器标识。</summary>
+        /// <summary>
+        /// 订阅时抛异常的容器标识。
+        /// </summary>
         public HashSet<string> Failing { get; init; } = new(StringComparer.Ordinal);
 
-        /// <summary>当前仍然有效的订阅数。</summary>
+        /// <summary>
+        /// 当前仍然有效的订阅数。
+        /// </summary>
         public int ActiveSubscriptions => this._channels.Count;
 
         /// <inheritdoc />

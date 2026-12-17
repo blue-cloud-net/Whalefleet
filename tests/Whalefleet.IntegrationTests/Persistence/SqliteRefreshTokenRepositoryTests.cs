@@ -60,7 +60,8 @@ public class SqliteRefreshTokenRepositoryTests
         (await host.QueryScalarAsync("SELECT token_hash FROM refresh_tokens")).Should().Be(_tokenHash);
         (await host.QueryScalarAsync("SELECT revoked_at FROM refresh_tokens")).Should().BeNull();
         (await host.QueryScalarAsync("SELECT replaced_by_token_hash FROM refresh_tokens")).Should().BeNull();
-        (await host.QueryScalarAsync("SELECT expires_at FROM refresh_tokens")).Should().StartWith("2026-10-17 08:00:00");
+        (await host.QueryScalarAsync("SELECT expires_at FROM refresh_tokens"))
+            .Should().StartWith("2026-10-17 08:00:00");
     }
 
     [Fact]
@@ -131,7 +132,8 @@ public class SqliteRefreshTokenRepositoryTests
         loaded.IsActiveAt(PersistenceTestHost._now.UtcDateTime.AddMinutes(6)).Should().BeFalse();
         loaded.RevokedAt.Should().Be(PersistenceTestHost._now.UtcDateTime.AddMinutes(5));
 
-        (await host.QueryScalarAsync("SELECT revoked_at FROM refresh_tokens")).Should().StartWith("2026-10-10 08:05:00");
+        (await host.QueryScalarAsync("SELECT revoked_at FROM refresh_tokens"))
+            .Should().StartWith("2026-10-10 08:05:00");
     }
 
     [Fact]

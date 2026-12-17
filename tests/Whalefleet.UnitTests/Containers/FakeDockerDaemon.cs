@@ -179,7 +179,7 @@ internal sealed class FakeDockerDaemon : IAsyncDisposable
             .Select(pair => Uri.UnescapeDataString(pair[1]))
             .FirstOrDefault();
 
-        if (string.IsNullOrEmpty(filters))
+        if (String.IsNullOrEmpty(filters))
         {
             return body;
         }
@@ -320,7 +320,11 @@ internal sealed class StubDockerHostAccessor(Uri endpoint) : IDockerHostAccessor
     public Task<DockerHost> ResolveAsync(
         string hostId,
         CancellationToken cancellationToken = default)
-        => Task.FromResult(Whalefleet.Core.Hosts.DockerHost.Register(Guid.Parse("10000000-0000-0000-0000-000000000002"), hostId, Whalefleet.Core.Hosts.DockerHostType.Socket, new Whalefleet.Core.Hosts.HostEndpoint("/var/run/docker.sock")));
+        => Task.FromResult(Whalefleet.Core.Hosts.DockerHost.Register(
+            Guid.Parse("10000000-0000-0000-0000-000000000002"),
+            hostId,
+            Whalefleet.Core.Hosts.DockerHostType.Socket,
+            new Whalefleet.Core.Hosts.HostEndpoint("/var/run/docker.sock")));
 
     /// <inheritdoc />
     public Task<bool> TestConnectionAsync(

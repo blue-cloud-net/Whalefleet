@@ -21,14 +21,18 @@ namespace Whalefleet.UnitTests.Metrics;
 /// </remarks>
 public sealed class HostMetricsContractCompatibilityTests
 {
-    /// <summary>SignalR 的 JSON 协议默认用 camelCase 命名策略。</summary>
-    private static readonly JsonSerializerOptions CamelCase = new()
+    /// <summary>
+    /// SignalR 的 JSON 协议默认用 camelCase 命名策略。
+    /// </summary>
+    private static readonly JsonSerializerOptions _camelCase = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    /// <summary>0.19 阶段二之前的采样 JSON（只有 CPU / 负载 / 内存）。</summary>
-    private const string LegacyJson = """
+    /// <summary>
+    /// 0.19 阶段二之前的采样 JSON（只有 CPU / 负载 / 内存）。
+    /// </summary>
+    private const string _legacyJson = """
         {
           "cpu": [ { "cpu": "0", "mode": "user", "seconds": 12.5, "guest": false } ],
           "load1": 0.5,
@@ -40,8 +44,10 @@ public sealed class HostMetricsContractCompatibilityTests
         }
         """;
 
-    /// <summary>0.19 阶段二之后的采样 JSON（多了磁盘、网络、逐项状态与来源）。</summary>
-    private const string CurrentJson = """
+    /// <summary>
+    /// 0.19 阶段二之后的采样 JSON（多了磁盘、网络、逐项状态与来源）。
+    /// </summary>
+    private const string _currentJson = """
         {
           "cpu": [ { "cpu": "0", "mode": "user", "seconds": 12.5, "guest": false } ],
           "load1": 0.5,
@@ -62,7 +68,7 @@ public sealed class HostMetricsContractCompatibilityTests
     {
         // 旧 Agent 不带磁盘 / 网络 / 逐项状态 ⇒ 反序列化得到 null。
         // 平台据此按「旧 Agent 缺能力」处理，而不是把它当成 0 或直接崩掉。
-        HostMetricsSample? sample = JsonSerializer.Deserialize<HostMetricsSample>(LegacyJson, CamelCase);
+        HostMetricsSample? sample = JsonSerializer.Deserialize<HostMetricsSample>(_legacyJson, _camelCase);
 
         sample.Should().NotBeNull();
         sample!.Cpu.Should().ContainSingle();
@@ -77,7 +83,7 @@ public sealed class HostMetricsContractCompatibilityTests
     public void 新Agent的采样应当被旧平台忽略未知成员()
     {
         // 旧平台按旧结构解析新 JSON：多出来的成员被忽略，不抛异常。
-        var legacyShape = JsonSerializer.Deserialize<LegacySample>(CurrentJson, CamelCase);
+        var legacyShape = JsonSerializer.Deserialize<LegacySample>(_currentJson, _camelCase);
 
         legacyShape.Should().NotBeNull();
         legacyShape!.Cpu.Should().ContainSingle();
@@ -87,14 +93,14 @@ public sealed class HostMetricsContractCompatibilityTests
     [Fact]
     public void 采样应当能往返序列化()
     {
-        HostMetricsSample? sample = JsonSerializer.Deserialize<HostMetricsSample>(CurrentJson, CamelCase);
+        HostMetricsSample? sample = JsonSerializer.Deserialize<HostMetricsSample>(_currentJson, _camelCase);
 
-        string json = JsonSerializer.Serialize(sample, CamelCase);
+        string json = JsonSerializer.Serialize(sample, _camelCase);
 
         json.Should().Contain("\"disk\"").And.Contain("\"network\"").And.Contain("\"items\"");
         json.Should().Contain("\"source\"");
 
-        HostMetricsSample? roundTrip = JsonSerializer.Deserialize<HostMetricsSample>(json, CamelCase);
+        HostMetricsSample? roundTrip = JsonSerializer.Deserialize<HostMetricsSample>(json, _camelCase);
 
         roundTrip!.Disk!.Path.Should().Be("/run/host-metrics/disk-probe");
         roundTrip.Network.Should().ContainSingle();
@@ -120,7 +126,9 @@ public sealed class HostMetricsContractCompatibilityTests
         }
     }
 
-    /// <summary>0.19 阶段二之前的采样结构（旧平台视角）。</summary>
+    /// <summary>
+    /// 0.19 阶段二之前的采样结构（旧平台视角）。
+    /// </summary>
     private sealed record LegacySample(
         IReadOnlyList<CpuTimeSample> Cpu,
         double Load1,

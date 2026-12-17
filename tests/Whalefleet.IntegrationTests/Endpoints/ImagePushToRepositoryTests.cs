@@ -170,7 +170,10 @@ public class ImagePushToRepositoryTests : IAsyncLifetime
         using var form = new MultipartFormDataContent();
 
         var tar = new MemoryStream();
-        using (var writer = new System.Formats.Tar.TarWriter(tar, System.Formats.Tar.TarEntryFormat.Pax, leaveOpen: true))
+        using (var writer = new System.Formats.Tar.TarWriter(
+            tar,
+            System.Formats.Tar.TarEntryFormat.Pax,
+            leaveOpen: true))
         {
             // COPY 一个真实文件：只有 FROM scratch + LABEL 的镜像层数为 0，
             // 而宿主的「本机镜像」探测会取任意有标签的镜像，

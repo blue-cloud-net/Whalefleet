@@ -509,6 +509,7 @@ public class ComposeParserTests
 
         exception.Code.Should().Be(ErrorCodes.ComposeInvalid);
     }
+
     [Theory]
     [InlineData("EMPTY:")]
     [InlineData("EMPTY: null")]

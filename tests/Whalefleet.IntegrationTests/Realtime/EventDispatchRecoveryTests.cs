@@ -44,7 +44,9 @@ public sealed class EventDispatchRecoveryTests
 
     private sealed class Events : IContainerEventBus
     {
-        public ValueTask PublishAsync(ContainerEventNotification notification, CancellationToken cancellationToken = default)
+        public ValueTask PublishAsync(
+            ContainerEventNotification notification,
+            CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
         public async IAsyncEnumerable<ContainerEventNotification> SubscribeAsync(
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -57,10 +59,8 @@ public sealed class EventDispatchRecoveryTests
 
     private sealed class IntermittentAccessor : IDockerHostAccessor
     {
-        public int Attempts
-        {
-            get; private set;
-        }
+        public int Attempts { get; private set; }
+
         public Task<DockerHost> ResolveAsync(string hostId, CancellationToken cancellationToken = default)
         {
             this.Attempts++;
@@ -72,7 +72,9 @@ public sealed class EventDispatchRecoveryTests
 
         public Task<IDockerClient> GetClientAsync(string hostId, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
-        public Task<bool> TestConnectionAsync(DockerHostConnection connection, CancellationToken cancellationToken = default)
+        public Task<bool> TestConnectionAsync(
+            DockerHostConnection connection,
+            CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
         public void Invalidate(DockerHostConnection connection) => throw new NotSupportedException();
     }
@@ -94,13 +96,27 @@ public sealed class EventDispatchRecoveryTests
 
     private sealed class NoPermissions : IPermissionChecker
     {
-        public Task<bool> HasPermissionAsync(Guid userId, Guid? hostId, string permission, CancellationToken cancellationToken = default)
+        public Task<bool> HasPermissionAsync(
+            Guid userId,
+            Guid? hostId,
+            string permission,
+            CancellationToken cancellationToken = default)
             => Task.FromResult(false);
-        public Task EnsurePermissionAsync(Guid userId, Guid? hostId, string permission, CancellationToken cancellationToken = default)
+        public Task EnsurePermissionAsync(
+            Guid userId,
+            Guid? hostId,
+            string permission,
+            CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
-        public Task<IReadOnlySet<string>> GetEffectivePermissionsAsync(Guid userId, Guid? hostId, CancellationToken cancellationToken = default)
+        public Task<IReadOnlySet<string>> GetEffectivePermissionsAsync(
+            Guid userId,
+            Guid? hostId,
+            CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
-        public Task<IReadOnlyList<DockerHost>> FilterVisibleHostsAsync(Guid userId, IReadOnlyList<DockerHost> hosts, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<DockerHost>> FilterVisibleHostsAsync(
+            Guid userId,
+            IReadOnlyList<DockerHost> hosts,
+            CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
         public Task<bool> IsAdministratorAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
     }

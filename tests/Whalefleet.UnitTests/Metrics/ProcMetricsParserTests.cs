@@ -17,7 +17,7 @@ namespace Whalefleet.UnitTests.Metrics;
 /// </remarks>
 public sealed class ProcMetricsParserTests
 {
-    private const string StatWithGuest = """
+    private const string _statWithGuest = """
         cpu  1000 200 300 4000 50 10 20 30 40 20
         cpu0 500 100 150 2000 25 5 10 15 40 20
         cpu1 500 100 150 2000 25 5 10 15 0 0
@@ -27,7 +27,7 @@ public sealed class ProcMetricsParserTests
         processes 4242
         """;
 
-    private const string Meminfo = """
+    private const string _meminfo = """
         MemTotal:       16316196 kB
         MemFree:         1234567 kB
         Active(anon):    1234567 kB
@@ -38,16 +38,16 @@ public sealed class ProcMetricsParserTests
     [Fact]
     public void ParseCpuTimes_WhenAggregateLinePresent_ShouldSkipItAndKeepPerCpuOnly()
     {
-        var samples = ProcMetricsParser.ParseCpuTimes(StatWithGuest, clockTicks: 100);
+        var samples = ProcMetricsParser.ParseCpuTimes(_statWithGuest, clockTicks: 100);
 
         samples.Should().OnlyContain(sample => sample.Cpu == "0" || sample.Cpu == "1");
-        samples.Should().NotContain(sample => sample.Cpu == string.Empty);
+        samples.Should().NotContain(sample => sample.Cpu == String.Empty);
     }
 
     [Fact]
     public void ParseCpuTimes_WhenGuestTimePresent_ShouldNotDeductItFromUserAndNice()
     {
-        var samples = ProcMetricsParser.ParseCpuTimes(StatWithGuest, clockTicks: 100);
+        var samples = ProcMetricsParser.ParseCpuTimes(_statWithGuest, clockTicks: 100);
 
         // cpu0：user = 500 / 100 = 5.0；nice = 100 / 100 = 1.0。
         // /proc/stat 的 user 字段本来就「含 guest」，与 node_exporter 口径一致：
@@ -92,7 +92,7 @@ public sealed class ProcMetricsParserTests
     [Fact]
     public void ParseCpuTimes_ShouldEmitGuestFamilyWithUserAndNiceModes()
     {
-        var samples = ProcMetricsParser.ParseCpuTimes(StatWithGuest, clockTicks: 100);
+        var samples = ProcMetricsParser.ParseCpuTimes(_statWithGuest, clockTicks: 100);
 
         // node_exporter 的 guest 族沿用 user / nice 两个 mode。
         var guest = samples.Single(s => s.Cpu == "0" && s.Guest && s.Mode == "user");
@@ -105,7 +105,7 @@ public sealed class ProcMetricsParserTests
     [Fact]
     public void ParseCpuTimes_ShouldEmitEightStandardModesPerCpu()
     {
-        var samples = ProcMetricsParser.ParseCpuTimes(StatWithGuest, clockTicks: 100);
+        var samples = ProcMetricsParser.ParseCpuTimes(_statWithGuest, clockTicks: 100);
 
         string[] expected = ["user", "nice", "system", "idle", "iowait", "irq", "softirq", "steal"];
 
@@ -116,7 +116,7 @@ public sealed class ProcMetricsParserTests
     [Fact]
     public void ParseCpuTimes_WhenClockTicksInvalid_ShouldFallBackToDefault()
     {
-        var samples = ProcMetricsParser.ParseCpuTimes(StatWithGuest, clockTicks: 0);
+        var samples = ProcMetricsParser.ParseCpuTimes(_statWithGuest, clockTicks: 0);
 
         var user = samples.Single(s => s.Cpu == "1" && s.Mode == "user" && !s.Guest);
         user.Seconds.Should().Be(5);
@@ -125,13 +125,13 @@ public sealed class ProcMetricsParserTests
     [Fact]
     public void ParseBootTimeSeconds_ShouldReadBtimeLine()
     {
-        ProcMetricsParser.ParseBootTimeSeconds(StatWithGuest).Should().Be(1700000000);
+        ProcMetricsParser.ParseBootTimeSeconds(_statWithGuest).Should().Be(1700000000);
     }
 
     [Fact]
     public void ParseMeminfo_ShouldConvertKilobytesToBytesAndAppendSuffix()
     {
-        var samples = ProcMetricsParser.ParseMeminfo(Meminfo);
+        var samples = ProcMetricsParser.ParseMeminfo(_meminfo);
 
         var total = samples.Single(s => s.Key == "MemTotal_bytes");
         total.Value.Should().Be(16316196d * 1024);
@@ -140,7 +140,7 @@ public sealed class ProcMetricsParserTests
     [Fact]
     public void ParseMeminfo_WhenKeyHasParentheses_ShouldNormalizeToUnderscore()
     {
-        var samples = ProcMetricsParser.ParseMeminfo(Meminfo);
+        var samples = ProcMetricsParser.ParseMeminfo(_meminfo);
 
         // node_exporter 的口径："Active(anon)" → "Active_anon"。
         // 不规范化的话，括号会让指标名变成非法的 Prometheus 名字。
@@ -151,7 +151,7 @@ public sealed class ProcMetricsParserTests
     [Fact]
     public void ParseMeminfo_WhenKeyHasNoUnit_ShouldNotAppendBytesSuffix()
     {
-        var samples = ProcMetricsParser.ParseMeminfo(Meminfo);
+        var samples = ProcMetricsParser.ParseMeminfo(_meminfo);
 
         // 无单位的计数键原样保留——node_exporter 也是这样。
         samples.Should().Contain(s => s.Key == "HugePages_Total");
@@ -169,7 +169,11 @@ public sealed class ProcMetricsParserTests
     [Fact]
     public void TryParseLoadAverage_ShouldReadFirstThreeFields()
     {
-        var ok = ProcMetricsParser.TryParseLoadAverage("0.52 0.58 0.59 1/234 5678", out double l1, out double l5, out double l15);
+        var ok = ProcMetricsParser.TryParseLoadAverage(
+            "0.52 0.58 0.59 1/234 5678",
+            out double l1,
+            out double l5,
+            out double l15);
 
         ok.Should().BeTrue();
         l1.Should().Be(0.52);

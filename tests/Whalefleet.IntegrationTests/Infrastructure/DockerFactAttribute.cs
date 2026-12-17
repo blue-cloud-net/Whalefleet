@@ -33,7 +33,9 @@ public sealed class DockerFactAttribute : FactAttribute
 /// <summary>
 /// <see cref="DockerFactAttribute"/> 的理论版（多组数据）。
 /// </summary>
-/// <remarks>与 <see cref="DockerFactAttribute"/> 同理，只是承载 <see cref="InlineDataAttribute"/> 的数据。</remarks>
+/// <remarks>
+/// 与 <see cref="DockerFactAttribute"/> 同理，只是承载 <see cref="InlineDataAttribute"/> 的数据。
+/// </remarks>
 public sealed class DockerTheoryAttribute : TheoryAttribute
 {
     /// <summary>

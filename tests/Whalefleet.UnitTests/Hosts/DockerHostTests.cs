@@ -154,7 +154,11 @@ public class DockerHostTests
     [Fact]
     public void UpdateConnection_同时更换方式端点与凭据()
     {
-        var host = DockerHost.Register(Guid.NewGuid(), "local", DockerHostType.Socket, new HostEndpoint("/var/run/docker.sock"));
+        var host = DockerHost.Register(
+            Guid.NewGuid(),
+            "local",
+            DockerHostType.Socket,
+            new HostEndpoint("/var/run/docker.sock"));
         var credentials = HostCredentials.FromJson(DockerHostAuthKind.Tls, """{"caPath":"/certs/ca.pem"}""");
 
         host.UpdateConnection(DockerHostType.Tcp, new HostEndpoint("tcp://10.0.0.5:2376"), credentials);
@@ -182,7 +186,11 @@ public class DockerHostTests
     [Fact]
     public void UpdateConnection_形态不匹配_抛出参数异常且保持原值()
     {
-        var host = DockerHost.Register(Guid.NewGuid(), "local", DockerHostType.Socket, new HostEndpoint("/var/run/docker.sock"));
+        var host = DockerHost.Register(
+            Guid.NewGuid(),
+            "local",
+            DockerHostType.Socket,
+            new HostEndpoint("/var/run/docker.sock"));
 
         var act = () => host.UpdateConnection(DockerHostType.Socket, new HostEndpoint("tcp://10.0.0.5:2375"));
 
@@ -194,7 +202,11 @@ public class DockerHostTests
     [Fact]
     public void Enable与Disable_幂等()
     {
-        var host = DockerHost.Register(Guid.NewGuid(), "local", DockerHostType.Socket, new HostEndpoint("/var/run/docker.sock"));
+        var host = DockerHost.Register(
+            Guid.NewGuid(),
+            "local",
+            DockerHostType.Socket,
+            new HostEndpoint("/var/run/docker.sock"));
 
         host.Disable();
         host.Disable();
@@ -209,7 +221,11 @@ public class DockerHostTests
     public void 继承的软删除_可用且保留创建审计()
     {
         var creator = Guid.NewGuid();
-        var host = DockerHost.Register(Guid.NewGuid(), "local", DockerHostType.Socket, new HostEndpoint("/var/run/docker.sock"));
+        var host = DockerHost.Register(
+            Guid.NewGuid(),
+            "local",
+            DockerHostType.Socket,
+            new HostEndpoint("/var/run/docker.sock"));
         host.MarkCreated(_createdAt, creator);
 
         host.Delete(_createdAt.AddMinutes(5), creator);

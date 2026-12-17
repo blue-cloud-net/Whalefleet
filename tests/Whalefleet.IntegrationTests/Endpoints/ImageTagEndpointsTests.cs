@@ -386,7 +386,9 @@ public class ImageTagEndpointsTests : IAsyncLifetime
     {
         using var response = await client.PostAsJsonAsync($"/api/v1/hosts/{_localHost}/images/tag", body);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK, $"“tag” 应当成功：{await response.Content.ReadAsStringAsync()}");
+        response.StatusCode.Should().Be(
+            HttpStatusCode.OK,
+            $"“tag” 应当成功：{await response.Content.ReadAsStringAsync()}");
 
         return await ReadDataAsync<T>(response);
     }

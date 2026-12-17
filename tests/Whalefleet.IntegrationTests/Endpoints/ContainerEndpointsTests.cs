@@ -101,30 +101,45 @@ public class ContainerEndpointsTests : IAsyncLifetime
         string? containerId = null;
         try
         {
-            var created = await PostDataAsync<CreatedPayload>(admin, "create", new { image = DockerAvailability.ImageReference!, name, cmd = _sleepCommand });
+            var created = await PostDataAsync<CreatedPayload>(
+                admin,
+                "create",
+                new { image = DockerAvailability.ImageReference!, name, cmd = _sleepCommand });
             containerId = created.ContainerId;
             using var scope = _factory.Services.CreateScope();
-            var user = await scope.ServiceProvider.GetRequiredService<IUserRepository>().FindByUsernameAsync(_operatorName);
+            var user = await scope.ServiceProvider
+                .GetRequiredService<IUserRepository>()
+                .FindByUsernameAsync(_operatorName);
             var viewer = await scope.ServiceProvider.GetRequiredService<IRoleRepository>().FindByNameAsync("viewer");
-            using var grant = await admin.PostAsJsonAsync($"/api/v1/admin/users/{user!.Id}/roles/assign", new { host = _localHost, containerId = name, roleId = viewer!.Id });
+            using var grant = await admin.PostAsJsonAsync(
+                $"/api/v1/admin/users/{user!.Id}/roles/assign",
+                new { host = _localHost, containerId = name, roleId = viewer!.Id });
             grant.StatusCode.Should().Be(HttpStatusCode.OK);
             var grantBody = await ReadAsync(grant);
             grantBody.GetProperty("data").GetProperty("containerId").GetString().Should().Be(containerId);
             using var operatorClient = await this.CreateAuthenticatedClientAsync(_operatorName);
-            using var denied = await operatorClient.PostAsJsonAsync($"/api/v1/hosts/{_localHost}/containers/start", new { containerId = containerId[..12] });
+            using var denied = await operatorClient.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/containers/start",
+                new { containerId = containerId[..12] });
             denied.StatusCode.Should().Be(HttpStatusCode.Forbidden);
             (await ReadCodeAsync(denied)).Should().Be(ErrorCodes.OperationForbidden);
-            await scope.ServiceProvider.GetRequiredService<IAuthorizationSettingsStore>().SetModeAsync("requireAssignment");
+            await scope.ServiceProvider
+                .GetRequiredService<IAuthorizationSettingsStore>()
+                .SetModeAsync("requireAssignment");
             var page = await PostDataAsync<ListPayload>(operatorClient, "list", new { all = true, pageSize = 1 });
             page.Total.Should().Be(1);
             page.Items.Should().ContainSingle().Which.Id.Should().Be(containerId);
-            using var forbiddenCreate = await operatorClient.PostAsJsonAsync($"/api/v1/hosts/{_localHost}/containers/create", new { image = DockerAvailability.ImageReference! });
+            using var forbiddenCreate = await operatorClient.PostAsJsonAsync(
+                $"/api/v1/hosts/{_localHost}/containers/create",
+                new { image = DockerAvailability.ImageReference! });
             forbiddenCreate.StatusCode.Should().Be(HttpStatusCode.Forbidden);
             using var lifetime = new CancellationTokenSource();
             var monitor = Whalefleet.Api.Realtime.ContainerPermissionMonitor.RunAsync(
                 _factory.Services.GetRequiredService<IServiceScopeFactory>(), user.Id, _localHost, containerId,
                 Permission.ContainerRead, lifetime);
-            using var revokeLive = await admin.PostAsJsonAsync($"/api/v1/admin/users/{user.Id}/roles/revoke", new { host = _localHost, containerId, roleId = viewer.Id });
+            using var revokeLive = await admin.PostAsJsonAsync(
+                $"/api/v1/admin/users/{user.Id}/roles/revoke",
+                new { host = _localHost, containerId, roleId = viewer.Id });
             revokeLive.StatusCode.Should().Be(HttpStatusCode.OK);
             using var deniedInspect = await operatorClient.PostAsJsonAsync(
                 $"/api/v1/hosts/{_localHost}/containers/inspect-raw", new { containerId });
@@ -132,17 +147,23 @@ public class ContainerEndpointsTests : IAsyncLifetime
             (await ReadCodeAsync(deniedInspect)).Should().Be(ErrorCodes.OperationForbidden);
             await monitor.WaitAsync(TimeSpan.FromSeconds(8));
             lifetime.IsCancellationRequested.Should().BeTrue("实时通道必须在五秒复核后停止");
-            using var restoreGrant = await admin.PostAsJsonAsync($"/api/v1/admin/users/{user.Id}/roles/assign", new { host = _localHost, containerId, roleId = viewer.Id });
+            using var restoreGrant = await admin.PostAsJsonAsync(
+                $"/api/v1/admin/users/{user.Id}/roles/assign",
+                new { host = _localHost, containerId, roleId = viewer.Id });
             restoreGrant.StatusCode.Should().Be(HttpStatusCode.OK);
             await PostOkAsync(admin, "remove", new { containerId, force = true });
-            using var revoke = await admin.PostAsJsonAsync($"/api/v1/admin/users/{user.Id}/roles/revoke", new { host = _localHost, containerId, roleId = viewer.Id });
+            using var revoke = await admin.PostAsJsonAsync(
+                $"/api/v1/admin/users/{user.Id}/roles/revoke",
+                new { host = _localHost, containerId, roleId = viewer.Id });
             revoke.StatusCode.Should().Be(HttpStatusCode.OK);
         }
         finally
         {
             if (containerId is not null)
             {
-                using var cleanup = await admin.PostAsJsonAsync($"/api/v1/hosts/{_localHost}/containers/remove", new { containerId, force = true });
+                using var cleanup = await admin.PostAsJsonAsync(
+                    $"/api/v1/hosts/{_localHost}/containers/remove",
+                    new { containerId, force = true });
             }
         }
     }
@@ -444,7 +465,13 @@ public class ContainerEndpointsTests : IAsyncLifetime
 
         using var create = await client.PostAsJsonAsync(
             $"/api/v1/hosts/{_localHost}/containers/create",
-            new { image = DockerAvailability.ShellImageReference!, name, entrypoint = _shellEntrypoint, cmd = _failedCommand });
+            new
+            {
+                image = DockerAvailability.ShellImageReference!,
+                name,
+                entrypoint = _shellEntrypoint,
+                cmd = _failedCommand,
+            });
 
         create.StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -461,7 +488,10 @@ public class ContainerEndpointsTests : IAsyncLifetime
                 var detail = await PostDataAsync<ContainerExitPayload>(client, "inspect",
                     new { containerId = created.ContainerId });
                 state = detail.State;
-                if (state.Status == "exited") break;
+                if (state.Status == "exited")
+                {
+                    break;
+                }
 
                 await Task.Delay(200);
             }
@@ -928,7 +958,9 @@ public class ContainerEndpointsTests : IAsyncLifetime
     /// <summary>
     /// 容器列表响应的投影（只取断言用得到的字段）。
     /// </summary>
-    /// <remarks>属性名是 PascalCase 而线上是 camelCase，靠 <see cref="_jsonOptions"/> 的大小写不敏感兜住。</remarks>
+    /// <remarks>
+    /// 属性名是 PascalCase 而线上是 camelCase，靠 <see cref="_jsonOptions"/> 的大小写不敏感兜住。
+    /// </remarks>
     private sealed record ListPayload(List<ContainerPayload> Items, int Total, int PageIndex, int PageSize);
 
     /// <summary>
@@ -957,6 +989,10 @@ public class ContainerEndpointsTests : IAsyncLifetime
     /// <summary>
     /// 四个状态桶的计数。
     /// </summary>
+    /// <param name="All">全部数量。</param>
+    /// <param name="Running">运行中数量。</param>
+    /// <param name="Stopped">已停止数量。</param>
+    /// <param name="Failed">失败数量。</param>
     /// <param name="ByProject">
     /// 按 Compose 项目统计的计数；键为项目名（空串 = 不属于任何 Compose 项目）。
     /// </param>

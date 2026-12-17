@@ -52,7 +52,8 @@ public class DatabaseInitializerTests
             + "AND name IN ('users', 'roles', 'hosts', 'refresh_tokens', 'user_role_assignments', "
             + "'host_tags', 'host_tag_assignments', 'composes', "
             + "'teams', 'team_members', 'team_role_assignments', 'security_settings', "
-            + "'env_variables', 'container_webhooks', 'image_update_policies', 'host_agents', 'host_engine_observations', 'site_settings', 'user_preferences')");
+            + "'env_variables', 'container_webhooks', 'image_update_policies', 'host_agents', "
+            + "'host_engine_observations', 'site_settings', 'user_preferences')");
 
         tableCount.Should().Be("19");
     }
